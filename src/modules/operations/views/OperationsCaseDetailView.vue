@@ -1056,7 +1056,7 @@ async function finishCostMutation(lineIds: string[], version: number) {
   }
 }
 
-const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; quantity: number | null; chargeBasis: string | null; snapshotId: string; commercialRevision: number; expectedVersion: number; baseline: string; status: 'MATCH' | 'CHANGED' | 'NOT_APPLICABLE' } | null>(null)
+const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; quantity: number | null; chargeBasis: string | null; snapshotId: string; commercialRevision: number; expectedVersion: number; baseline: string; status: 'MATCH' | 'CHANGED' | 'NOT_APPLICABLE' | 'ASSIGN_IDTRA' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
 const checkSupplier = ref('')
@@ -1246,14 +1246,14 @@ const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[num
 ]
 const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId.toLowerCase(), item])))
 const costCheckBaseline = (item: OperationsCostCheck) =>
-  JSON.stringify([item.stageId, item.status, item.actualAmount, item.requestedCurrency, item.reason, item.supplierName, item.checkedAtUtc])
-function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null; supplierName: string | null; quantity: number | null; chargeBasis?: string | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED' | 'NOT_APPLICABLE') {
+  JSON.stringify([item.stageId, item.allocated, item.canAssign, item.status, item.actualAmount, item.requestedCurrency, item.reason, item.supplierName, item.checkedAtUtc])
+function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null; supplierName: string | null; quantity: number | null; chargeBasis?: string | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED' | 'NOT_APPLICABLE' | 'ASSIGN_IDTRA') {
   const detail = record.value, context = costChecks.value
-  if (!detail || !context?.snapshotId || context.commercialRevision == null || !item.canValidate || row.costAmount == null || !row.currencyCode || checkBusy.value) return
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || !(status === 'ASSIGN_IDTRA' ? item.canAssign : item.canValidate) || row.costAmount == null || !row.currencyCode || checkBusy.value) return
   checkDraft.value = { caseId: detail.id, lineId: row.id, description: row.description || 'Rubro', currencyCode: row.currencyCode, currencyName: row.currencyName, quoted: row.costAmount,
     quantity: row.quantity, chargeBasis: row.chargeBasis ?? null, baseline: costCheckBaseline(item), snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version, status }
   checkActual.value = String(status === 'NOT_APPLICABLE' ? 0 : item.actualAmount ?? row.costAmount)
-  checkReason.value = status === 'NOT_APPLICABLE' ? '' : item.reason || ''
+  checkReason.value = status === 'NOT_APPLICABLE' || status === 'ASSIGN_IDTRA' ? '' : item.reason || ''
   checkSupplier.value = item.supplierName ?? row.supplierName ?? ''
   checkCurrency.value = currency(status === 'CHANGED' ? item.requestedCurrency || row.currencyCode : row.currencyCode,
     status === 'CHANGED' && item.requestedCurrency && item.requestedCurrency !== row.currencyCode ? undefined : row.currencyName)
@@ -1265,9 +1265,10 @@ const checkCurrencyChanged = computed(() => checkDraft.value?.status === 'CHANGE
 const checkDifference = computed(() => checkDraft.value && !checkCurrencyChanged.value && actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value)
   ? actualCheckAmount.value - checkDraft.value.quoted : null)
 const checkDraftValid = computed(() => !!checkDraft.value && (checkDraft.value.status === 'MATCH' ||
+  (checkDraft.value.status === 'ASSIGN_IDTRA' ? checkReason.value.trim().length > 0 && checkReason.value.trim().length <= 2000 :
   (actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value) && actualCheckAmount.value >= 0 &&
     actualCheckAmount.value <= 1000000000 && (checkCurrencyChanged.value ? currencyOptions.value.some(option => option.value === checkCurrency.value) : checkDifference.value !== 0) && !!checkReason.value.trim() &&
-    checkReason.value.trim().length <= (checkDraft.value.status === 'NOT_APPLICABLE' ? 1989 : 2000))))
+    checkReason.value.trim().length <= (checkDraft.value.status === 'NOT_APPLICABLE' ? 1989 : 2000)))))
 async function saveCostCheck() {
   const draft = checkDraft.value
   if (!draft || !checkDraftValid.value || checkBusy.value || draft.caseId !== caseId.value || extraBusy.value || requestingReview.value) return
@@ -1276,14 +1277,20 @@ async function saveCostCheck() {
   try {
     const save = (expectedVersion: number) => operationsApi.saveCostCheck(draft.caseId, draft.lineId, {
       expectedVersion, snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision,
-      status: draft.status === 'NOT_APPLICABLE' ? 'CHANGED' : draft.status, actualAmount: draft.status === 'MATCH' ? null : actualCheckAmount.value,
-      reason: draft.status === 'NOT_APPLICABLE' ? 'No aplica: ' + checkReason.value.trim() : draft.status === 'CHANGED' ? checkReason.value.trim() : null,
+      status: draft.status === 'NOT_APPLICABLE' ? 'CHANGED' : draft.status, actualAmount: draft.status === 'MATCH' || draft.status === 'ASSIGN_IDTRA' ? null : actualCheckAmount.value,
+      reason: draft.status === 'NOT_APPLICABLE' ? 'No aplica: ' + checkReason.value.trim() : draft.status !== 'MATCH' ? checkReason.value.trim() : null,
       supplierName: draft.status === 'CHANGED' ? checkSupplier.value.trim() : undefined,
       requestedCurrency: checkCurrencyChanged.value ? checkCurrency.value : undefined,
     })
     let saved
+    const contextVersion = costChecks.value?.version ?? draft.expectedVersion
+    const currentLine = checkById.value.get(draft.lineId.toLowerCase())
+    const currentReference = costChecks.value?.snapshotId === draft.snapshotId &&
+      costChecks.value.commercialRevision === draft.commercialRevision
+    const expectedVersion = currentReference && currentLine && costCheckBaseline(currentLine) === draft.baseline
+      ? Math.max(draft.expectedVersion, contextVersion) : draft.expectedVersion
     try {
-      saved = await save(draft.expectedVersion)
+      saved = await save(expectedVersion)
     } catch (cause) {
       if (!(cause instanceof ApiError) || !['OPERATIONS_CASE_VERSION_CONFLICT','OPERATIONS_COST_CONCURRENT_UPDATE'].includes(cause.code || '')) throw cause
       await refreshCostProjection()
@@ -1291,16 +1298,17 @@ async function saveCostCheck() {
       const context = costChecks.value
       const line = checkById.value.get(draft.lineId.toLowerCase())
       if (caseId.value !== draft.caseId || auth.userId !== actor || checkDraft.value !== draft ||
-          current?.id !== draft.caseId || current.version <= draft.expectedVersion || context?.snapshotId !== draft.snapshotId ||
-          context.commercialRevision !== draft.commercialRevision || !line?.canValidate || costCheckBaseline(line) !== draft.baseline)
+          current?.id !== draft.caseId || current.version <= expectedVersion || context?.snapshotId !== draft.snapshotId ||
+          context.commercialRevision !== draft.commercialRevision || !line ||
+          !(draft.status === 'ASSIGN_IDTRA' ? line.canAssign : line.canValidate) || costCheckBaseline(line) !== draft.baseline)
         throw cause
       saved = await save(current.version)
     }
     if (caseId.value !== draft.caseId || auth.userId !== actor) return
     checkDraft.value = null
     await finishCostMutation([draft.lineId], saved.version)
-    if (caseId.value === draft.caseId && auth.userId === actor) toast.success(draft.status === 'MATCH' ? 'Costo validado' : 'Diferencia guardada')
-    if (caseId.value === draft.caseId && auth.userId === actor) checkMessage.value = draft.status === 'MATCH' ? 'Costo validado.' : 'Diferencia guardada. Consulta el estado del envío en la comparación comercial.'
+    if (caseId.value === draft.caseId && auth.userId === actor) toast.success(draft.status === 'MATCH' ? 'Costo validado' : draft.status === 'ASSIGN_IDTRA' ? 'Rubro asignado' : 'Diferencia guardada')
+    if (caseId.value === draft.caseId && auth.userId === actor) checkMessage.value = draft.status === 'MATCH' ? 'Costo validado.' : draft.status === 'ASSIGN_IDTRA' ? 'Rubro asignado a este IDTRA.' : 'Diferencia guardada. Consulta el estado del envío en la comparación comercial.'
   } catch (cause) {
     if (caseId.value === draft.caseId && auth.userId === actor)
       checkError.value = cause instanceof ApiError && cause.code === 'OPERATIONS_CASE_VERSION_CONFLICT'
@@ -6439,11 +6447,12 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="extraBusy" :disabled="!extraValid" :label="extraDraft?.editing ? 'Guardar cargo adicional' : 'Guardar cargos (' + extraForms.length + ')'" @click="saveAdditionalCost" /></template>
     </DhModal>
-    <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : checkDraft?.status === 'NOT_APPLICABLE' ? 'Solicitar exención del costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
+    <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'ASSIGN_IDTRA' ? 'Asignar rubro' : checkDraft?.status === 'MATCH' ? 'Confirmar costo' : checkDraft?.status === 'NOT_APPLICABLE' ? 'Solicitar exención del costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
         <p class="font-semibold">{{ checkDraft.description }}</p>
         <p class="text-sm">Costo cotizado: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDraft.quoted) }}</p>
         <p v-if="checkDraft.status === 'MATCH'" class="text-sm text-[var(--dh-text-muted)]">Se confirmará que el costo real coincide con la QUO aceptada.</p>
+        <DhTextarea v-else-if="checkDraft.status === 'ASSIGN_IDTRA'" v-model="checkReason" label="Referencia y motivo de la asignación a este IDTRA" :rows="3" :disabled="checkBusy" />
         <template v-else>
           <p class="text-sm text-[var(--dh-text-muted)]">{{ chargeBasisLabel(checkDraft.chargeBasis) }} · Cantidad {{ checkDraft.quantity ?? '—' }}</p>
           <p v-if="checkDraft.status === 'NOT_APPLICABLE'" class="text-sm">Solicita a Pricing que revise el rubro con costo de cero.</p>
@@ -6459,7 +6468,7 @@ watch(() => route.query.commercialReview, value => {
         </template>
         <p v-if="checkError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ checkError }}</p>
       </div>
-      <template #footer><DhButton :loading="checkBusy" :disabled="!checkDraftValid || checkBusy" :label="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : checkDraft?.status === 'NOT_APPLICABLE' ? 'Guardar justificación' : 'Guardar diferencia'" @click="saveCostCheck" /></template>
+      <template #footer><DhButton :loading="checkBusy" :disabled="!checkDraftValid || checkBusy" :label="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : checkDraft?.status === 'NOT_APPLICABLE' ? 'Guardar justificación' : checkDraft?.status === 'ASSIGN_IDTRA' ? 'Asignar a este IDTRA' : 'Guardar diferencia'" @click="saveCostCheck" /></template>
     </DhModal>
     <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
       <div class="space-y-3">
@@ -7381,6 +7390,8 @@ watch(() => route.query.commercialReview, value => {
                     <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                     <DhButton v-if="row.costAmount != null && row.costAmount > 0" size="sm" variant="ghost" label="No aplica" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'NOT_APPLICABLE')" />
                   </div>
+                  <DhButton v-else-if="row.validation?.canAssign" size="sm" variant="secondary" label="Asignar a este IDTRA"
+                    :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'ASSIGN_IDTRA')" />
                   <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.allocated === false ? 'Sin asignación a este IDTRA' : row.validation?.area && !row.validation.ambiguous ? 'Solo consulta' : 'Responsabilidad por confirmar' }}</span>
               </template>
               </DhDataTable>

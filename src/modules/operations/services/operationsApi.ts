@@ -241,7 +241,7 @@ export interface OperationsSnapshotCost {
   taxAmount?: number | null; saleTotal?: number | null; utility?: number | null; margin?: number | null
 }
 export interface OperationsCostCheck {
-  allocated?: boolean
+  allocated?: boolean; canAssign?: boolean
   lineId: string; area: 'ORIGIN' | 'DESTINATION' | null; canValidate: boolean
   ambiguous?: boolean
   stageKind?: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null
@@ -865,7 +865,7 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs`),
   caseCostChecks: (id: string, lineIds: string[] = []) => request<OperationsCostChecks>(
     `/api/operations/cases/${id}/commercial/cost-checks${lineIds.length ? `?lineIds=${encodeURIComponent(lineIds.join(','))}` : ''}`),
-  saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null; supplierName?: string; requestedCurrency?: string }) =>
+  saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED' | 'ASSIGN_IDTRA'; actualAmount: number | null; reason: string | null; supplierName?: string; requestedCurrency?: string }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
   saveAdditionalCost: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; reason: string; additional: OperationsAdditionalCostInput }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', { ...body, status: 'ADDITIONAL', actualAmount: null }),
