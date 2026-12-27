@@ -12,7 +12,8 @@ test('real routing panel: repeated HUBs, transfer, command versions, stale previ
   const from=view.indexOf('      <DhCard v-if="routingViewAllowed &&')
   const to=view.indexOf('      <DhTabs :model-value="selectedRoutingId || selectedTab"',from)
   assert.ok(from>=0 && to>from)
-  const navigationEnd=view.indexOf('/>',to)+2
+  const navigationClose='</DhTabs>'
+  const navigationEnd=view.indexOf(navigationClose,to)+navigationClose.length
   const executionFrom=view.indexOf('<div v-if="selectedRoutingStage"')
   const executionEnd=view.indexOf('<DhCard v-if="internalLogVisible"',executionFrom)
   assert.ok(navigationEnd>to && executionFrom>navigationEnd && executionEnd>executionFrom)

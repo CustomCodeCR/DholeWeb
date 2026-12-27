@@ -5735,15 +5735,17 @@ function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
   return 'DESTINO'
 }
 function routingStageTabLabel(stage: RoutingStage) {
-  const kind = routingWorkspaceTab(stage)
-  const matchesPoint = (point: string) =>
-    openingData.value[point + 'CatalogId'] === stage.plan.locationId ||
-    String(openingData.value[point] || '').trim().toLowerCase() === stage.plan.locationLabel.trim().toLowerCase()
-  const role = stage.plan.locationRole || (kind === 'COORDINACION_ORIGEN' ? 'POL' :
+  const matchesPoint = (point: string) => {
+    const label = String(openingData.value[point] || '').trim().toLowerCase()
+    return (stage.plan.locationId && openingData.value[point + 'CatalogId'] === stage.plan.locationId) ||
+      (label && label === stage.plan.locationLabel.trim().toLowerCase())
+  }
+  const role = stage.plan.locationRole || (stage.kind === 'ORIGIN' ? 'POL' :
     stage.kind === 'HUB' ? (matchesPoint('poe') ? 'POE' : 'HUB') :
       stage.kind === 'DESTINATION' || stage.kind === 'REGIONAL' ? (matchesPoint('pod') ? 'POD' : matchesPoint('poe') ? 'POE' : '') : '')
-  const stageType = stage.kind === 'HUB' ? 'HUB' : kind === 'COORDINACION_ORIGEN' ? 'Origen' :
-    kind === 'DESTINO' || stage.kind === 'REGIONAL' && role === 'POD' ? 'Destino' : 'Tránsito'
+  const stageType = stage.kind === 'HUB' ? 'HUB' :
+    stage.kind === 'ORIGIN' || role === 'POL' ? 'Origen' :
+      stage.kind === 'DESTINATION' || stage.kind === 'REGIONAL' && (role === 'POE' || role === 'POD') ? 'Destino' : 'Tránsito'
   return [stageType,
     [role === stageType ? '' : role, stage.plan.locationLabel].filter(Boolean).join(' ') + (stage.plan.country ? ' (' + stage.plan.country + ')' : '')].join(' · ')
 }
