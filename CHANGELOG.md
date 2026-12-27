@@ -1,3 +1,7 @@
+## [7.45.16] - 2026-12-27
+
+- Sincroniza la versión del release de confirmaciones comerciales de staging.
+
 ## [7.45.15] - 2026-12-26
 
 - Usa el estado comercial de Operations y retira la transferencia basada en el checklist obsoleto.
