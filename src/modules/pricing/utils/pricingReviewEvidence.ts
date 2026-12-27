@@ -250,8 +250,12 @@ export function parseReviewEvidence(json: string | null | undefined): ReviewEvid
       const cost = record(item)
       if (text(cost.lineId)) costMap.set(text(cost.lineId), cost)
     }
-    const rows = value.rows.map(record)
-    if (rows.some(row => row.Status !== 'CHANGED' || !text(row.Field) || !text(row.Label)))
+    const active = new Map(value.rows.map(item => {
+      const row = record(item)
+      return [text(row.Field), row] as const
+    }))
+    const rows = [...active.values()].filter(row => row.Status === 'CHANGED')
+    if (rows.some(row => !text(row.Field) || !text(row.Label)))
       return { revision: null, rows: [], structured: false }
     return { revision: value.commercialRevision, structured: true,
       rows: rows.map(row => makeRow(row, row.AdditionalCost && text(row.Field).startsWith('cost:')

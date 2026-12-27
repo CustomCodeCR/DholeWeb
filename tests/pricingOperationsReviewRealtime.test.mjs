@@ -41,7 +41,7 @@ test('Inbox refreshes following SignalR without replacing a review being edited'
   assert.match(view, /updated\.version >= selected\.value\.version && !saving\.value/)
   assert.match(view, /const recovered = needsHistoricalEvidence\(selected\.value\) && isQuoteModification\(updated\)/)
   assert.match(view, /:key="'operations:' \+ selected\.id"/)
-  assert.match(view, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && appliedChanges.length > 0 && Boolean\(originalReference\)"/)
+  assert.match(view, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && Boolean\(originalReference\)"/)
   assert.match(view, /dhole:notification:realtime-connected/)
   assert.match(view, /generation !== loadSequence/)
 })
