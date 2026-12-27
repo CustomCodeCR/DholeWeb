@@ -1,3 +1,7 @@
+## [7.46.6] - 2026-12-27
+
+- Sincroniza las decisiones del wizard con Pricing y señala las diferencias pendientes sin perder el borrador.
+
 ## [7.46.5] - 2026-12-27
 
 - Conserva los bultos declarados al aplicar pesos individuales registrados sin mercancía detallada.

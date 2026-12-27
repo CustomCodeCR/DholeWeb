@@ -62,7 +62,7 @@ test('reserved historical EXW opens the shared wizard only after evidence recove
   assert.match(operations, /updated\.version >= selected\.value\.version && !saving\.value/)
   assert.match(operations, /updated.serviceCode !== selected.value.serviceCode/)
   assert.match(operations, /:key="'operations:' \+ selected.id" :rate-id="selected.acceptedOptionId"/)
-  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && appliedChanges.length > 0 && Boolean\(originalReference\)"/)
+  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && Boolean\(originalReference\)"/)
   assert.match(wizard, /async function saveRate\(\) \{\s+if \(props.operationsReviewId && !props.operationsEvidenceReady\) \{[\s\S]*?return/)
   assert.match(wizard, /props.operationsReviewId && !props.operationsLeaseValid/)
 })
@@ -143,7 +143,7 @@ test('Operations measurements use the consolidated runtime without undeclared na
 })
 
 test('historical wizard never presents the unchanged quote as a recovered modification', () => {
-  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && \(appliedChanges\.length > 0 \|\| pendingNoApply\.length \|\| !!operationsDraftMounted\) && originalReference"/)
+  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && \(\(Boolean\(originalReference\) && \(appliedChanges\.length > 0 \|\| pendingNoApply\.length\)\) \|\| operationsDraftMounted\)"/)
   assert.doesNotMatch(operations, /v-show="!evidence\.structured \|\| Boolean\(originalReference\)"/)
 })
 

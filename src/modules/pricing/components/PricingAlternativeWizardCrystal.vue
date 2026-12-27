@@ -267,6 +267,8 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
   operationsChoiceFields?: string[]
+  operationsReviewVersion?: number
+  operationsPendingLabels?: string[]
   operationsCostOnly?: boolean
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsFieldDraft?: OperationsFieldDraftChange[]
@@ -292,6 +294,7 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId: null,
   operationsReviewId: null,
   operationsChoiceFields: () => [],
+  operationsPendingLabels: () => [],
   operationsCostOnly: false,
   operationsCostDraft: () => [],
   operationsFieldDraft: () => [],
@@ -312,7 +315,7 @@ const props = withDefaults(defineProps<{
 
 const operationsAirCargoFactor = ref<number | null>(null)
 const cargoMeasurements = ref<CargoMeasurementOverrides>({})
-const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
+const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }]; 'operations-decisions-pending': [refresh: boolean] }>()
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
 const sellerModificationSourceActive = computed(() => Boolean((props as typeof props & { sellerModificationRateId?: string | null }).sellerModificationRateId))
@@ -7052,6 +7055,7 @@ async function saveRate() {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
   }
+  const operationsReviewVersion = props.operationsReviewVersion
   costValidationIssues.value = []
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
@@ -7560,6 +7564,7 @@ async function saveRate() {
         replaceExtraDetails: true,
         expectedRevisionNumber: editingRate.value.revisionNumber,
         modificationRequestId: props.modificationRequestId ?? null,
+        expectedOperationsReviewVersion: operationsReviewVersion,
         operationsLease: props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined,
       } as UpdateRateRequest
       saveRequestSentToBackend.value = true
@@ -7911,6 +7916,13 @@ async function saveRate() {
     await router.replace({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })
     return
   } catch (error) {
+    if (props.operationsReviewId && typeof error === 'object' && error && 'code' in error &&
+        (error.code === 'PRICING_OPERATIONS_REVIEW_DECISIONS_PENDING' || error.code === 'PRICING_OPERATIONS_REVIEW_VERSION_CONFLICT')) {
+      emit('operations-decisions-pending', true)
+      saveButtonFeedback.value = error instanceof Error ? error.message : ''
+      toastStore.backendError(error, 'Revise las diferencias vigentes.')
+      return
+    }
     costValidationIssues.value = readCostValidationIssues(error)
     if (costValidationIssues.value.length) step.value = 7
     toastStore.backendError(error, createdRateId.value && props.rateRequestId
@@ -7931,6 +7943,12 @@ const saveRequestIdempotencyKey = ref(crypto.randomUUID())
 // exits before fetch or an earlier wizard transform throws synchronously.
 async function handleSaveRateClick() {
   if (saveButtonWorking.value || saving.value || uploadingFinalBackups.value) return
+  if (props.operationsPendingLabels.length) {
+    const labels = props.operationsPendingLabels
+    saveButtonFeedback.value = `Diferencias pendientes (${labels.length}): ${labels.join(', ')}.`
+    emit('operations-decisions-pending', false)
+    return
+  }
   saveButtonWorking.value = true
   saveRequestSentToBackend.value = false
   saveButtonFeedback.value = 'Validando la tarifa antes de guardar…'
@@ -7951,7 +7969,7 @@ async function handleSaveRateClick() {
           : 'Revise el motivo de modificación, las fechas, los importes, los tipos de cambio y las referencias.'
       saveButtonFeedback.value = 'No se envió la tarifa al backend. ' + details
       toastStore.warning('Guardado detenido antes de Pricing', details)
-    } else {
+    } else if (saveButtonFeedback.value === 'Validando la tarifa antes de guardar…') {
       saveButtonFeedback.value = 'Se intentó guardar en Pricing. Revise la respuesta de la API si la pantalla no cambió.'
     }
   } catch (error) {
