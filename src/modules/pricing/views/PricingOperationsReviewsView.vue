@@ -267,7 +267,7 @@ const appliedChanges = computed(() => comparisonChanges.value.filter(row =>
   appliedFields.value.includes(row.field)))
 const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
 const requestedCostRows = computed(() => comparisonChanges.value.filter(row => row.field.startsWith('cost:') &&
-  (appliedFields.value.includes(row.field) || (operationsExwDraft.value &&
+  (appliedFields.value.includes(row.field) || (!noApplyFields.value.has(row.field) && operationsExwDraft.value &&
     (row.field === 'cost:pickup:unquoted' || row.category === 'Freight' || row.category === 'OriginCharge' ||
       row.additionalCost?.area === 'ORIGIN')))))
 const operationsCostDraft = computed(() => buildVerifiedOperationsCostDraft(requestedCostRows.value,
