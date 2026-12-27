@@ -2937,32 +2937,38 @@ function responsibleName(id: string | null | undefined): string {
 }
 const { openingDocuments, downloadDocument, documentError } = useOpeningDocuments(() => openingData.value.supportDocuments)
 const openingServices = computed(() => serviceLabels(openingData.value))
+const openingSummaryStep = computed(() => summaryLifecycleSteps(workspace.value?.stages ?? [],
+  currentResponsibility.value?.id, record.value?.status, record.value?.apertureType)[0])
 const summarySteps = computed(() => {
-  const steps = summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status, record.value?.apertureType)
-  if (!directOriginTracking.value) return steps
-  // Transit is a real workflow section, not a second departmental assignment.
-  // Only actual transport events may advance its visual progress.
-  const tracking = transitTrackingCurrent.value
-  return steps.map(step => {
-    if (step.key !== 'transit') return step
-    if (tracking?.arrivalAt) return { ...step, state: 'completed', hint: 'Llegada confirmada' }
-    if (tracking?.departureAt) return { ...step, state: 'current', hint: 'En tránsito' }
-    return { ...step, state: 'pending', hint: 'Pendiente de salida' }
-  })
+  const stages = workspace.value?.stages ?? []
+  const legacy = stages.filter(stage => !['APERTURAS','DOCUMENTACION','QUO'].includes(stage.departmentCode) &&
+    !['SKIPPED','SUPERSEDED'].includes(stage.status) && (!routing.state.execution || stage.departmentCode === 'FINANZAS'))
+  const rank = (code: string) => code === 'COORDINACION_ORIGEN' ? 0 : code === 'TRANSITO' ? 1 : code === 'FINANZAS' ? 3 : 2
+  return [
+    ...routingTabStages.value.map(stage => ({
+      key: stage.id,
+      label: routingStageTabLabel(stage),
+      state: stage.state === 'COMPLETED' ? 'completed' : ['READY','IN_PROGRESS'].includes(stage.state) ? 'current' : 'upcoming',
+      hint: operationsStageState(stage.state).label,
+      team: stage.plan.teamName,
+      progress: stage.state === 'COMPLETED' ? 100 : stage.checklist.length
+        ? Math.round(stage.checklist.filter(check => !!check.completedBy).length / stage.checklist.length * 100) : 0,
+    })),
+    ...legacy.sort((a,b) => rank(a.departmentCode) - rank(b.departmentCode)).map(stage => {
+      const code = stage.departmentCode
+      const point = code === 'COORDINACION_ORIGEN' ? summaryRoute.value[0] :
+        code === 'TRANSITO' && summaryRoute.value.length === 3 ? summaryRoute.value[1] :
+          code.startsWith('DESTINO') ? summaryRoute.value.at(-1) : undefined
+      return {
+        key: stage.id,
+        label: [summaryDepartmentLabel(code), point && [point.label, point.value].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+        state: stage.status === 'COMPLETED' ? 'completed' : stage.id === currentResponsibility.value?.id ? 'current' : 'upcoming',
+        hint: stage.id === currentResponsibility.value?.id ? currentDepartmentStatus.value : operationsStageState(stage.status).label,
+        team: stage.teamName, progress: stage.status === 'COMPLETED' ? 100 : null,
+      }
+    }),
+  ]
 })
-const routedSummarySteps = computed(() => [...routingTabStages.value.map(stage => ({
-  key: stage.id,
-  label: routingStageTabLabel(stage),
-  state: stage.state === 'COMPLETED' ? 'completed' :
-    stage.id === currentResponsibility.value?.id || ['READY', 'IN_PROGRESS'].includes(stage.state) ? 'current' : 'upcoming',
-  hint: operationsStageState(stage.state).label,
-  team: stage.plan.teamName,
-  progress: stage.state === 'COMPLETED' ? 100 : stage.checklist.length
-    ? Math.round(stage.checklist.filter(check => !!check.completedBy).length / stage.checklist.length * 100) : 0,
-})), ...((workspace.value?.stages ?? []).filter(stage => stage.departmentCode === 'FINANZAS' && stage.status !== 'SKIPPED').map(stage => ({
-  key: stage.id, label: 'Finanzas', state: stage.status === 'COMPLETED' ? 'completed' : ['READY','IN_PROGRESS'].includes(stage.status) ? 'current' : 'upcoming',
-  hint: operationsStageState(stage.status).label, team: stage.teamName, progress: stage.status === 'COMPLETED' ? 100 : null,
-})))])
 const summaryRoute = computed(() => summaryRoutePoints(
   originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType,
   {pol: openingField('pol',openingData.value), poe: openingField('poe',openingData.value), pod: openingField('pod',openingData.value)}))
@@ -6592,26 +6598,22 @@ watch(() => route.query.commercialReview, value => {
         <div data-operations-summary-bento ref="operationalTimelineAnchor" class="grid min-w-0 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
           <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
-          <ol class="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-0"
-            :class="routing.state.execution ? 'sm:!flex sm:overflow-x-auto' : ''" aria-label="Etapas del trámite">
-            <li v-for="(step,index) in (routing.state.execution ? routedSummarySteps : summarySteps)" :key="step.key" :aria-current="step.state === 'current' ? 'step' : undefined" class="relative min-w-0 text-center" :class="routing.state.execution ? 'sm:min-w-36 sm:flex-1 sm:px-2' : ''">
-              <span v-if="index < (routing.state.execution ? routedSummarySteps : summarySteps).length - 1" aria-hidden="true" class="absolute left-1/2 top-4 hidden h-0.5 w-full bg-[var(--dh-border)] sm:block" :class="step.state === 'completed' ? '!bg-[var(--dh-primary)]' : ''" />
+          <p v-if="!summarySteps.length" class="text-sm text-[var(--dh-text-muted)]">Sin etapas operativas visibles.</p>
+          <ol v-else class="grid grid-cols-2 gap-3 sm:flex sm:gap-0 sm:overflow-x-auto" aria-label="Etapas del trámite">
+            <li v-for="(step,index) in summarySteps" :key="step.key" :aria-current="step.state === 'current' ? 'step' : undefined" class="relative min-w-0 text-center sm:min-w-36 sm:flex-1 sm:px-2">
+              <span v-if="index < summarySteps.length - 1" aria-hidden="true" class="absolute left-1/2 top-4 hidden h-0.5 w-full bg-[var(--dh-border)] sm:block" :class="step.state === 'completed' ? '!bg-[var(--dh-primary)]' : ''" />
               <span class="relative mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold" :class="step.state === 'current' || step.state === 'completed' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-white' : 'border-[var(--dh-border)] bg-[var(--dh-card)] text-[var(--dh-text-muted)]'">
-                <Check v-if="step.state === 'completed'" class="h-4 w-4" aria-hidden="true" /><span v-else>{{ step.state === 'skipped' ? '—' : index + 1 }}</span>
+                <Check v-if="step.state === 'completed'" class="h-4 w-4" aria-hidden="true" /><span v-else>{{ index + 1 }}</span>
               </span>
               <p class="mt-2 break-words text-xs font-bold sm:text-sm" :class="step.state === 'current' ? 'text-[var(--dh-primary)]' : 'text-[var(--dh-text)]'">{{ step.label }}</p>
-              <p class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ !routing.state.execution && step.state === 'current' ? currentDepartmentStatus : step.hint }}</p>
-              <p v-if="'team' in step && step.team" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.team }}</p>
-              <p v-if="'progress' in step && step.progress != null" class="text-xs tabular-nums text-[var(--dh-text-muted)]">{{ step.progress }}%</p>
+              <p class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.hint }}</p>
+              <p v-if="step.team" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.team }}</p>
+              <p v-if="step.progress != null" class="text-xs tabular-nums text-[var(--dh-text-muted)]">{{ step.progress }}%</p>
             </li>
           </ol>
         </DhCard>
           <OperationsStageSummary class="min-w-0 sm:col-span-2 xl:col-span-12"
-            :stages="!routing.state.execution && workspace?.caseId === record.id ? workspace.stages.filter(stage => stage.status !== 'SKIPPED').map(stage => ({
-              id: stage.id, label: summaryDepartmentLabel(stage.departmentCode), team: stage.teamName,
-              status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
-              completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
-            })) : []"
+            :stages="[]"
             :legs="(workspace?.summaryLegs ?? transitRouteOverview).map(leg => ({
               id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
               status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
@@ -6675,7 +6677,7 @@ watch(() => route.query.commercialReview, value => {
             <div class="grid grid-cols-2 gap-2 xl:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Bloqueantes</p><DhBadge :variant="!completeness ? 'neutral' : completeness.missingFields.length ? 'danger' : 'success'">{{ completeness?.missingFields.length ?? '—' }}</DhBadge></div>
               <div class="xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><p class="text-xs text-[var(--dh-text-muted)]">Por confirmar</p><DhBadge :variant="!completeness ? 'neutral' : completeness.fields.some(f => f.completionStatus === 'PENDIENTE_PERMITIDO') ? 'warning' : 'success'">{{ completeness ? completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_PERMITIDO').length : '—' }}</DhBadge></div>
-              <div class="col-span-2 xl:col-span-1 xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><p class="text-xs text-[var(--dh-text-muted)]">Validación</p><DhBadge :variant="summarySteps[0]?.state === 'completed' ? 'success' : summarySteps[0]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[0]?.state === 'current' ? currentDepartmentStatus : summarySteps[0]?.hint || 'Sin registro' }}</DhBadge></div>
+              <div class="col-span-2 xl:col-span-1 xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><p class="text-xs text-[var(--dh-text-muted)]">Validación</p><DhBadge :variant="openingSummaryStep?.state === 'completed' ? 'success' : openingSummaryStep?.state === 'current' ? 'primary' : 'neutral'">{{ openingSummaryStep?.state === 'current' ? currentDepartmentStatus : openingSummaryStep?.hint || 'Sin registro' }}</DhBadge></div>
             </div>
             <p v-if="completenessError" role="alert" class="mt-1 text-xs">No se pudo consultar la validación.</p>
             <p v-if="completeness?.missingFields.length" class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_BLOQUEANTE').slice(0,3).map(f => openingFieldLabel(f.fieldCode)).join(' · ') }}</p>
@@ -6683,7 +6685,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
 
 
-          <DhCard padding="compact" title="Información comercial / QUO" class="min-w-0 sm:col-span-1 xl:col-span-6 [&>header]:mb-2 [&>header]:items-center">
+          <DhCard padding="compact" title="Información comercial / QUO" class="min-w-0 sm:col-span-1 xl:col-span-7 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="FileText" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Información comercial / QUO</h2></template>
             <div class="grid grid-cols-2 gap-2 xl:grid-cols-3">
               <div class="min-w-0"><div v-for="field in summaryCommercialFields" :key="field.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-xs font-semibold">{{ field.value }}</p></div></div>
@@ -6692,7 +6694,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <div class="mt-1 flex flex-wrap gap-1"><DhButton v-if="level('QUO') !== 'LOCKED' && level('QUO') !== 'NOT_APPLICABLE'" size="sm" variant="ghost" label="Consultar QUO" @click="selectCaseTab('QUO')" /><DhButton size="sm" variant="ghost" label="Detalles de la cuenta y contactos" @click="summaryDetail = 'cuenta'" /><DhButton size="sm" variant="ghost" label="Alertas comerciales" @click="summaryDetail = 'pricing'" /></div>
           </DhCard>
-          <DhCard padding="compact" title="Documentación" data-timeline-category="documents" tabindex="-1" class="min-w-0 sm:col-span-1 xl:col-span-6 [&>header]:mb-2 [&>header]:items-center">
+          <DhCard padding="compact" title="Documentación" data-timeline-category="documents" tabindex="-1" class="min-w-0 sm:col-span-1 xl:col-span-5 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="FileText" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Documentación</h2></template>
             <div class="grid grid-cols-2 gap-2"><div class="flex items-center gap-2"><span class="dh-bg-primary-soft rounded-lg px-2 py-1 text-lg font-black text-[var(--dh-primary)]">{{ linkedCaseDocuments.length }}</span><span class="text-xs text-[var(--dh-text-muted)]">Documentos vinculados</span></div><div class="flex items-center gap-2 border-l border-[var(--dh-border)] pl-2"><span class="dh-bg-primary-soft rounded-lg px-2 py-1 text-lg font-black text-[var(--dh-primary)]">{{ protectedDocumentsError ? '—' : protectedDocumentRows.length }}</span><span class="text-xs text-[var(--dh-text-muted)]">Documentos autorizados</span></div></div><p class="mt-1 text-xs text-[var(--dh-text-muted)]">Trámites vinculados: {{ workspace.relatedCases?.length ?? '—' }}</p>
             <div class="mt-1 flex flex-wrap gap-1"><DhButton v-if="level('DOCUMENTACION') !== 'LOCKED' && level('DOCUMENTACION') !== 'NOT_APPLICABLE'" size="sm" variant="ghost" label="Abrir Documentación" @click="selectCaseTab('DOCUMENTACION')" /><DhButton size="sm" variant="ghost" label="Documentos y vínculos" @click="summaryDetail = 'documentos'" /></div>

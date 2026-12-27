@@ -164,7 +164,7 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
 test('summary bento is compact with direct drill-downs', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Origen','Tránsito','Destino','Responsables']
+  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Responsables']
   const positions = cards.map(title => summary.indexOf('title="' + title + '"'))
   assert.ok(positions.every((position,index) => position >= 0 && (index === 0 || position > positions[index - 1])))
   assert.match(summary, /data-operations-summary-bento/)
@@ -178,12 +178,13 @@ test('summary bento is compact with direct drill-downs', () => {
   assert.match(panel, /:disabled="!readyToApprove"/)
 })
 
-test('approved reference uses compact 7/5 and 4/4/4 grid with no extra logistics row', () => {
+test('summary retains the commercial and documentation grid and uses dynamic route stages', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const grid = detail.slice(detail.indexOf('data-operations-summary-bento'),detail.indexOf('<DhModal :open="summaryDetail !== null"'))
   assert.match(grid,/xl:col-span-7/)
   assert.match(grid,/xl:col-span-5/)
-  assert.equal((grid.match(/xl:col-span-4/g)||[]).length,3)
+  assert.match(grid, /v-for="\(step,index\) in summarySteps"/)
+  assert.doesNotMatch(grid, /title="(?:Origen|Tránsito|Destino)"/)
   assert.doesNotMatch(grid,/title="Información logística"/)
   assert.doesNotMatch(grid,/pathLength="100"/)
   assert.doesNotMatch(grid,/Checklist del equipo actual/)
