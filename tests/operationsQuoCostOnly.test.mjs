@@ -59,11 +59,11 @@ test('cost workspace keeps real values, extra registration and Pricing submissio
 })
 
 
-test('cost validation selects matching lines locally with DH checkboxes and a single explicit save', () => {
+test('cost validation supports individual confirmation and explicit batch save', () => {
   assert.match(source, /<DhCheckbox[^>]+label="Marcar todos los pendientes"/)
   assert.match(source, /<DhCheckbox[^>]+label="Sí coincide"/)
   assert.match(source, /@click="saveSelectedCostChecks"/)
-  assert.doesNotMatch(source, /openCostCheck\(row, row.validation, 'MATCH'\)/)
+  assert.match(source, /openCostCheck\(row, row.validation, 'MATCH'\)/)
   const selection = source.slice(source.indexOf('function toggleCostMatch'), source.indexOf('async function saveSelectedCostChecks'))
   assert.doesNotMatch(selection, /operationsApi\.|load\(/)
   assert.match(source, /canSelectMatch\(row\) && row.validation\?\.status === 'PENDING'/)
@@ -91,6 +91,8 @@ test('stage workspaces share commercial cost validation, EXW pickup and equipmen
   assert.match(source, /title="Costos y revisión comercial"/)
   assert.match(source, /\['COORDINACION_ORIGEN','DESTINO','PANAMA','COSTA_RICA','FINANZAS'\]\.includes\(selectedTab\)/)
   assert.match(source, /label="Validar costos \/ registrar diferencias"/)
+  assert.match(source, /label="Moneda del costo informado"/)
+  assert.match(source, /:table-min-width="[^"]+96rem/)
   assert.match(source, /<PricingInlandServiceLocation[^>]*kind="pickup"/)
   assert.match(source, /patch\.pickupLocations = originPickupPoints\.value/)
   assert.match(source, /patch\.pickupServiceId = originPickupServiceSelection\.value/)

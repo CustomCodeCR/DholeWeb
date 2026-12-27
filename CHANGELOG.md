@@ -1,3 +1,7 @@
+## [7.45.21] - 2026-12-27
+
+- Concilia la versión de los borradores de Origen y recupera las acciones, moneda y lectura de la tabla de costos.
+
 ## [7.45.20] - 2026-12-27
 
 - Integra las actividades de ruta en el checklist por fases, alinea el Resumen y conserva los borradores durante la conciliación de versiones.

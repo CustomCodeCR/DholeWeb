@@ -182,7 +182,7 @@ export function warehouseLabel(value: string | null | undefined, labels: Record<
 function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): ReviewChange {
   const field = text(raw.Field), label = text(raw.Label)
   const original = text(raw.Quoted), current = text(raw.Current)
-  const detail = field.startsWith('cost:') ? /^(.*) \(diferencia ([+-]?[\d.]+); motivo: ([\s\S]*)\)$/.exec(current) : null
+  const detail = field.startsWith('cost:') ? /^(.*) \((?:diferencia ([+-]?[\d.]+)|cambio de moneda); motivo: ([\s\S]*)\)$/.exec(current) : null
   const value = record(raw.CostValue)
   const catalog = record(raw.CatalogChange)
   const originalId = text(catalog.OriginalId), requestedId = text(catalog.RequestedId)
