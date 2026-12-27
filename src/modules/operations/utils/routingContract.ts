@@ -47,7 +47,7 @@ export interface RoutingExecution {
 export interface RoutingCommand {
   expectedCaseVersion: number; expectedStageVersion: number; requestId: string
   action: 'CHECK' | 'ASSIGN' | 'ADVANCE'
-  ruleCode?: string; evidence?: string; actualAt?: string; userId?: string
+  ruleCode?: string; evidence?: string; actualAt?: string; userId?: string; completed?: boolean
 }
 export interface RoutingReceipt { caseId: string; caseVersion: number; stageVersion: number; state?: string; routeState?: string; duplicate?: boolean }
 export interface RoutingPreparationReceipt { caseId: string; caseVersion: number; routeVersion: number; state: string }

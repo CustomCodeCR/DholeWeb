@@ -14,7 +14,7 @@ test('translate categories and billing bases without inventing unknown labels', 
 })
 test('actions rely on server permission and save against snapshot revision', () => {
   const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-  assert.match(view, /row\.validation\.canValidate/)
+  assert.match(view, /row\.validation\?\.canValidate/)
   assert.match(view, /operationsApi\.saveCostCheck/)
   assert.match(view, /commercialRevision: draft\.commercialRevision/)
   assert.match(view, /label="Sí coincide"/)

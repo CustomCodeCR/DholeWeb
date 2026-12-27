@@ -4,7 +4,8 @@ import test from 'node:test'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('operations reuses shared tables, prioritizes validation and retains quote and ACL guards', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /<DhDataTable :sticky-actions="false" :columns="costColumns" :rows="group\.rows"/)
+  assert.match(detail, /<DhDataTable :columns="costColumns" :rows="group\.rows"/)
+  assert.match(detail, /#cell-actions="\{ row \}"/)
   assert.match(detail, /auth.hasScope\('operations.cost.read'\)/)
   assert.match(detail, /<OperationsApertureValidationPanel/)
   assert.match(detail, /missingCostProviders/)
@@ -75,7 +76,7 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /2xl:grid-cols-\[minmax\(0,2fr\)_minmax\(320px,1fr\)\]/)
   assert.match(detail, /title: 'Información real de mercancía', padding: 'sm'/)
   assert.match(detail, /originInlineWeight && originCargoGroup\(group.title\)/)
-  assert.match(detail, /title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-\[34\] 2xl:col-span-2/)
+  assert.match(detail, /title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-\[14\] 2xl:col-span-2/)
   assert.match(detail, /amountLabel\(confirmedWeightKg\)/)
   assert.match(detail, /amountLabel\(estimatedWeightKg\)/)
   assert.doesNotMatch(detail, /title="Perfil operativo y tránsito estimado"/)

@@ -137,15 +137,16 @@ export function useDynamicRouting(deps: Dependencies) {
   function memberOptions(stage: RoutingStage): Option[] {
     return (stage.assignmentOptions ?? []).map(id => ({ value: id, label: state.names[id] || id }))
   }
-  async function command(stage: RoutingStage, action: RoutingCommand['action'], check?: RoutingCheck) {
+  async function command(stage: RoutingStage, action: RoutingCommand['action'], check?: RoutingCheck, completed = true) {
     const c = deps.context(), execution = state.execution, token = generation, key = identity()
     if (!c || !execution || !canAct(stage,action)) return
-    let fields: Pick<RoutingCommand,'ruleCode'|'evidence'|'actualAt'|'userId'> = {}
+    let fields: Pick<RoutingCommand,'ruleCode'|'evidence'|'actualAt'|'userId'|'completed'> = {}
     if(action==='CHECK' && check) {
-      if(check.completedBy || check.transitionOnly) return
+      if(check.automatic || check.transitionOnly || completed === !!check.completedBy) return
       const k=checkKey(stage,check), evidence=state.evidence[k]?.trim(), actual=state.actual[k]
-      if(!evidence || (check.requiresActual && (!actual || !Number.isFinite(Date.parse(actual))))) return
-      fields={ruleCode:check.code,evidence,...(check.requiresActual && actual ? {actualAt:new Date(actual).toISOString()} : {})}
+      if(completed && (!evidence || (check.requiresActual && (!actual || !Number.isFinite(Date.parse(actual)))))) return
+      fields = { ruleCode:check.code, completed, ...(completed ? { evidence,
+        ...(check.requiresActual && actual ? {actualAt:new Date(actual).toISOString()} : {}) } : {}) }
     } else if(action==='ASSIGN') {
       const userId=state.assignee[stage.id]; if (!userId || !stage.assignmentOptions?.includes(userId)) return
       fields={userId}
@@ -156,7 +157,22 @@ export function useDynamicRouting(deps: Dependencies) {
     state.pending={key:fingerprint,input}
     state.busy=true; state.error=''; state.notice=''
     try {
-      await api.routingStageCommand(c.id,stage.id,input)
+      try { await api.routingStageCommand(c.id,stage.id,input) }
+      catch (cause) {
+        if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT' || !check) throw cause
+        await deps.refreshCase()
+        if (!valid(token,key)) return
+        await refresh()
+        const latest = state.execution
+        const instance = latest?.stages.find(row => row.id === stage.id)
+        if (!valid(token,key) || !latest || !instance || latest.caseVersion <= input.expectedCaseVersion ||
+            instance.version !== input.expectedStageVersion || latest.state !== 'ACTIVE' || latest.requiresReview ||
+            instance.canCheck !== true || instance.canEdit !== true ||
+            JSON.stringify(instance.checklist.find(row => row.code === check.code)) !== JSON.stringify(check)) throw cause
+        const retry = { ...input, ...routingCommandVersions(latest,instance) }
+        state.pending = { key: JSON.stringify([stage.id, { ...payload, ...routingCommandVersions(latest,instance) }]), input: retry }
+        await api.routingStageCommand(c.id,stage.id,retry)
+      }
       if(!valid(token,key)) return
       state.pending=null; state.notice='Movimiento confirmado por el servidor.'
       if(check) { delete state.evidence[checkKey(stage,check)]; delete state.actual[checkKey(stage,check)] }

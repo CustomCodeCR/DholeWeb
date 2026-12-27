@@ -673,6 +673,7 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
 export function assertOperationsScope(scope: string, path: string) {
   if (!useAuthStore().hasScope(scope) && !useAuthStore().hasRole('SuperAdmin')) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
 }
+const pendingCaseWrites = new Map<string, Promise<void>>()
 function request<T>(path: string, method: Method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const mappedScope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
   const scope = mappedScope === OPERATIONS_SCOPES.granular.documentsReview && typeof body === 'object' && body !== null && 'decision' in body && body.decision === 'REMOVED'
@@ -693,7 +694,23 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown, signal
     if (!authorized && !auth.hasRole('SuperAdmin'))
       return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
   }
-  return fetchClient<T>(path, { method, signal, ...(body === undefined ? {} : { body }) })
+  const send = () => fetchClient<T>(path, { method, signal, ...(body === undefined ? {} : { body }) })
+  const casePath = method === 'GET' ? undefined : /^\/api\/operations\/cases\/([^/?]+)/.exec(path)?.[1]
+  if (!casePath) return send()
+
+  const auth = useAuthStore()
+  const actor = auth.userId, session = auth.sessionId
+  const key = JSON.stringify([actor, session, casePath])
+  const previous = pendingCaseWrites.get(key)
+  const result = previous ? previous.then(() => {
+    if (auth.userId !== actor || auth.sessionId !== session)
+      throw new ApiError('La sesión cambió antes de enviar la operación.', path, method, 401)
+    return send()
+  }) : send()
+  const settled = result.then(() => {}, () => {})
+  pendingCaseWrites.set(key, settled)
+  void settled.then(() => { if (pendingCaseWrites.get(key) === settled) pendingCaseWrites.delete(key) })
+  return result
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canCreateNote?: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
 export interface CollaborationAttachment { id: string; storageFileId: string; fileName: string; uploadedBy: string; uploadedAtUtc: string }
