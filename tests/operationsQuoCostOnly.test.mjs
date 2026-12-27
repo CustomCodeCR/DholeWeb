@@ -68,12 +68,12 @@ test('cost validation supports individual confirmation and explicit batch save',
   assert.match(source, /!\['MATCH', 'UPDATED'\]\.includes\(row\.validation\.status\)/)
   assert.match(source, /row.validation\?\.canValidate/)
 })
-test('validation cells expose the assignment action even when every row is unassigned', () => {
+test('cost validations are offered on allocated rows and unresolved ownership stays read-only', () => {
   const cell = source.match(/<template #cell-validation="\{ row \}">([\s\S]*?)<\/template>/)[1]
   assert.match(cell, /v-if="row\.validation\.canValidate"/)
   assert.match(cell, /label="Coincide"/)
   assert.match(cell, /label="No coincide"/)
-  assert.match(cell, /v-else-if="row\.validation\.canAssign"/)
+  assert.match(cell, /Sin asignación a este IDTRA/)
   assert.doesNotMatch(cell, /label="Asignar a este IDTRA"/)
   const eligibility = source.match(/const canSelectMatch = .*?(?=\nconst costWorkspaceRows)/s)[0]
   assert.doesNotMatch(eligibility, /costChecks\.value\?\.state/)
