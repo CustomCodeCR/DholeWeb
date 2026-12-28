@@ -2092,10 +2092,10 @@ onMounted(async () => {
       <DhButton variant="secondary" label="Inicializar equipos" :loading="initializing" @click="initializeWorkspace" />
     </DhCard>
 
-    <OperationsCargoDetail v-if="editingId && editReady && !cargoAccessRevoked" :key="editingId" :case-id="editingId" :version="existingVersion" :refresh-key="cargoRefreshKey"
+    <OperationsCargoDetail v-if="editingId && editReady && !cargoAccessRevoked" :key="editingId" :case-id="editingId" :shipment="effectiveShipment" :version="existingVersion" :refresh-key="cargoRefreshKey"
       managed stage="APERTURAS" :mode="canEdit ? 'edit' : 'read'" aperture :blocked="!canEdit || saving || finalizingOpening || addingOpeningService" :applied="existingCargoPreview" :applied-edit="existingCargoEdit"
       @busy="setCargoBusy" @apply="applyExistingCargo" />
-    <OperationsCargoDetail v-else-if="!editingId && !assignmentPendingId && initialCargoPreview" case-id="opening-draft" :version="initialCargoVersion"
+    <OperationsCargoDetail v-else-if="!editingId && !assignmentPendingId && initialCargoPreview" case-id="opening-draft" :version="initialCargoVersion" :shipment="effectiveShipment"
       :draft="initialCargoPreview" managed mode="edit" aperture :blocked="saving || !auth.hasScope('operations.case.create')"
       @busy="setCargoBusy" @apply="saveInitialCargo($event.lines)" />
     <DhCard v-else-if="!editingId && incompatibleInitialCargo" title="Datos de la carga">

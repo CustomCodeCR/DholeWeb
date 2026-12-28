@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs'
 import { originTimelinePhases, checklistPhaseGroups } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('origin phases incorporate Cargue rules and retain their identities', () => {
-  assert.equal(originTimelinePhases.length, 9)
+  assert.equal(originTimelinePhases.length, 8)
   assert.ok(originTimelinePhases.find(phase => phase.key === 'preparation').codes.includes('ORIGIN_2027_MEASUREMENTS'))
   assert.ok(originTimelinePhases.find(phase => phase.key === 'documentation').codes.includes('ORIGIN_2027_STUFFING'))
-  assert.ok(!originTimelinePhases.some(phase => phase.key === 'cargo'))
+  assert.ok(originTimelinePhases.find(phase => phase.key === 'preparation').codes.includes('ORIGIN_2027_FLIGHT'))
+  assert.ok(!originTimelinePhases.some(phase => ['cargo', 'booking'].includes(phase.key)))
   assert.deepEqual(originTimelinePhases.map(p => p.order), originTimelinePhases.map(p => p.order).sort((a,b) => a-b))
   const codes = originTimelinePhases.flatMap(p => p.codes)
   assert.equal(new Set(codes).size, codes.length)
