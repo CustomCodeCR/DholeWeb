@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ApiError } from '@/core/api/apiErrorHandler'
+import { routingReviewMessage } from '../utils/routingContract'
 import { operationsLabel } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { computed, ref, watch } from 'vue'
@@ -21,8 +23,10 @@ const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CO
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
 const gate = computed(() => pair.value ? props.checklistGate(pair.value.stage.id) : undefined)
+const openingRoutingMessage = (reason: string) => routingReviewMessage(reason, 'Revisa los datos del itinerario antes de transferir.')
+const routingReasons = computed(() => completeness.value?.routing?.reviewReasons || [])
 const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && gate.value?.canAdvance === true &&
-  !completeness.value.routing?.reviewReasons?.length))
+  !routingReasons.value.length))
 const reviewBlockedMessage = computed(() => {
   if (!pair.value || myPendingReview.value) return ''
   switch (pair.value.reviewBlockedReason) {
@@ -73,7 +77,7 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   busy.value = true
   error.value = ''
   try {
-    const result = await operationsApi.decide(props.caseId, id, decision, comment.value.trim(), completeness.value?.version ?? props.version)
+    const result = await operationsApi.decide(props.caseId, id, decision, comment.value.trim(), pair.value?.caseVersion ?? completeness.value?.version ?? props.version)
     comment.value = ''
     if (decision === 'APPROVED') {
       if (result.status !== 'APPROVED' && result.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
@@ -85,8 +89,33 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
     await load()
     emit('updated')
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo registrar la decisión.'
+    const message = decisionError(cause)
+    if (cause instanceof ApiError && cause.status === 409) {
+      await load()
+      emit('updated')
+    }
+    error.value = message
   } finally { busy.value = false }
+}
+function decisionError(cause: unknown): string {
+  if (!(cause instanceof ApiError)) return 'No se pudo registrar la decisión.'
+  const details = cause.data as { reviewReasons?: unknown; missingFields?: unknown } | null
+  const reasons = details?.reviewReasons
+  if (Array.isArray(reasons) && reasons.length)
+    return reasons.filter((reason): reason is string => typeof reason === 'string').map(openingRoutingMessage).join(' ')
+  const fields = details?.missingFields
+  if (Array.isArray(fields) && fields.length)
+    return 'Completa los siguientes datos en Aperturas. ' +
+      fields.filter((field): field is string => typeof field === 'string').map(openingFieldLabel).join(', ')
+  switch (cause.code) {
+    case 'OPERATIONS_CASE_VERSION_CONFLICT': return 'El expediente cambió. Se actualizaron los requisitos para que puedas confirmar la decisión vigente.'
+    case 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE': return 'Hay requisitos pendientes en el checklist de Aperturas.'
+    case 'ROUTING_PLAN_REVIEW_REQUIRED': return 'Revisa las ubicaciones, la conexión y el equipo receptor antes de transferir.'
+    case 'ROUTING_TEAM_REVIEW_REQUIRED': return 'La cobertura del equipo receptor requiere revisión.'
+    case 'ROUTING_LEGACY_PROGRESS_REVIEW_REQUIRED':
+    case 'ROUTING_LEGACY_ASSIGNMENT_REVIEW_REQUIRED': return 'Revisa las asignaciones y el avance registrados en este expediente antes de transferir.'
+    default: return cause.status === 403 ? 'Tu usuario no tiene permiso para registrar esta decisión.' : 'No se pudo registrar la decisión de apertura.'
+  }
 }
 function label(status: string) { return operationsLabel(status) }
 </script>
@@ -119,7 +148,7 @@ function label(status: string) { return operationsLabel(status) }
       <DhCard padding="sm" class="min-w-0">
       <p v-if="myPendingReview && gate?.pendingCount" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa los requisitos pendientes del checklist de Aperturas antes de transferir.</p>
       <p v-if="myPendingReview && !gate" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudo verificar el checklist de Aperturas.</p>
-      <p v-if="myPendingReview && completeness?.routing?.reviewReasons?.length" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">La ruta requiere revisión antes de transferir.</p>
+      <p v-if="myPendingReview && routingReasons.length" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">{{ routingReasons.map(openingRoutingMessage).join(' ') }}</p>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
       <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
