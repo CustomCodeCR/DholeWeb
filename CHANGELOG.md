@@ -1,3 +1,7 @@
+## [7.47.7] - 2026-12-28
+
+- Usa los permisos de la instancia real de Aperturas para completar tareas y muestra los bloqueos de aprobación devueltos por Operations.
+
 ## [7.47.6] - 2026-12-28
 
 - Usa la decisión de Operations para habilitar la aprobación y muestra el equipo receptor y los requisitos pendientes.
