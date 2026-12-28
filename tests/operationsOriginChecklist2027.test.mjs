@@ -34,7 +34,7 @@ test('active checklist only uses exact assigned stage and gates handoff using au
   assert.match(view,/isActiveChecklistStage\(stage.status\)/)
   assert.match(view,/stageChecklistGates\?\.find/)
   assert.doesNotMatch(view,/departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
-  assert.match(view,/:checklist-ready="departmentCanAdvance\('APERTURAS'\)"/)
+  assert.match(view,/:checklist-gate="stageChecklistGate"/)
   assert.match(view,/stageCanAdvance\(section.stageId\)/)
 })
 
