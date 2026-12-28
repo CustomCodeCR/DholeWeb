@@ -52,6 +52,7 @@ import { resolveOperationalCatalogIdentity } from '../utils/operationalCatalogId
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
+import { openingChecklistError } from '../utils/openingFieldValidation'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
 import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { SrmApi } from '@/modules/srm/services/srmApi'
@@ -587,8 +588,10 @@ const checklistTeam = computed(() => checklistTeams.value.find(team => team.id =
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
   (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
 const checklistStageIds = computed(() => new Set(checklistRoutingStage.value ? [checklistRoutingStage.value.id] :
-  checklistStages.value.filter(stage => checklistTeam.value?.stageIds.includes(stage.id) ||
-    (selectedTab.value === 'DOCUMENTACION' && collaboration.value?.editableStages.includes(stage.id))).map(stage => stage.id)))
+  selectedTab.value === 'APERTURAS' && collaboration.value?.caseId === caseId.value && collaboration.value?.openingStages
+    ? collaboration.value.openingStages
+    : checklistStages.value.filter(stage => checklistTeam.value?.stageIds.includes(stage.id) ||
+      (selectedTab.value === 'DOCUMENTACION' && collaboration.value?.editableStages.includes(stage.id))).map(stage => stage.id)))
 const adminDocumentStages = computed(() => new Set(selectedTab.value === 'DOCUMENTACION' ?
   checklistStages.value.filter(stage => collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
 const cancellationTarget = ref<CollaborationTask | null>(null)
@@ -598,7 +601,8 @@ const checklistGateReasons = computed(() => [...new Set([...checklistStageIds.va
 const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [...checklistStageIds.value].every(id => stageCanAdvance(id)))
 const departmentChecklistTasks = computed(() => collaboration.value?.caseId === caseId.value
   ? collaborationTasks.value.filter(task => task.caseStageId && checklistStageIds.value.has(task.caseStageId) && !['CANCELLED','SKIPPED'].includes(task.status) &&
-    (!task.ownerTeamId || task.ownerTeamId === (checklistRoutingStage.value?.teamId || checklistTeam.value?.id)) &&
+    (!task.ownerTeamId || task.ownerTeamId === (checklistRoutingStage.value?.teamId || checklistTeam.value?.id) ||
+      selectedTab.value === 'APERTURAS' && task.canComplete != null) &&
     (!task.ruleCode || !checklistRoutingStage.value?.checklist.some(check => check.code === task.ruleCode && check.automatic)))
   : [])
 const routingChecklist = computed(() => (checklistRoutingStage.value?.checklist ?? []).filter(check =>
@@ -770,8 +774,9 @@ const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
 const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
-  if (!task.caseStageId || !checklistStageIds.value.has(task.caseStageId) || !auth.hasScope('dhole.operations.collaboration.complete-task')) return false
-  if (task.ruleCode === 'OPENING_REVIEW' || transitFactRules.includes(task.ruleCode || '')) return false
+  if (!task.caseStageId || !checklistStageIds.value.has(task.caseStageId)) return false
+  if (selectedTab.value === 'APERTURAS') return task.canComplete === true
+  if (!auth.hasScope('dhole.operations.collaboration.complete-task') || transitFactRules.includes(task.ruleCode || '')) return false
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || '') || originAirProfile.value)) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
@@ -824,7 +829,7 @@ function persistNoteDraft() {
 }
 function updateNoteBody(body: string) { teamNote.value = body; noteRequestId.value = crypto.randomUUID(); persistNoteDraft() }
 function updateNoteTeam(stageId: string | number | null) { noteTeam.value = String(stageId ?? '') }
-async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
+async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void, openingTask = false) {
   const id = caseId.value
   const current = sequence
   if (!id || collaborationBusy.value || !collaboration.value?.writable) return
@@ -835,7 +840,15 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
     done?.()
     const response = await operationsApi.collaboration(id)
     if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
-  } catch { if (caseId.value === id) collaborationError.value = 'No se pudo guardar. Actualice el expediente y verifique los permisos.' }
+  } catch (cause) {
+    if (caseId.value === id) {
+      if (openingTask && cause instanceof ApiError && cause.status === 409) {
+        const currentTasks = await operationsApi.collaboration(id).catch(() => null)
+        if (caseId.value === id && currentTasks?.caseId === id) collaboration.value = currentTasks
+      }
+      if (caseId.value === id) collaborationError.value = openingTask ? openingChecklistError(cause) : 'No se pudo guardar. Actualice el expediente y verifique los permisos.'
+    }
+  }
   finally {
     collaborationBusy.value = false
     if (collaborationRealtimePending && caseId.value === id && record.value?.id === id) {
@@ -939,7 +952,7 @@ function completeTask(task: CollaborationTask) {
     ftlChecklistEvidenceTarget.value = task; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
     return
   }
-  return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}))
+  return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}), undefined, selectedTab.value === 'APERTURAS')
 }
 function saveFtlChecklistEvidence() {
   const target = ftlChecklistEvidenceTarget.value
@@ -6721,7 +6734,7 @@ watch(() => route.query.commercialReview, value => {
           <div class="min-w-0">
             <DhBadge v-if="routing.state.execution" variant="primary">{{ routingLabel(routing.state.execution.state) }}</DhBadge>
             <DhBadge v-if="routing.state.execution?.requiresReview" variant="warning">Revisión requerida</DhBadge>
-            <p v-if="routing.state.execution" class="mt-1 text-sm text-[var(--dh-text-muted)]">Etapas autorizadas: {{ routing.stages.value.length }} · Versión {{ routing.state.execution.version }}</p>
+            <p v-if="routing.state.execution" class="mt-1 text-sm text-[var(--dh-text-muted)]">Etapas autorizadas de Aperturas: {{ collaboration?.openingStages?.length ?? 'Pendiente de consultar' }} · Versión {{ routing.state.execution.version }}</p>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">La ruta se calcula al guardar o aprobar la apertura.</p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -9096,6 +9109,7 @@ watch(() => route.query.commercialReview, value => {
                       <p v-if="isPendingOperationsTask(row.task) && isAutomaticOriginTask(row.task) && row.task.isBlocking !== false" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
                       <p v-else-if="isPendingOperationsTask(row.task)" class="text-xs text-[var(--dh-text-muted)]">{{ isAutomaticOriginTask(row.task) ? 'Automática' : 'Manual' }}</p>
                       <p v-if="row.task.ruleCode === 'TRANSIT_2027_ARRIVAL_NOTICE'" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Opcional · No bloqueante</p>
+                      <p v-if="selectedTab === 'APERTURAS' && row.task.canComplete === false && isPendingOperationsTask(row.task)" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">{{ row.task.automaticTrigger ? 'Requiere evidencia registrada' : 'Requiere permiso de completar tareas en la etapa activa' }}</p>
                       <p v-if="!row.task.ruleCode" class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ collabName(row.task.assignedUserId || null) }}<span v-if="row.task.dueAtUtc"> · Límite: {{ dateLabel(row.task.dueAtUtc) }}</span> · {{ row.task.isBlocking === false ? 'No bloqueante' : 'Bloqueante' }}</p>
                       <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>

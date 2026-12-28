@@ -15,7 +15,7 @@ import { openingCargoTopology, openingCargoSnapshot, type InitialCargoDraft, typ
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { packageTypeChoices } from '../utils/originOperationalFields'
-import { collaborationTaskTeam } from '../utils/caseOverview'
+import { openingChecklistError } from '../utils/openingFieldValidation'
 import { checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
@@ -1513,23 +1513,13 @@ let manualChecklistSequence = 0
 const manualOpeningTasks = computed(() => {
   const snapshot = openingCollaboration.value
   if (!snapshot || snapshot.caseId !== editingId.value || !canEdit.value) return []
-  return snapshot.tasks.filter(task => {
-    const team = collaborationTaskTeam(task, snapshot.teams)
-    return team?.departmentCode === 'APERTURAS' && team.canFollow &&
-      !!task.caseStageId && team.stageIds.includes(task.caseStageId) &&
-      snapshot.stageChecklistGates?.some(gate => gate.stageId === task.caseStageId) &&
-      !task.automaticTrigger && task.ruleCode !== 'OPENING_REVIEW' &&
-      !['CANCELLED', 'SKIPPED'].includes(task.status)
-  })
+  return snapshot.tasks.filter(task => !!task.caseStageId && snapshot.openingStages?.includes(task.caseStageId) &&
+    snapshot.stageChecklistGates?.some(gate => gate.stageId === task.caseStageId) &&
+    !task.automaticTrigger && !['CANCELLED', 'SKIPPED'].includes(task.status))
 })
 const manualOpeningDone = computed(() => manualOpeningTasks.value.filter(task => task.status === 'COMPLETED').length)
 function canToggleOpeningTask(task: CollaborationTask) {
-  const snapshot = openingCollaboration.value
-  const team = collaborationTaskTeam(task, snapshot?.teams || [])
-  return !!snapshot?.writable && !!team?.canFollow && !!task.caseStageId &&
-    manualOpeningTasks.value.some(row => row.id === task.id) &&
-    ['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(task.status) &&
-    (team.canManage || snapshot.editableStages.includes(task.caseStageId))
+  return task.canComplete === true && manualOpeningTasks.value.some(row => row.id === task.id)
 }
 async function loadOpeningManualChecklist() {
   const id = editingId.value, actor = auth.userId
@@ -1560,16 +1550,16 @@ async function toggleOpeningTask(task: CollaborationTask) {
   ++manualChecklistSequence
   manualChecklistBusy.value = true
   manualChecklistError.value = ''
-  let failed = false
+  let failure = ''
   try {
     await operationsApi.completeCollaborationTask(id, task.id, { expectedVersion: task.version, completed: task.status !== 'COMPLETED' })
-  } catch {
-    failed = true
+  } catch (cause) {
+    failure = openingChecklistError(cause)
   } finally {
     manualChecklistBusy.value = false
     if (editingId.value === id && auth.userId === actor && canEdit.value) {
       await loadOpeningManualChecklist()
-      if (failed) manualChecklistError.value = 'No se pudo cambiar la actividad. Verifica su estado y los permisos antes de reintentar.'
+      if (failure) manualChecklistError.value = failure
     } else {
       void loadOpeningManualChecklist()
     }
