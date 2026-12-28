@@ -1,3 +1,7 @@
+## [7.47.11] - 2026-12-28
+
+- Sincroniza el equipo actual y el acceso a las etapas al actualizar un expediente operativo.
+
 ## [7.47.10] - 2026-12-28
 
 - Muestra como informativos los avisos de servicios y tramos que Operations aplaza después de la aprobación inicial.
