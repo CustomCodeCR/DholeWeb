@@ -1,3 +1,7 @@
+## [7.46.10] - 2026-12-28
+
+- Coordina la versión con la verificación de producción de Operations.
+
 ## [7.46.9] - 2026-12-27
 
 - Revalida las solicitudes y contadores de Pricing con el estado persistido de cada sesión.
