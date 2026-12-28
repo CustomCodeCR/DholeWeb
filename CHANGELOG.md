@@ -1,3 +1,7 @@
+## [7.47.8] - 2026-12-28
+
+- Actualiza la elegibilidad de Aperturas al registrar un requisito o recibir una notificación y muestra los motivos concretos que devuelve Operations.
+
 ## [7.47.7] - 2026-12-28
 
 - Usa los permisos de la instancia real de Aperturas para completar tareas y muestra los bloqueos de aprobación devueltos por Operations.

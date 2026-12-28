@@ -8,9 +8,9 @@ import { UsersRound, Pencil } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
-import { operationsApi, type ValidationPair, type OpeningCompleteness } from '../services/operationsApi'
+import { operationsApi, type ValidationPair, type OpeningCompleteness, type CollaborationTask } from '../services/operationsApi'
 
-const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; checklistGate: (stageId: string) => { canAdvance: boolean; pendingCount: number } | undefined }>()
+const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; approvalRevision?: number; checklistTasks?: CollaborationTask[] }>()
 const emit = defineEmits<{ updated: []; approved: [assigned: boolean] }>()
 const auth = useAuthStore()
 const canAssign = computed(() => pair.value?.canAssign === true)
@@ -24,7 +24,8 @@ const visibleFields = computed(() => apertureFields.value.filter(f => f.completi
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
 const approval = computed(() => pair.value?.approval)
 const openingRoutingMessage = (reason: string) => routingReviewMessage(reason, 'Revisa los datos del itinerario antes de transferir.')
-const readyToApprove = computed(() => approval.value?.canApprove === true && approval.value.canTransfer)
+const loadingApproval = ref(false)
+const readyToApprove = computed(() => approval.value?.canApprove === true && approval.value.canTransfer && !loadingApproval.value)
 const checklistTitles: Record<string, string> = {
   OPENING_REVIEW: 'Revisar datos y referencias de la apertura',
   OPENING_2027_INITIAL_DOCS: 'Validar documentación inicial del trámite',
@@ -32,12 +33,17 @@ const checklistTitles: Record<string, string> = {
   TEAM_NOT_ASSIGNED: 'Asignar equipo de Aperturas',
   OPENING_CHECKLIST_INITIALIZATION_REQUIRED: 'Verificar la configuración del checklist de Aperturas',
 }
+const checklistReason = (code: string) =>
+  props.checklistTasks?.find(task => task.caseStageId === pair.value?.stage.id &&
+    (task.id === code || task.ruleCode === code))?.title ||
+  checklistTitles[code] || (code.startsWith('SERVICE:') ? 'Revisar servicio contratado · ' + code.slice(8) :
+    'Completa la actividad pendiente en el checklist de Aperturas (' + code + ').')
 const approvalMessages = computed(() => {
   const current = approval.value
+  if (loadingApproval.value) return ['Verificando los requisitos de aprobación.']
   if (!current) return ['No se pudo verificar la disponibilidad de la aprobación.']
   const messages = current.missingFields.map(openingFieldLabel)
-    .concat(current.pendingCodes.map(code => checklistTitles[code] || (code.startsWith('SERVICE:')
-      ? 'Revisar servicio contratado · ' + code.slice(8) : 'Completar tarea obligatoria del checklist')))
+    .concat(current.pendingCodes.map(checklistReason))
     .concat((current.reviewReasons || []).map(openingRoutingMessage))
   if (current.blocker && !['APERTURE_MISSING_REQUIRED_FIELDS', 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE'].includes(current.blocker) &&
     !(current.blocker === 'ROUTING_PLAN_REVIEW_REQUIRED' && current.reviewReasons?.length))
@@ -59,19 +65,28 @@ const comment = ref('')
 let sequence = 0
 async function load() {
   const current = ++sequence
+  loadingApproval.value = true
   error.value = ''
+  const id = props.caseId
+  void operationsApi.openingCompleteness(id).then(fields => {
+    if (sequence === current) completeness.value = fields
+  }).catch(() => {})
   try {
-    const [next, fields] = await Promise.all([operationsApi.validations(props.caseId), operationsApi.openingCompleteness(props.caseId).catch(() => null)])
-    if (sequence === current) { pair.value = next; completeness.value = fields }
+    const next = await operationsApi.validations(id)
+    if (sequence === current) pair.value = next
   } catch (cause) {
-    if (sequence === current) { pair.value = null; completeness.value = null; error.value = cause instanceof Error ? cause.message : 'No se pudo obtener la validación.' }
+    if (sequence === current) {
+      pair.value = null
+      error.value = cause instanceof Error ? cause.message : 'No se pudo obtener la validación.'
+    }
+  } finally {
+    if (sequence === current) loadingApproval.value = false
   }
 }
-watch([() => props.caseId, () => auth.userId], () => { pair.value = null; completeness.value = null; comment.value = ''; void load() }, { immediate: true })
-watch([() => props.version, () => pair.value ? props.checklistGate(pair.value.stage.id) : undefined],
-  ([version, gate], [previousVersion, previousGate]) => {
-    if (version !== previousVersion || (gate && previousGate && gate !== previousGate)) void load()
-  })
+watch([() => props.caseId, () => auth.userId, () => auth.sessionId], () => {
+  pair.value = null; completeness.value = null; comment.value = ''; void load()
+}, { immediate: true })
+watch([() => props.version, () => props.approvalRevision], () => { void load() })
 async function assign() {
   if (!canAssign.value || busy.value) return
   busy.value = true
@@ -87,7 +102,7 @@ async function assign() {
 async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   if (!pair.value?.validators.some(v => v.id === id && v.canReview === true) || busy.value) return
   if (decision === 'APPROVED' && !readyToApprove.value) {
-    error.value = 'Completa los campos bloqueantes y el checklist aplicable antes de aprobar la apertura.'
+    error.value = approvalMessages.value.join(' ')
     return
   }
   if (decision === 'REJECTED' && (approval.value?.canRequestChanges === false || !comment.value.trim())) {
@@ -119,7 +134,7 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
 }
 function decisionError(cause: unknown): string {
   if (!(cause instanceof ApiError)) return 'No se pudo registrar la decisión.'
-  const details = cause.data as { reviewReasons?: unknown; missingFields?: unknown } | null
+  const details = cause.data as { reviewReasons?: unknown; missingFields?: unknown; pendingCodes?: unknown } | null
   const reasons = details?.reviewReasons
   if (Array.isArray(reasons) && reasons.length)
     return reasons.filter((reason): reason is string => typeof reason === 'string').map(openingRoutingMessage).join(' ')
@@ -127,6 +142,8 @@ function decisionError(cause: unknown): string {
   if (Array.isArray(fields) && fields.length)
     return 'Completa los siguientes datos en Aperturas. ' +
       fields.filter((field): field is string => typeof field === 'string').map(openingFieldLabel).join(', ')
+  if (Array.isArray(details?.pendingCodes) && details.pendingCodes.length)
+    return details.pendingCodes.filter((code): code is string => typeof code === 'string').map(checklistReason).join(' ')
   return cause.status === 403 ? 'Tu usuario no tiene permiso para registrar esta decisión.' : blockerMessage(cause.code)
 }
 function blockerMessage(code?: string): string {
@@ -139,9 +156,12 @@ function blockerMessage(code?: string): string {
     case 'ROUTING_LEGACY_PROGRESS_REVIEW_REQUIRED':
     case 'ROUTING_LEGACY_ASSIGNMENT_REVIEW_REQUIRED': return 'Revisa las asignaciones y el avance registrados en este expediente antes de transferir.'
     case 'ROUTING_FUTURE_STAGE_EVIDENCE': return 'Solicita a un supervisor que revise la evidencia de la etapa prevista antes de transferir.'
+    case 'CONFIG_NOT_CONFIGURED':
+    case 'CONFIG_INVALID_CONTRACT':
+    case 'AUTHORIZATION_REQUIRED':
     case 'CONFIG_UNAVAILABLE':
     case 'CONFIG_TIMEOUT': return 'El catálogo no está disponible. Vuelve a cargar el expediente y reintenta.'
-    default: return 'No se pudo verificar la aprobación. Vuelve a cargar el expediente.'
+    default: return 'No se pudo verificar la aprobación. Reintenta la consulta' + (code ? ' (' + code + ').' : '.')
   }
 }
 function label(status: string) { return operationsLabel(status) }
@@ -153,6 +173,7 @@ function label(status: string) { return operationsLabel(status) }
       <span class="dh-timeline-number">01</span><h2 class="text-base font-bold">Revisión de datos y servicios</h2>
     </div>
     <p v-if="error" role="alert" class="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</p>
+    <DhButton v-if="error && !pair" size="sm" label="Reintentar consulta" :loading="loadingApproval" @click="load" />
     <div v-if="pair" class="contents">
       <DhCard v-if="completeness" padding="sm" class="min-w-0 space-y-2" aria-live="polite">
         <p class="text-sm font-bold">Estados individuales de validación</p>
@@ -195,7 +216,7 @@ function label(status: string) { return operationsLabel(status) }
           <p v-if="validator.supervisoryReview" class="text-xs text-[var(--dh-text-muted)]">Aprobación supervisora: se auditará tu identidad y se conservará el revisor asignado.</p>
           <DhTextarea v-model="comment" label="Observación de validación" :rows="2" />
           <div class="mt-2 flex flex-wrap gap-2">
-            <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
+            <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy || loadingApproval" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || approval?.canRequestChanges === false || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>
