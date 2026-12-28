@@ -218,7 +218,7 @@ const completenessGroup = ref('PENDIENTE_PERMITIDO')
 const completenessTabs = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({ key: status, label: openingStatusLabel(status) + ' (' + (completeness.value?.fields.filter(field => field.completionStatus === status).length || 0) + ')' })))
 const visibleCompleteness = computed(() => (completeness.value?.fields || []).filter(field => field.completionStatus === completenessGroup.value).map(field => ({ ...field, id: field.fieldCode, label: openingFieldLabel(field.fieldCode) })))
 watch(completeness, (value, previous) => { if (value?.missingFields.length && !previous?.missingFields.length) completenessGroup.value = 'PENDIENTE_BLOQUEANTE' })
-const hasAperturePanel = computed(() => record.value?.apertureType === 'AUTOMATIC' && ['PENDING_VALIDATION', 'APERTURA_REQUIERE_CAMBIOS'].includes(record.value.status))
+const hasAperturePanel = computed(() => ['DRAFT', 'PENDING_VALIDATION', 'APERTURA_REQUIERE_CAMBIOS'].includes(record.value?.status ?? ''))
 const openingData = computed<Record<string, unknown>>(() => {
   try {
     const value = JSON.parse(record.value?.openingDataJson || '{}') as unknown
@@ -362,7 +362,7 @@ const openingSections = computed(() => {
   const conditional = new Set(['estimatedLoadingDate','gcf','tracking','warehouseEntryNumber','warehouseEntryDate','estimatedWarehouseEntryDate','cargoValue','consolidationType','externalConsolidationReference'])
   return sections.map(section => ({
     title: section.title,
-    rows: section.rows.filter(row => (row.key !== 'pod' || hasPodPoint) && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key) || data[row.key] != null && data[row.key] !== '') && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
+    rows: section.rows.filter(row => (row.key !== 'pod' || hasPodPoint) && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (record.value?.apertureType !== 'AUTOMATIC' || !hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key) || data[row.key] != null && data[row.key] !== '') && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
       const raw = row.key === 'pickupAddress' ? summaryLocationLabels(data.pickupLocations, data.pickupAddress) : row.key === 'destinationAddress' ? summaryLocationLabels(data.deliveryLocations, data.destinationAddress) : row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') :
         originPartyRoles.some(party => party.key === row.key) ? originPartyLabel(row.key as OriginPartyKey) : row.key === 'consolidationType' ? ({ OWN: 'Propio', EXTERNAL: 'De terceros' }[String(data[row.key]) as 'OWN' | 'EXTERNAL'] || openingField(row.key, data)) : openingField(row.key, data)
       const unitKey = units[row.key]
@@ -661,10 +661,17 @@ const routingPlannedCount = computed(() => routingChecklist.value.filter(routing
 const departmentChecklistPages = ref<Record<string, number>>({})
 const departmentChecklistSizes = ref<Record<string, number>>({})
 const departmentChecklistExpanded = ref<Record<string, boolean>>({})
+const openingChecklistPlan = computed(() => collaboration.value?.caseId === caseId.value
+  ? collaboration.value.checklistPlans?.find(plan => plan.departmentCode === 'APERTURAS') : undefined)
 const departmentChecklistPlanned = computed(() => {
   const snapshot = collaboration.value?.caseId === caseId.value ? collaboration.value : null
   const teamPlans = (snapshot?.teamChecklistPlans || []).filter(plan => checklistStageIds.value.has(plan.stageId) &&
     !routingChecklist.value.some(check => check.code === plan.code))
+  if (selectedTab.value === 'APERTURAS' && openingChecklistPlan.value &&
+      ['PLANNED', 'WAITING_ASSIGNMENT', 'INITIALIZATION_REQUIRED'].includes(openingChecklistPlan.value.state)) {
+    const stageId = access.value.find(tab => tab.code === 'APERTURAS')?.stageId || 'APERTURAS'
+    return openingChecklistPlan.value.rules.map(rule => ({ ...rule, stageId }))
+  }
   return selectedTab.value === 'DOCUMENTACION' && !selectedRoutingId.value
     ? documentationReferencePlans(snapshot?.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
     : teamPlans
@@ -674,7 +681,7 @@ const departmentChecklistFilters = computed(() => [
   { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
   { value: 'PENDING', label: 'Pendientes (' + (departmentChecklistPending.value - routingPlannedCount.value) + ')' },
   { value: 'COMPLETED', label: 'Completadas (' + departmentChecklistProgress.value.completed + ')' },
-  { value: 'PLANNED', label: 'Previstas (' + departmentChecklistPlanned.value.length + routingPlannedCount.value + ')' },
+  { value: 'PLANNED', label: 'Previstas (' + (departmentChecklistPlanned.value.length + routingPlannedCount.value) + ')' },
 ])
 const departmentChecklistGroups = computed(() => {
   const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: checklistDisplayTitle(task.title), task, check: null, planned: false }))
@@ -706,6 +713,14 @@ function selectDepartmentChecklistFilter(value: string | null) {
   if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') departmentChecklistFilter.value = value
 }
 const departmentChecklistPlanMessage = computed(() => {
+  if (selectedTab.value === 'APERTURAS') {
+    switch (openingChecklistPlan.value?.state) {
+      case 'PLANNED': return 'La instancia de Aperturas está pendiente de inicialización.'
+      case 'WAITING_ASSIGNMENT': return 'Aperturas está pendiente de asignar a un equipo.'
+      case 'REFERENCE_ONLY': return 'Tu usuario no tiene acceso al checklist del equipo de Aperturas.'
+      case 'INITIALIZATION_REQUIRED': return 'El checklist de Aperturas está pendiente de inicialización.'
+    }
+  }
   if (selectedTab.value === 'DOCUMENTACION' && !checklistTeam.value && departmentChecklistPlanned.value.length)
     return 'Actividades documentales pendientes.'
   if (!checklistTeam.value && ['TRANSITO','DESTINO'].includes(selectedTab.value) && departmentChecklistPlanned.value.length)
@@ -756,7 +771,7 @@ const ftlChecklistEventDate = ref('')
 const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
   if (!task.caseStageId || !checklistStageIds.value.has(task.caseStageId) || !auth.hasScope('dhole.operations.collaboration.complete-task')) return false
-  if (transitFactRules.includes(task.ruleCode || '')) return false
+  if (task.ruleCode === 'OPENING_REVIEW' || transitFactRules.includes(task.ruleCode || '')) return false
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || '') || originAirProfile.value)) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
@@ -5168,7 +5183,7 @@ async function confirmOriginDeparture() {
   originDepartureBusy.value = true; originDepartureError.value = ''
   originDepartureEventId.value ||= crypto.randomUUID()
   try {
-    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' })
+    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' }, selectedRoutingId.value)
     if (caseId.value !== id || auth.userId !== actor) return
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
@@ -8738,7 +8753,7 @@ watch(() => route.query.commercialReview, value => {
         :case-id="record.id"
         :version="record.version"
         :can-edit="canEditSummary"
-        :checklist-ready="departmentCanAdvance('APERTURAS')"
+        :checklist-gate="stageChecklistGate"
         @updated="load(true)"
         @approved="onApertureApproved"
       />

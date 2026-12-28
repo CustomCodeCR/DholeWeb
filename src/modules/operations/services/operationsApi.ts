@@ -954,8 +954,8 @@ export const operationsApi = {
     `/api/operations/cases/${id}/origin/profile${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`),
   caseOriginProgress: (id: string, stageId?: string) => request<OperationsOriginProgress>(
     `/api/operations/cases/${id}/origin/progress${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`),
-  confirmOriginDeparture: (id: string, input: { expectedVersion: number; eventId: string; actualDepartureAtUtc?: string; actualDepartureDate?: string; evidenceStorageFileId?: string | null }) =>
-    request<{ statusCode: string; version: number; duplicate: boolean }>(`/api/operations/cases/${id}/origin/departure-confirmations`, 'POST', input),
+  confirmOriginDeparture: (id: string, input: { expectedVersion: number; eventId: string; actualDepartureAtUtc?: string; actualDepartureDate?: string; evidenceStorageFileId?: string | null }, stageId?: string) =>
+    request<{ statusCode: string; version: number; duplicate: boolean }>(`/api/operations/cases/${id}/origin/departure-confirmations${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`, 'POST', input),
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }, stageId?: string) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`, 'POST', input),
