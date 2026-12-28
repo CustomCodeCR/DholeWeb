@@ -12,7 +12,7 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
     { id: '7', code: 'ORIGIN_BOOKING' },
   ]
   const groups = checklistPhaseGroups('COORDINACION_ORIGEN', rows)
-  assert.deepEqual(groups.map(g => g.key), ['nomination', 'booking', 'departure', 'other'])
+  assert.deepEqual(groups.map(g => g.key), ['nomination', 'preparation', 'departure', 'other'])
   assert.deepEqual(groups.flatMap(g => g.rows.map(r => r.id)), ['5','2','3','7','1','4','6'])
   assert.equal(checklistPhaseGroups('APERTURAS', [{ code: 'SERVICE:INSURANCE' }])[0].key, 'services')
   assert.equal(checklistPhaseGroups('TRANSITO', [{ code: 'TRANSIT_2027_ARRIVAL_NOTICE' }])[0].key, 'arrival')
