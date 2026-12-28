@@ -25,6 +25,7 @@ export type ReviewChange = {
   change?: ReviewChangeSource
   measurementManual?: boolean
   measurementValue?: number
+  cargoVolumes?: { physicalCbm: number; chargeableCbm: number }
 }
 export type ReviewChangeSource = {
   actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string; country: string; segment: string; service: string; reason: string
@@ -221,6 +222,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const sourceCostId = text(raw.SourceCostId), description = text(cost.Description)
   const confirmedCostIds = Array.isArray(raw.ConfirmedCostIds) ? raw.ConfirmedCostIds.map(text).filter(isUuid) : []
   const cargoDraft = verifiedCargoDraft(raw.CargoDraft)
+  const volumes = record(raw.CargoVolumes)
   const equipmentWeightDraft=verifiedEquipmentWeights(raw.EquipmentWeightDraft)
   const equipmentBefore = readEquipmentUnit(raw.EquipmentBefore)
   const equipmentAfter = readEquipmentUnit(raw.EquipmentAfter)
@@ -232,6 +234,8 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
       ? { costValue: { quoted: value.Quoted, actual: value.Actual } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
     ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
+    ...(typeof volumes.PhysicalCbm === 'number' && typeof volumes.ChargeableCbm === 'number'
+      ? { cargoVolumes: { physicalCbm: volumes.PhysicalCbm, chargeableCbm: volumes.ChargeableCbm } } : {}),
     ...(typeof raw.MeasurementManual === 'boolean' ? { measurementManual: raw.MeasurementManual } : {}),
     ...(typeof raw.MeasurementValue === 'number' ? { measurementValue: raw.MeasurementValue } : {}),
     change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',

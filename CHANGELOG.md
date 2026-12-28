@@ -1,3 +1,7 @@
+## [7.46.11] - 2026-12-28
+
+- Muestra la ruta operativa completa y previsualiza las medidas actualizadas en la revisión comercial.
+
 ## [7.46.9] - 2026-12-27
 
 - Revalida las solicitudes y contadores de Pricing con el estado persistido de cada sesión.
