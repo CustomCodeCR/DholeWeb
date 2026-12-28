@@ -453,8 +453,9 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await click(ro, 'Ver detalle')
     assert.equal(get(ro, 'button', 'Editar o trasladar mercancía'), undefined)
     assert.equal(get(ro, 'button', 'Agregar mercancía'), undefined)
-    // Exactly the screenshot: loose, single merchandise row, 2 packages, no dimensions.
+    // Consolidated cargo retains historical dimensions while operators edit explicit volume.
     modality = 'LCL'
+    const historicalSize = { length: 120, width: 100, height: 150, unit: 'CM' }
     lines = [
       {
         ...basic('entrepiso'),
@@ -463,7 +464,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
         gross: { value: 2368, unit: 'KG', isTotal: true },
         net: null,
         volume: { value: 10.35, unit: 'CBM', isTotal: true },
-        size: null,
+        size: historicalSize,
         stackable: true,
       },
     ]
@@ -491,19 +492,16 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(get(exactRoot, 'button', 'Confirmar datos de la carga').props.disabled, false)
     await click(exactRoot, 'Editar o trasladar mercancía')
     assert.equal(get(exactRoot, 'input', 'Volumen total').props.value, '10.35')
-    await input(exactRoot, 'Largo unitario (opcional)', '1')
-    assert.equal(get(exactRoot, 'input', 'Volumen total').props.value, '10.35')
+    for (const axis of ['Largo', 'Ancho', 'Alto']) {
+      assert.equal(get(exactRoot, 'input', axis + ' unitario (opcional)'), undefined)
+    }
+    await input(exactRoot, 'Volumen total', '11')
     await click(exactRoot, 'Aplicar línea')
     await click(exactRoot, 'Confirmar datos de la carga')
     await click(exactRoot, 'Aplicar cambios')
     assert.equal(exactApplied.value.confirm, true)
-    assert.equal(exactApplied.value.lines[0].volume.value, 10.35)
-    assert.deepEqual(exactApplied.value.lines[0].size, {
-      length: 1,
-      width: null,
-      height: null,
-      unit: null,
-    })
+    assert.equal(exactApplied.value.lines[0].volume.value, 11)
+    assert.deepEqual(exactApplied.value.lines[0].size, historicalSize)
   } finally {
     entrepisoApp?.unmount()
     app?.unmount()
