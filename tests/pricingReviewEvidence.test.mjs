@@ -460,3 +460,15 @@ test('weight-only evidence keeps separate IDs and saves each FCL or FTL weight w
   const wizard = readFileSync(new URL('../build/pricingFclUnitWeights20261015.ts', import.meta.url), 'utf8')
   assert.match(wizard, /if \(cargo.length && !cargo.some\(line => line.operationsCargo.equipmentOnly\)\)\s+form.cargoPackages/)
 })
+
+test('passes the confirmed operational reserve to the LCL volume draft', async () => {
+  const { buildOperationsMeasurementDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const evidence = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field: 'volumeValue', Label: 'Volumen', Quoted: '1.28 CBM', Current: '1.35 CBM', Status: 'CHANGED',
+      MeasurementManual: false, MeasurementValue: 1.35,
+      CargoVolumes: { PhysicalCbm: 1.35, ChargeableCbm: 1.35, ReservedExtraCbm: 0 } },
+  ] }))
+  assert.deepEqual(buildOperationsMeasurementDraft(evidence.rows), [
+    { field: 'volumeValue', key: 'physicalVolumeCbm', value: 1.35, manual: false, reservedExtraCbm: 0 },
+  ])
+})

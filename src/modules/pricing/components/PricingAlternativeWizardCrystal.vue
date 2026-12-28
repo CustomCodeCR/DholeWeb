@@ -2674,7 +2674,10 @@ const lclDimensionalCbm = computed(() => {
   const volume = number(form.cargoLengthCm) * number(form.cargoWidthCm) * number(form.cargoHeightCm) * pallets
   return Math.max(0, volume / 1_000_000)
 })
-const consolidatedKgPerCbm = computed(() => shipmentModeForApi.value === 'Ltl' ? 330 : 500)
+const operationsLclVolume = computed(() => shipmentModeForApi.value === 'Lcl' && form.modality !== 'Air'
+  ? props.operationsMeasurementDraft.find(change => change.reservedExtraCbm != null) : undefined)
+const consolidatedKgPerCbm = computed(() => shipmentModeForApi.value === 'Ltl' ? 330
+  : operationsLclVolume.value ? editingRate.value?.kgPerCbm || 500 : 500)
 const lclWeightCbm = computed(() =>
   Math.max(0, number(form.cargoWeightKg)) / Math.max(1, consolidatedKgPerCbm.value),
 )
@@ -3891,7 +3894,9 @@ function cargoBillingWeightKg() {
 function cargoBillingVolumeCbm() {
   if (cargoMeasurements.value.chargeableVolumeCbm != null) return cargoMeasurements.value.chargeableVolumeCbm
   if (form.modality === 'Air') return cargoPhysicalVolumeCbm()
-  return Math.max(cargoPhysicalVolumeCbm() + Math.max(0, lclDimensionalCbm.value - cargoPhysicalVolumeCbm()),
+  const reservedExtra = operationsLclVolume.value?.reservedExtraCbm
+    ?? Math.max(0, lclDimensionalCbm.value - cargoPhysicalVolumeCbm())
+  return Math.max(cargoPhysicalVolumeCbm() + reservedExtra,
     cargoBillingWeightKg() / Math.max(1, consolidatedKgPerCbm.value))
 }
 const effectiveCargoMeasurements = computed<CargoMeasurementOverrides>(() => ({
@@ -3922,7 +3927,7 @@ function applyOperationsMeasurements(checkOnly: boolean) {
     }
     for (const change of props.operationsMeasurementDraft) {
       const billable = change.key === 'chargeableVolumeCbm' || change.key === 'chargeableWeightKg'
-      next[change.key] = change.manual || (!billable &&
+      next[change.key] = change.manual || change === operationsLclVolume.value || (!billable &&
         Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) > 0.00005) ? change.value : null
     }
     cargoMeasurements.value = next
@@ -3949,8 +3954,13 @@ function quantityForRateLine(line: RateLine) {
     if (basis === 'PerCbm') return Math.max(0.001, cargoPhysicalVolumeCbm())
     if (basis === 'PerCft') return Math.max(0.001, cargoPhysicalVolumeCbm() * 35.31466672148859)
     if (basis === 'PerChargeableCbm') return Math.max(form.modality === 'Air' ? 0.001 : 1, cargoBillingVolumeCbm())
-    if (basis === 'PerChargeableCft' && cargoMeasurements.value.chargeableVolumeCbm != null)
-      return Math.max(0.001, cargoBillingVolumeCbm() * 35.31466672148859)
+    if (basis === 'PerChargeableCft' && (cargoMeasurements.value.chargeableVolumeCbm != null ||
+      operationsLclVolume.value && !isMiamiLcl.value)) {
+      const cbm = cargoBillingVolumeCbm()
+      const billableCbm = operationsLclVolume.value && cargoMeasurements.value.chargeableVolumeCbm == null
+        ? Math.max(1, cbm) : cbm
+      return Math.max(0.001, billableCbm * 35.31466672148859)
+    }
   }
 
   const fullVolume = operationsFullVolumeCbm()
