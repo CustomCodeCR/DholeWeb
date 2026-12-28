@@ -3891,7 +3891,7 @@ function cargoBillingWeightKg() {
 function cargoBillingVolumeCbm() {
   if (cargoMeasurements.value.chargeableVolumeCbm != null) return cargoMeasurements.value.chargeableVolumeCbm
   if (form.modality === 'Air') return cargoPhysicalVolumeCbm()
-  return Math.max(cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value,
+  return Math.max(cargoPhysicalVolumeCbm() + Math.max(0, lclDimensionalCbm.value - cargoPhysicalVolumeCbm()),
     cargoBillingWeightKg() / Math.max(1, consolidatedKgPerCbm.value))
 }
 const effectiveCargoMeasurements = computed<CargoMeasurementOverrides>(() => ({
@@ -3909,13 +3909,22 @@ function cargoMeasurementsPayload(): CargoMeasurementOverrides | undefined {
   }
 }
 function applyOperationsMeasurements(checkOnly: boolean) {
-  if (!props.operationsMeasurementDraft.length) return true
+  const cargoChanged = props.operationsCargoDraft.length > 0 || props.operationsMeasurementDraft.some(
+    change => change.key === 'physicalVolumeCbm' || change.key === 'physicalWeightKg',
+  ) || props.operationsFieldDraft.some(change => ['cargoLengthCm', 'cargoWidthCm', 'cargoHeightCm'].includes(change.field))
+  if (!props.operationsMeasurementDraft.length && !cargoChanged) return true
   if (!consolidatedCargoMode.value) return false
   if (!checkOnly) {
     const next = { ...cargoMeasurements.value }
-    for (const change of props.operationsMeasurementDraft)
-      next[change.key] = change.manual || Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) > 0.00005
-        ? change.value : null
+    if (cargoChanged) {
+      next.chargeableVolumeCbm = null
+      next.chargeableWeightKg = null
+    }
+    for (const change of props.operationsMeasurementDraft) {
+      const billable = change.key === 'chargeableVolumeCbm' || change.key === 'chargeableWeightKg'
+      next[change.key] = change.manual || (!billable &&
+        Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) > 0.00005) ? change.value : null
+    }
     cargoMeasurements.value = next
   }
   return props.operationsMeasurementDraft.every(change =>
