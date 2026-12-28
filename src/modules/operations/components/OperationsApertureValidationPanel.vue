@@ -39,7 +39,9 @@ const approvalMessages = computed(() => {
     .concat(current.pendingCodes.map(code => checklistTitles[code] || (code.startsWith('SERVICE:')
       ? 'Revisar servicio contratado · ' + code.slice(8) : 'Completar tarea obligatoria del checklist')))
     .concat((current.reviewReasons || []).map(openingRoutingMessage))
-  if (!messages.length && current.blocker) messages.push(blockerMessage(current.blocker))
+  if (current.blocker && !['APERTURE_MISSING_REQUIRED_FIELDS', 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE'].includes(current.blocker) &&
+    !(current.blocker === 'ROUTING_PLAN_REVIEW_REQUIRED' && current.reviewReasons?.length))
+    messages.push(blockerMessage(current.blocker))
   return [...new Set(messages)]
 })
 const reviewBlockedMessage = computed(() => {
@@ -88,7 +90,7 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
     error.value = 'Completa los campos bloqueantes y el checklist aplicable antes de aprobar la apertura.'
     return
   }
-  if (decision === 'REJECTED' && !comment.value.trim()) {
+  if (decision === 'REJECTED' && (approval.value?.canRequestChanges === false || !comment.value.trim())) {
     error.value = 'Debe indicar el motivo de devolución.'
     return
   }
@@ -130,6 +132,7 @@ function decisionError(cause: unknown): string {
 function blockerMessage(code?: string): string {
   switch (code?.split(':')[0]) {
     case 'OPERATIONS_CASE_VERSION_CONFLICT': return 'El expediente cambió. Se actualizaron los requisitos para que puedas confirmar la decisión vigente.'
+    case 'APERTURE_CATALOG_INVALID': return 'Corrige los campos indicados usando los registros vigentes del catálogo.'
     case 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE': return 'Hay requisitos pendientes en el checklist de Aperturas.'
     case 'ROUTING_PLAN_REVIEW_REQUIRED': return 'Revisa las ubicaciones, la conexión y el equipo receptor antes de transferir.'
     case 'ROUTING_TEAM_REVIEW_REQUIRED': return 'La cobertura del equipo receptor requiere revisión.'
@@ -154,7 +157,7 @@ function label(status: string) { return operationsLabel(status) }
       <DhCard v-if="completeness" padding="sm" class="min-w-0 space-y-2" aria-live="polite">
         <p class="text-sm font-bold">Estados individuales de validación</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Sin bloqueantes' }}</DhBadge>
+          <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Campos obligatorios completos' }}</DhBadge>
           <RouterLink v-if="canEdit" :to="{ name: 'operations-case-edit', params: { id: caseId } }"><DhButton size="sm" :icon="Pencil"  :label="readyToApprove ? 'Modificar datos de apertura' : 'Completar datos de apertura'" /></RouterLink>
         </div>
         <DhTabs v-model="group" :items="groups" aria-label="Estados de validación de Aperturas" />
@@ -193,7 +196,7 @@ function label(status: string) { return operationsLabel(status) }
           <DhTextarea v-model="comment" label="Observación de validación" :rows="2" />
           <div class="mt-2 flex flex-wrap gap-2">
             <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
-            <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
+            <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || approval?.canRequestChanges === false || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>
       </div>

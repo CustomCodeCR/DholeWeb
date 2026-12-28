@@ -1,3 +1,5 @@
+import { ApiError } from '@/core/api/apiErrorHandler'
+
 import type { OpeningFieldStatus } from '../services/operationsApi'
 
 const labels: Record<OpeningFieldStatus, string> = {
@@ -35,3 +37,13 @@ const fields: Record<string, string> = {
 export const openingFieldLabel = (code: string) => fields[code] ?? code
 export const openingStatusLabel = (status: OpeningFieldStatus) => labels[status] ?? status
 export const openingStatusVariant = (status: OpeningFieldStatus) => variants[status] ?? 'neutral'
+
+export function openingChecklistError(cause: unknown): string {
+  if (cause instanceof ApiError) {
+    if (cause.status === 403) return 'No tienes permiso para completar tareas en esta etapa de Aperturas.'
+    if (cause.code === 'OPERATIONS_CHECKLIST_VERSION_CONFLICT') return 'La tarea cambió. Consulta su estado actualizado antes de reintentar.'
+    if (cause.code === 'OPERATIONS_CHECKLIST_STAGE_NOT_ACTIVE') return 'La tarea no pertenece a una etapa activa de Aperturas.'
+    return cause.message + (cause.code ? ' (' + cause.code + ')' : '')
+  }
+  return cause instanceof Error ? cause.message : 'No se pudo guardar la tarea de Aperturas.'
+}
