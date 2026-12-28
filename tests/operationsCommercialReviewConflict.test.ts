@@ -52,6 +52,11 @@ test('does not create a duplicate or bypass permission', async () => {
     assert.deepEqual(versions, [])
   }
 })
+test('does not send when the server reports an empty draft', async () => {
+  const { deps, versions } = make([{ ...snapshot(18), draft: null }])
+  assert.equal((await submitCommercialReview(snapshot(17), deps)).kind, 'blocked')
+  assert.deepEqual(versions, [])
+})
 test('bounds repeated conflicts and aborts on lost context', async () => {
   const { deps, versions } = make([snapshot(18), snapshot(19), snapshot(20)], 3)
   assert.equal((await submitCommercialReview(snapshot(17), deps)).kind, 'contended')

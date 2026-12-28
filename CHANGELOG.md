@@ -1,3 +1,7 @@
+## [7.46.8] - 2026-12-27
+
+- Presenta las diferencias sin enviar por separado de la solicitud pendiente de Pricing.
+
 ## [7.46.7] - 2026-12-27
 
 - Presenta las etapas vigentes y el estado comercial real y elimina la asignación manual de rubros en la validación.

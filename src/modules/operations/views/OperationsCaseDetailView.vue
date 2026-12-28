@@ -1738,7 +1738,8 @@ const commercialLabel = computed(() => {
   if (confirmedHold.value) return 'HOLD · Trámite en espera'
   if (comparisonError.value) return 'No se pudo comparar'
   if (!comparison.value?.hasSnapshot) return 'Sin QUO comparable'
-  if (commercialSeverity.value === 'RED' && comparison.value.requiresFullRequotation) return 'Recotización integral requerida'
+  if (comparison.value.requiresFullRequotation) return 'Recotización integral requerida'
+  if (comparison.value.pricingPending && !pendingReviewRows.value.length) return 'Pendiente de Pricing'
   if (commercialSeverity.value === 'RED') return comparison.value.currentReview?.status === 'REVIEWING'
     ? 'Recotización requerida' : comparison.value.currentReview?.status === 'REJECTED'
       ? 'Revisión rechazada · requiere atención' : 'Diferencias comerciales detectadas'
@@ -7224,7 +7225,7 @@ watch(() => route.query.commercialReview, value => {
               <div v-if="comparison.draft" class="space-y-2">
                 <p class="text-sm">{{ draftQuoteNumber }} · Revisión {{ comparison.draft.commercialRevision }} · {{ pendingReviewRows.length }} cambios pendientes</p>
                 <DhDataTable :columns="draftColumns" :rows="pendingReviewRows" :sticky-actions="false">
-                  <template #cell-changeType="{ row }">{{ row.status === 'MATCH' ? 'Reversión' : row.quoted == null ? 'Alta' : row.current == null ? 'Retiro' : 'Cambio' }}</template>
+                  <template #cell-changeType="{ row }">{{ row.quoted == null ? 'Alta' : row.current == null ? 'Retiro' : 'Cambio' }}</template>
                   <template #cell-amount="{ row }">{{ draftCostDifference(row) }}</template>
                   <template #cell-reason="{ row }">{{ row.change?.reason || '—' }}</template>
                 </DhDataTable>
