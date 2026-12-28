@@ -3089,36 +3089,70 @@ const { openingDocuments, downloadDocument, documentError } = useOpeningDocument
 const openingServices = computed(() => serviceLabels(openingData.value))
 const openingSummaryStep = computed(() => summaryLifecycleSteps(workspace.value?.stages ?? [],
   currentResponsibility.value?.id, record.value?.status, record.value?.apertureType)[0])
-const summarySteps = computed(() => {
-  const stages = workspace.value?.stages ?? []
-  const legacy = stages.filter(stage => !['APERTURAS','DOCUMENTACION','QUO'].includes(stage.departmentCode) &&
-    !['SKIPPED','SUPERSEDED'].includes(stage.status) && (!routing.state.execution || stage.departmentCode === 'FINANZAS'))
-  const rank = (code: string) => code === 'COORDINACION_ORIGEN' ? 0 : code === 'TRANSITO' ? 1 : code === 'FINANZAS' ? 3 : 2
-  return [
-    ...routingTabStages.value.map(stage => ({
-      key: stage.id,
-      label: routingStageTabLabel(stage),
-      state: stage.state === 'COMPLETED' ? 'completed' : ['READY','IN_PROGRESS'].includes(stage.state) ? 'current' : 'upcoming',
-      hint: operationsStageState(stage.state).label,
-      team: stage.plan.teamName,
-      progress: stage.state === 'COMPLETED' ? 100 : stage.checklist.length
-        ? Math.round(stage.checklist.filter(check => !!check.completedBy).length / stage.checklist.length * 100) : 0,
-    })),
-    ...legacy.sort((a,b) => rank(a.departmentCode) - rank(b.departmentCode)).map(stage => {
-      const code = stage.departmentCode
-      const point = code === 'COORDINACION_ORIGEN' ? summaryRoute.value[0] :
-        code === 'TRANSITO' && summaryRoute.value.length === 3 ? summaryRoute.value[1] :
-          code.startsWith('DESTINO') ? summaryRoute.value.at(-1) : undefined
-      return {
-        key: stage.id,
-        label: [summaryDepartmentLabel(code), point && [point.label, point.value].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
-        state: stage.status === 'COMPLETED' ? 'completed' : stage.id === currentResponsibility.value?.id ? 'current' : 'upcoming',
-        hint: stage.id === currentResponsibility.value?.id ? currentDepartmentStatus.value : operationsStageState(stage.status).label,
-        team: stage.teamName, progress: stage.status === 'COMPLETED' ? 100 : null,
-      }
-    }),
-  ]
+const summaryItinerary = computed(() => {
+  const projected = workspace.value?.summaryLegs
+  return projected?.length ? projected : itineraryCurrent.value?.routeOverview ?? []
 })
+const summaryStageRows = computed(() => {
+  const route = workspace.value?.summaryStages
+  if (route?.length) {
+    const legs = summaryItinerary.value
+    const transit = route.filter(stage => stage.kind === 'TRANSIT')
+    const active = (state: string) => ['READY', 'IN_PROGRESS'].includes(state)
+    let hub = 0
+    const hubCount = route.filter(stage => stage.kind === 'HUB').length
+    const rows = route.map(stage => {
+      const label = stage.kind === 'HUB' ? 'Destino HUB' + (hubCount > 1 ? ' ' + ++hub : '') :
+        stage.kind === 'DESTINATION' ? 'Destino final' :
+        stage.kind === 'ORIGIN' ? 'Origen' : summaryDepartmentLabel(stage.department)
+      return { ...stage, label }
+    })
+    if (!transit.length && !legs.length) return rows
+    const first = transit[0]
+    const allArrived = legs.length > 0 && legs.every(leg => leg.status === 'COMPLETED')
+    const started = transit.some(stage => active(stage.status) || stage.status === 'COMPLETED') ||
+      legs.some(leg => !!leg.actualDepartureAtUtc || ['IN_PROGRESS', 'COMPLETED'].includes(leg.status))
+    const completed = (allArrived || !legs.length) && transit.every(stage => stage.status === 'COMPLETED')
+    const transitRow = {
+      id: first?.id ?? 'route-transit', kind: 'TRANSIT', department: first?.department ?? 'TRANSITO',
+      label: 'Tránsito',
+      location: legs.length ? [legs[0]?.fromLabel, legs.at(-1)?.toLabel].filter(Boolean).join(' → ') : first?.location ?? '',
+      teamName: [...new Set(transit.map(stage => stage.teamName).filter(Boolean))].join(' · ') || null,
+      status: completed ? 'COMPLETED' : started ? 'IN_PROGRESS' : 'PENDING',
+      startedAtUtc: first?.startedAtUtc ?? legs.find(leg => leg.actualDepartureAtUtc)?.actualDepartureAtUtc ?? null,
+      completedAtUtc: completed ? transit.at(-1)?.completedAtUtc ?? legs.at(-1)?.actualArrivalAtUtc ?? null : null,
+    }
+    const index = first ? rows.findIndex(row => row.id === first.id) : rows.findIndex(row => row.kind !== 'ORIGIN')
+    rows.splice(index < 0 ? rows.length : index, first ? 1 : 0, transitRow)
+    return rows.filter(row => row.kind !== 'TRANSIT' || row === transitRow)
+  }
+  const rank = (code: string) => code === 'COORDINACION_ORIGEN' ? 0 : code === 'TRANSITO' ? 1 : code === 'FINANZAS' ? 3 : 2
+  return (workspace.value?.stages ?? []).filter(stage => !['APERTURAS','DOCUMENTACION','QUO'].includes(stage.departmentCode) &&
+    !['SKIPPED','SUPERSEDED','CANCELLED'].includes(stage.status))
+    .sort((a,b) => rank(a.departmentCode) - rank(b.departmentCode)).map(stage => ({
+      ...stage, label: summaryDepartmentLabel(stage.departmentCode), location: '',
+    }))
+})
+const summarySteps = computed(() => summaryStageRows.value.map(stage => ({
+  key: stage.id, label: stage.label, location: stage.location,
+  state: stage.status === 'COMPLETED' ? 'completed' : ['READY', 'IN_PROGRESS', 'CHANGES_REQUIRED'].includes(stage.status) ? 'current' : 'upcoming',
+  hint: operationsStageState(stage.status).label, team: stage.teamName,
+  progress: stage.status === 'COMPLETED' ? 100 : null,
+})))
+const summaryStageCards = computed(() => summaryStageRows.value.map(stage => ({
+  id: stage.id, label: [stage.label, stage.location].filter(Boolean).join(' · '), team: stage.teamName,
+  status: operationsStageState(stage.status).label, started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
+  completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
+})))
+const summaryLegCards = computed(() => summaryItinerary.value.map(leg => ({
+  id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
+  transport: statusLabel(leg.transportCode), reference: leg.consolidationReference,
+  status: operationsStageState(leg.status === 'DRAFT' ? 'PLANNED' : leg.status).label,
+  etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
+  eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
+  atd: leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : null,
+  ata: leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : null,
+})))
 const summaryRoute = computed(() => summaryRoutePoints(
   originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType,
   {pol: openingField('pol',openingData.value), poe: openingField('poe',openingData.value), pod: openingField('pod',openingData.value)}))
@@ -6766,7 +6800,7 @@ watch(() => route.query.commercialReview, value => {
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
           <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
           <p v-if="!summarySteps.length" class="text-sm text-[var(--dh-text-muted)]">Sin etapas operativas visibles.</p>
-          <ol v-else class="grid grid-cols-2 gap-3 sm:flex sm:gap-0 sm:overflow-x-auto" aria-label="Etapas del trámite">
+          <ol v-else class="grid min-w-0 grid-cols-2 gap-3 sm:flex sm:gap-0 sm:overflow-x-auto" aria-label="Etapas del trámite">
             <li v-for="(step,index) in summarySteps" :key="step.key" :aria-current="step.state === 'current' ? 'step' : undefined" class="relative min-w-0 text-center sm:min-w-36 sm:flex-1 sm:px-2">
               <span v-if="index < summarySteps.length - 1" aria-hidden="true" class="absolute left-1/2 top-4 hidden h-0.5 w-full bg-[var(--dh-border)] sm:block" :class="step.state === 'completed' ? '!bg-[var(--dh-primary)]' : ''" />
               <span class="relative mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold" :class="step.state === 'current' || step.state === 'completed' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-white' : 'border-[var(--dh-border)] bg-[var(--dh-card)] text-[var(--dh-text-muted)]'">
@@ -6774,20 +6808,14 @@ watch(() => route.query.commercialReview, value => {
               </span>
               <p class="mt-2 break-words text-xs font-bold sm:text-sm" :class="step.state === 'current' ? 'text-[var(--dh-primary)]' : 'text-[var(--dh-text)]'">{{ step.label }}</p>
               <p class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.hint }}</p>
+              <p v-if="step.location" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.location }}</p>
               <p v-if="step.team" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.team }}</p>
               <p v-if="step.progress != null" class="text-xs tabular-nums text-[var(--dh-text-muted)]">{{ step.progress }}%</p>
             </li>
           </ol>
         </DhCard>
           <OperationsStageSummary class="min-w-0 sm:col-span-2 xl:col-span-12"
-            :stages="[]"
-            :legs="(workspace?.summaryLegs ?? transitRouteOverview).map(leg => ({
-              id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
-              status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
-              eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
-              atd: leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : null,
-              ata: leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : null,
-            }))" />
+            :stages="summaryStageCards" :legs="summaryLegCards" />
           <DhCard v-if="originTransportSnapshot" title="Transporte del itinerario de Origen" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
               <p class="mb-2 text-xs text-[var(--dh-text-muted)]">{{ originTransportSnapshot.scheduleId === String(openingData.sharedItineraryId || openingData.consolidationId || '') ? 'Datos heredados del calendario compartido.' : 'Referencia histórica de un itinerario anterior.' }}</p>
               <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
@@ -7508,18 +7536,7 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
           </template>
           <OperationsStageSummary v-if="selectedTab === 'FINANZAS' && ['EDITABLE','READ_ONLY'].includes(level('FINANZAS'))" data-finance-route-summary class="min-w-0 order-[20] 2xl:col-span-2"
-            :stages="workspace?.caseId === record.id ? workspace.stages.filter(stage => stage.status !== 'SKIPPED').map(stage => ({
-              id: stage.id, label: summaryDepartmentLabel(stage.departmentCode), team: stage.teamName,
-              status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
-              completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
-            })) : []"
-            :legs="(workspace?.summaryLegs ?? transitRouteOverview).map(leg => ({
-              id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
-              status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
-              eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
-              atd: leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : null,
-              ata: leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : null,
-            }))" />
+            :stages="summaryStageCards" :legs="summaryLegCards" />
           <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || transitRouteOverview.length || itineraryCurrent?.expectedHubRoute?.length || itineraryCurrent?.canPrepare || standardHubDraft) && (!directOriginTracking || itineraryCurrent?.expectedHubRoute?.length || itineraryCurrent?.transit.length || transitRouteOverview.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-if="selectedTab === 'TRANSITO' && transitHandoffPanama && transitTrackingCurrent?.arrivalAt" class="space-y-2 pb-3">
               <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Arribo a Panamá confirmado · Tránsito completado' : 'Arribo a Panamá confirmado · Transferencia pendiente' }}</DhBadge>

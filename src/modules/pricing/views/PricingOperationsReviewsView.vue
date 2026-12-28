@@ -263,6 +263,7 @@ const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseL
 const historicalRevisions = ref<Awaited<ReturnType<typeof PricingService.getRateRevisions>>>([])
 const recoveredEvidence = computed(() => recoverLegacyCostEvidence(legacyRows.value, historicalRevisions.value, currencyLabels.value))
 const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : recoveredEvidence.value.rows)
+const requestedCargoVolumes = computed(() => comparisonChanges.value.find(row => row.cargoVolumes)?.cargoVolumes)
 const appliedChanges = computed(() => comparisonChanges.value.filter(row =>
   appliedFields.value.includes(row.field)))
 const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
@@ -1173,6 +1174,10 @@ watch(selected, (current, previous) => {
       <section v-if="isQuoteModification(selected) && evidence.structured && differenceRows.length"
         ref="decisionAnchor" tabindex="-1" class="scroll-mt-4" aria-label="Diferencias de la solicitud">
       <DhCard title="Diferencias de la solicitud">
+        <p v-if="requestedCargoVolumes" class="mb-3 text-sm tabular-nums">
+          Volumen físico {{ requestedCargoVolumes.physicalCbm.toLocaleString('es-CR', { maximumFractionDigits: 6 }) }} CBM ·
+          Volumen cobrable {{ requestedCargoVolumes.chargeableCbm.toLocaleString('es-CR', { maximumFractionDigits: 6 }) }} CBM
+        </p>
         <p v-if="showPendingHighlight && pendingFields.length" role="alert" class="mb-3 text-sm text-[var(--dh-danger)]">
           Diferencias pendientes ({{ pendingFields.length }}): {{ pendingLabels.join(', ') }}.
         </p>
