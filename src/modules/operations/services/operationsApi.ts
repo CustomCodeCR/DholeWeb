@@ -174,6 +174,7 @@ export interface ValidationPair {
     pendingCodes: string[]
     blocker: string | null
     reviewReasons: string[]
+    warnings?: string[]
   } | null
   stage: { id: string; status: string; teamId: string | null }
   requiredReviewers: number
