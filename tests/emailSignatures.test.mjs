@@ -74,7 +74,10 @@ test('exports vector lettering directly at twice the former pixel dimensions and
 test('both copy and download require a confirmed saved revision with no unsaved changes', () => {
   const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
   assert.ok(view.includes('revision.value > 0 && !dirty.value'))
-  assert.ok(view.includes('if (!engine || !canExport.value || !valid()) return'))
+  assert.ok(view.includes('if (!png || png.size > signaturePngMaxBytes || !canExport.value || !valid()) return'))
+  assert.ok(view.includes("new ClipboardItem({ 'image/png': png })"))
+  assert.ok(view.includes('URL.createObjectURL(png)'))
+  assert.ok(view.includes("tr('Peso final', 'Final size')"))
   assert.equal(view.split(':disabled="!canExport"').length - 1, 2)
   assert.ok(view.includes('form.value = toForm(result); initial.value = JSON.stringify(form.value)'))
 })
@@ -123,4 +126,30 @@ test('job titles follow the mandatory word-count rule with real vector glyph met
   assert.ok(view.includes('canDetail.value && revision.value > 0'))
   assert.ok(rt.includes('auth.hasScope(SIGNATURE_SCOPES.subscribe)'))
   assert.ok(rt.includes('syncSignatureInvalidations()'))
+})
+
+test('indexed PNG keeps exact white lettering and encodes valid rows without metadata', async () => {
+  const source = fs.readFileSync(new URL('signaturePng.worker.ts', root), 'utf8')
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const encode = vm.runInNewContext(js + '\nindexedPng', {
+    self: {}, Blob, CompressionStream, Response, TextEncoder,
+  })
+  const png = await encode({
+    data: Uint8ClampedArray.from([255, 255, 255, 255, 180, 25, 32, 255, 255, 255, 255, 255]),
+    width: 3,
+    height: 1,
+  }, 250_000)
+  assert.equal(png.type, 'image/png')
+  const bytes = Buffer.from(await png.arrayBuffer())
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  const chunks = new Map()
+  for (let offset = 8; offset < bytes.length;) {
+    const size = bytes.readUInt32BE(offset)
+    chunks.set(bytes.toString('ascii', offset + 4, offset + 8), bytes.subarray(offset + 8, offset + 8 + size))
+    offset += size + 12
+  }
+  assert.deepEqual([...chunks.keys()], ['IHDR', 'sRGB', 'PLTE', 'IDAT', 'IEND'])
+  assert.deepEqual([...chunks.get('PLTE')], [255, 255, 255, 180, 25, 32])
+  const { inflateSync } = await import('node:zlib')
+  assert.deepEqual([...inflateSync(chunks.get('IDAT'))], [0, 0, 1, 0])
 })

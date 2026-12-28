@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.2",
-  "ecosystemVersion": "7.47.2",
-  "releaseId": "DH-20261228-OPERATIONS-CHECKLIST-7472",
+  "version": "7.47.3",
+  "ecosystemVersion": "7.47.3",
+  "releaseId": "DH-20261228-SIGNATURE-PNG-SIZE-7473",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261228-OPERATIONS-CHECKLIST-7472"
+  "businessReleaseId": "DH-20261228-SIGNATURE-PNG-SIZE-7473"
 }

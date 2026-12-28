@@ -1,3 +1,4 @@
+import { optimizeSignaturePng } from './signaturePng'
 import { artwork } from './signatureArtwork'
 import { background, phoneIcon, emailIcon } from './signatureImages'
 
@@ -157,14 +158,14 @@ export async function createSignatureRenderer(canvas: HTMLCanvasElement) {
     }
   }
   function render(data: SignatureData) { renderTo(canvas, data) }
-  function png(data: SignatureData, width: SignatureResolution): Promise<Blob> {
-    if (!data.name.trim() || !signatureResolutions.includes(width)) return Promise.reject(new Error('Invalid signature data'))
+  async function png(data: SignatureData, width: SignatureResolution, signal?: AbortSignal) {
+    if (!data.name.trim() || !signatureResolutions.includes(width)) throw new Error('Invalid signature data')
     const output = document.createElement('canvas')
-    output.width = width
-    output.height = Math.round(width * signatureHeight / signatureWidth)
-    // Draw vector lettering at the requested pixel density, not from the preview bitmap.
-    renderTo(output, data)
-    return new Promise((resolve, reject) => output.toBlob(b => b ? resolve(b) : reject(new Error('PNG unavailable')), 'image/png'))
+    return optimizeSignaturePng(output, width, signatureResolutions, candidateWidth => {
+      output.width = candidateWidth
+      output.height = Math.round(candidateWidth * signatureHeight / signatureWidth) || 1
+      renderTo(output, data)
+    }, signal)
   }
   return { render, png }
 }
