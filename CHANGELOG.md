@@ -1,3 +1,7 @@
+## [7.47.2] - 2026-12-28
+
+- Unifica Preparación y reserva, retira dimensiones de consolidados y peso cobrable aéreo, y permite verificar guías aéreas directamente.
+
 ## [7.47.1] - 2026-12-28
 
 - Usa el volumen confirmado y la reserva operativa para previsualizar los costos LCL en la revisión comercial.

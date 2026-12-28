@@ -98,6 +98,8 @@ export type CargoEdit = {
   equipment?: Omit<CargoEquipmentFields, 'position' | 'type'>[]
 }
 export const fullCargo = (mode: string) => mode === 'FCL' || mode === 'FTL'
+export const consolidatedCargo = (mode: string) =>
+  ['LCL', 'LTL', 'AIRCONSOL'].includes(mode.toUpperCase())
 const kgFactor = { KG: 1, LB: 0.45359237 }
 const volumeFactor = { CBM: 1, CFT: 0.028316846592 }
 const metres = { M: 1, CM: 0.01, MM: 0.001, IN: 0.0254, FT: 0.3048 }
@@ -108,12 +110,19 @@ function measure(m: CargoMeasurement | null, quantity: number, factors: Record<s
   return m.isTotal ? ([value / quantity, value] as const) : ([value, value * quantity] as const)
 }
 const convert = (n: number | null, factor: number) => (n == null ? null : n / factor)
-export function previewCargo(line: CargoLine): CargoCalculatedLine {
+export function previewCargo(line: CargoLine, preferVolume = false): CargoCalculatedLine {
   const [grossUnitKg, grossKg] = measure(line.gross, line.quantity, kgFactor)
   const [netUnitKg, netKg] = measure(line.net, line.quantity, kgFactor)
   let [volumeUnitCbm, volumeCbm] = measure(line.volume, line.quantity, volumeFactor)
   const d = line.size
-  if (d && d.unit && d.length != null && d.width != null && d.height != null) {
+  if (
+    (preferVolume !== true || line.volume == null) &&
+    d &&
+    d.unit &&
+    d.length != null &&
+    d.width != null &&
+    d.height != null
+  ) {
     const f = metres[d.unit as keyof typeof metres]
     if (f && [d.length, d.width, d.height].every((n) => Number.isFinite(n) && n > 0)) {
       volumeUnitCbm = d.length * d.width * d.height * f ** 3
@@ -251,7 +260,7 @@ export function openingCargoSnapshot(
   factor: number,
   version: number,
 ): CargoSnapshot {
-  const lines = draft.lines.map(previewCargo)
+  const lines = draft.lines.map((line) => previewCargo(line))
   return {
     version,
     modality,
@@ -277,8 +286,12 @@ export function openingCargoSnapshot(
 }
 
 // Recalculate a temporary snapshot without changing the persisted revision.
-export function previewCargoSnapshot(base: CargoSnapshot, lines: CargoLine[]): CargoSnapshot {
-  const rows = lines.map(previewCargo)
+export function previewCargoSnapshot(
+  base: CargoSnapshot,
+  lines: CargoLine[],
+  preferVolume = false,
+): CargoSnapshot {
+  const rows = lines.map((line) => previewCargo(line, preferVolume))
   const changed = JSON.stringify(base.lines.map((row) => row.line)) !== JSON.stringify(lines)
   return {
     ...base,
