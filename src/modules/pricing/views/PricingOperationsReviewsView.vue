@@ -34,6 +34,9 @@ interface PricingOperationsReview {
   quotedContext?: { clientName?: string | null; executiveName?: string | null; polName?: string | null; poeName?: string | null; podName?: string | null; incotermName?: string | null; containerTypeName?: string | null; shipmentMode?: string | number | null } | null
   status: string
   requestedAtUtc: string
+  submittedByName?: string | null
+  submittedByTeam?: string | null
+  submittedAtUtc?: string | null
   dueAtUtc?: string | null
   priority?: 'Red' | 'Yellow' | 'Green'
   lockedByUserId?: string | null
@@ -809,6 +812,11 @@ async function load(quiet = false) {
     total.value = data.total || 0
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
+      if (updated) {
+        selected.value.submittedByName = updated.submittedByName
+        selected.value.submittedByTeam = updated.submittedByTeam
+        selected.value.submittedAtUtc = updated.submittedAtUtc
+      }
       // A historical reservation may receive its evidence through realtime.
       // Do not replace an already verified, actively edited commercial draft.
       if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus || updated.preparedRevisionAccepted !== selected.value.preparedRevisionAccepted || updated.canContinuePreparedRevision !== selected.value.canContinuePreparedRevision || updated.preparedRevisionNumber !== selected.value.preparedRevisionNumber) && updated.version >= selected.value.version && !saving.value &&
@@ -1159,6 +1167,11 @@ watch(selected, (current, previous) => {
         <div class="min-w-0">
           <p class="text-sm font-black">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Continuar modificación · ' + (selected.quoNumber || 'QUO vinculada') }}</p>
           <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : isLegacyExwPickup(selected) ? 'Confirme la comparación vigente para recuperar la solicitud y abrir el wizard de Pricing.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
+          <div class="mt-1 flex flex-wrap gap-x-4 break-words text-xs text-[var(--dh-text-muted)]">
+            <p>Solicitado por: {{ selected.submittedByName || 'No registrado' }}</p>
+            <p>Equipo: {{ selected.submittedByTeam || 'No registrado' }}</p>
+            <p>Fecha de envío: {{ selected.submittedAtUtc ? date(selected.submittedAtUtc) : 'No registrado' }}</p>
+          </div>
           <p v-if="hasSavedRevision(selected) && selected.decisionReason && !pendingSavedRevision" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.decisionReason }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
