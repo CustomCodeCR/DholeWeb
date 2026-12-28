@@ -1,3 +1,7 @@
+## [7.47.1] - 2026-12-28
+
+- Usa el volumen confirmado y la reserva operativa para previsualizar los costos LCL en la revisión comercial.
+
 ## [7.47.0] - 2026-12-28
 
 - Muestra el nombre y equipo del solicitante en la bandeja y agrega la fecha de envío al detalle.

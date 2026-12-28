@@ -25,7 +25,7 @@ export type ReviewChange = {
   change?: ReviewChangeSource
   measurementManual?: boolean
   measurementValue?: number
-  cargoVolumes?: { physicalCbm: number; chargeableCbm: number }
+  cargoVolumes?: { physicalCbm: number; chargeableCbm: number; reservedExtraCbm?: number }
 }
 export type ReviewChangeSource = {
   actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string; country: string; segment: string; service: string; reason: string
@@ -235,7 +235,9 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
     ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
     ...(typeof volumes.PhysicalCbm === 'number' && typeof volumes.ChargeableCbm === 'number'
-      ? { cargoVolumes: { physicalCbm: volumes.PhysicalCbm, chargeableCbm: volumes.ChargeableCbm } } : {}),
+      ? { cargoVolumes: { physicalCbm: volumes.PhysicalCbm, chargeableCbm: volumes.ChargeableCbm,
+        ...(typeof volumes.ReservedExtraCbm === 'number' && volumes.ReservedExtraCbm >= 0
+          ? { reservedExtraCbm: volumes.ReservedExtraCbm } : {}) } } : {}),
     ...(typeof raw.MeasurementManual === 'boolean' ? { measurementManual: raw.MeasurementManual } : {}),
     ...(typeof raw.MeasurementValue === 'number' ? { measurementValue: raw.MeasurementValue } : {}),
     change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
@@ -739,6 +741,7 @@ export type OperationsMeasurementChange = {
   key: keyof CargoMeasurementOverrides
   value: number
   manual: boolean
+  reservedExtraCbm?: number
 }
 export function buildOperationsMeasurementDraft(rows: ReviewChange[]): OperationsMeasurementChange[] {
   return rows.flatMap(row => {
@@ -747,7 +750,9 @@ export function buildOperationsMeasurementDraft(rows: ReviewChange[]): Operation
     const match = /^(\d+(?:\.\d+)?) (?:CBM|kg)$/.exec(row.requested)
     const value = row.measurementValue ?? Number(match?.[1])
     return Number.isFinite(value) && value > 0 && value <= 1e9
-      ? [{ field, key: operationsMeasurementKeys[field], value, manual: row.measurementManual }] : []
+      ? [{ field, key: operationsMeasurementKeys[field], value, manual: row.measurementManual,
+          ...(field === 'volumeValue' && row.cargoVolumes?.physicalCbm === value &&
+            row.cargoVolumes.reservedExtraCbm != null ? { reservedExtraCbm: row.cargoVolumes.reservedExtraCbm } : {}) }] : []
   })
 }
 
