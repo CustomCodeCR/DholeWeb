@@ -3,16 +3,19 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { originTimelinePhases, checklistPhaseGroups } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-test('ten origin timeline phases are ordered and use exactly the same distinct checklist rules', () => {
-  assert.equal(originTimelinePhases.length, 10)
+test('origin phases incorporate Cargue rules and retain their identities', () => {
+  assert.equal(originTimelinePhases.length, 9)
+  assert.ok(originTimelinePhases.find(phase => phase.key === 'preparation').codes.includes('ORIGIN_2027_MEASUREMENTS'))
+  assert.ok(originTimelinePhases.find(phase => phase.key === 'documentation').codes.includes('ORIGIN_2027_STUFFING'))
+  assert.ok(!originTimelinePhases.some(phase => phase.key === 'cargo'))
   assert.deepEqual(originTimelinePhases.map(p => p.order), originTimelinePhases.map(p => p.order).sort((a,b) => a-b))
   const codes = originTimelinePhases.flatMap(p => p.codes)
   assert.equal(new Set(codes).size, codes.length)
   const groups = checklistPhaseGroups('COORDINACION_ORIGEN', codes.map(code => ({code})))
   assert.deepEqual(groups.map(g => g.key), originTimelinePhases.map(p => p.key))
   assert.equal(groups.flatMap(g => g.rows).length, codes.length)
-  assert.match(view, /originTimelinePhases.map/)
-  assert.match(view, /operationsChecklistProgress\(tasks\)/)
+  assert.doesNotMatch(view, /originTimelinePhases.map|operationsChecklistProgress\(tasks\)/)
+  assert.match(view, /stageChecklistGates/)
 })
 test('summary edits send only team IDs; realtime invalidation compares persisted version', () => {
   assert.match(view, /teams:associatedTeamsDraft.value.map\(\(\{teamId\}\) => \(\{teamId\}\)\)/)

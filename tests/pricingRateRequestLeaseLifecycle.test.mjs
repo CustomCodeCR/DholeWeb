@@ -38,6 +38,6 @@ test('explicit same-owner release is offered and account-scoped', () => {
   assert.match(service, /useAuthStore\(\)\.userId/)
   assert.match(service, /async releaseOwn\(id: string\)/)
   assert.match(service, /idempotencyKey: createUuid\(\)/)
-  assert.match(panel, /v-if="isOwnLock\(request\)"/)
+  assert.match(panel, /if \(isOwnLock\(request\)\) items\.push\(\{ action: 'release-own'/)
   assert.match(panel, /Liberar mi reserva/)
 })

@@ -4,41 +4,6 @@ import { readFileSync } from 'node:fs'
 import { originLayoutGroup, originFieldGroups } from '../src/modules/operations/utils/originOperationalFields.ts'
 import { checklistPhaseGroups, checklistDisplayTitle } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-test('all four department checklists retain visibility, permissions and progress', () => {
-  assert.match(view, /selectedTab.value === 'RESUMEN' \? currentResponsibility.value\?\.departmentCode/)
-  assert.match(view, /assignedChecklistTeams/)
-  assert.match(view, /scopedChecklistTasks/)
-  assert.match(view, /const showDepartmentChecklist = computed/)
-  assert.match(view, /scopedChecklistTasks\(/)
-  assert.match(view, /plan.teamId === checklistTeam.value\?\.id/)
-  assert.match(view, /operationsChecklistProgress\(departmentChecklistTasks.value\)/)
-  const start = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
-  assert.ok(start >= 0)
-  const section = view.slice(start,view.indexOf('</DhCard>',start))
-  assert.match(section, /v-for="row in group.pageRows"/)
-  assert.match(section, /v-if="row.task && canCompleteTask\(row.task\)"/)
-  assert.match(section, /@click="completeTask\(row.task\)"/)
-  assert.match(section, /departmentChecklistProgress.percent/)
-  assert.ok(section.includes("'Prevista'"))
-  assert.match(view, /task: null, planned: true as const/)
-  assert.match(section, /v-for="group in departmentChecklistGroups"/)
-  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length,2)
-})
-test('workflow accordions use full phase progress and independent DH pagination', () => {
-  const start = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
-  const section = view.slice(start, view.indexOf('</DhCard>', start))
-  assert.match(section, /v-for="group in departmentChecklistGroups"/)
-  assert.match(section, /group.progress.percent/)
-  assert.match(section, /group.progress.completed/)
-  assert.match(section, /group.plannedCount/)
-  assert.match(section, /v-for="filter in departmentChecklistFilters"/)
-  assert.match(section, /<DhPagination :page="group.page"/)
-  assert.match(section, /row.task.completionSource === 'AUTOMATIC'/)
-  assert.doesNotMatch(section, /xl:grid-cols-2/)
-  assert.ok(view.includes('watch([checklistDepartment, caseId, '))
-  assert.ok(view.includes('watch(departmentChecklistFilter'))
-  assert.ok(view.includes('visible.slice((page - 1) * pageSize, page * pageSize)'))
-})
 test('known rules are ordered and custom or future tasks never disappear or duplicate', () => {
   const rows = [
     { id: '1', code: 'ORIGIN_DEPARTURE' }, { id: '2', code: 'ORIGIN_2027_CONTACT' },
@@ -54,35 +19,6 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
   assert.equal(checklistPhaseGroups('DOCUMENTACION', [{ code: 'DOC_2027_AIR_DRAFT' }])[0].key, 'drafts')
   assert.deepEqual(checklistPhaseGroups('TRANSITO', []), [])
 })
-test('department checklist stays beside Summary and maritime Origin without duplicates', () => {
-  const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
-  const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
-  const registry = view.indexOf('data-unified-document-registry')
-  assert.doesNotMatch(view, /title="Documentos vinculados"/)
-  assert.match(view, /selectedTab === 'DOCUMENTACION' \? 'min-w-0 order-first 2xl:col-span-2/)
-  assert.match(view, /unifiedDocumentRows\(currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\), linkedCaseDocuments.value, documentLabel\)/)
-  const itinerary = view.indexOf('data-transit-itinerary-card')
-  const side = view.indexOf('title="Acceso y responsabilidad"')
-  assert.ok(main >= 0 && itinerary > main && side > itinerary && registry > side && panel > registry)
-  assert.match(view, /xl:sticky xl:top-4/)
-  assert.match(view, /selectedTab === 'RESUMEN' \? 'section' : 'details'/)
-  assert.match(view, /ref="departmentChecklistAnchor"/)
-  assert.match(view, /label="Ver checklist del equipo" @click="scrollToDepartmentChecklist"/)
-  assert.match(view, /label="Ver checklist del equipo" @click="scrollToDepartmentChecklist"/)
-  assert.match(view, /return showDepartmentChecklist.value \? \[\] : currentTasks.value/)
-  assert.match(view, /v-if="!showDepartmentChecklist \|\| otherDepartmentTasks.length"/)
-})
-
-test('checklist actions use the circular DH control instead of reopen and complete text buttons', () => {
-  const start = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
-  const section = view.slice(start,view.indexOf('</DhCard>',start))
-  assert.match(section, /:aria-pressed="row.task.status === 'COMPLETED'"/)
-  assert.match(section, /@click="completeTask\(row.task\)"/)
-  assert.match(section, /rounded-full border-2/)
-  assert.doesNotMatch(section, /:label="row.task.status === 'COMPLETED' \? 'Reabrir' : 'Cumplir'"/)
-  assert.equal((section.match(/@click="completeTask\(row.task\)"/g)||[]).length,1)
-  assert.match(view, /if \(!canCompleteTask\(task\) \|\| collaborationBusy.value\) return/)
-})
 test('same revision realtime reconciliation retains the checklist and avoids resetting selected groups', () => {
   const load = view.slice(view.indexOf('async function load(quiet'),view.indexOf('async function saveEdit()'))
   assert.match(load,/const retain = quiet && record.value\?\.id === detail.id && record.value.version === detail.version/)
@@ -95,20 +31,16 @@ test('same revision realtime reconciliation retains the checklist and avoids res
 })
 
 test('active checklist only uses exact assigned stage and gates handoff using authoritative server counts', () => {
-  assert.match(view,/checklistStageIds = computed/)
-  assert.match(view,/stage.id === currentResponsibility.value\?\.id/)
   assert.match(view,/isActiveChecklistStage\(stage.status\)/)
   assert.match(view,/stageChecklistGates\?\.find/)
-  assert.match(view,/departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
+  assert.doesNotMatch(view,/departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
   assert.match(view,/:checklist-ready="departmentCanAdvance\('APERTURAS'\)"/)
   assert.match(view,/stageCanAdvance\(section.stageId\)/)
 })
 
 test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
   assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
-  assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'grid items-start/)
-  assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'xl:sticky xl:top-24 xl:max-h-/)
-  assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
+  assert.match(view, /title="Transferencia operativa" class="order-\[99\]/)
   assert.match(view, /data-stage-route-card[^\n]*title="Ruta y participantes"[^\n]*order-\[0\]/)
 })
 
@@ -162,7 +94,7 @@ test('LTL and LCL use the shared itinerary selector; LTL never queries the Prici
 })
 
 test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
-  assert.match(view, /<DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
+  assert.match(view, /<DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
   assert.match(view, /label="Ver datos"/);
   assert.match(view, /title="Equipos y mercancías"/)
   assert.doesNotMatch(view, /label="Datos históricos del equipo"/)
@@ -178,9 +110,10 @@ test('FCL exposes date-only departure and automatic handoff', () => {
   assert.match(view, /operationsApi.confirmOriginDeparture\(/)
   assert.doesNotMatch(view, /originDepartureEvidenceOptions/)
   assert.match(view, /actualDepartureDate: originDepartureDate.value/)
-  assert.match(view, /Transferencia automática a Tránsito/)
-  assert.match(view, /ORIGIN_2027_PREALERT/)
-  assert.match(view, /ORIGIN_2027_HANDOVER/)
+  assert.match(view, /Transferencia operativa/)
+  assert.doesNotMatch(view, /checklist operativo está completo|operationsApi\.originTransitionChecklist/)
+  assert.match(view, /origin.commercialBlockingEnabled/)
+  assert.doesNotMatch(view, /departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
   assert.match(view, /patch.status = \{expectedVersion: origin.value.progress\?\.version \?\? 0,statusCode:originStatus.value\}/)
 })
 
@@ -188,7 +121,6 @@ test('Origin shares the FCL layout and preserves a saved consolidation during ca
   assert.match(view, /function originGroupTitle/)
   assert.match(view, /if \(value && !row\) return/)
   assert.match(view, /@click="loadConsolidationCatalog"/)
-  assert.ok(view.includes("'ORIGIN_2027_ORIGIN_DOCUMENTS'"))
   assert.match(view, /Se conserva el consolidado registrado/)
 })
 
@@ -200,7 +132,7 @@ test('all origin modes share full-width phases and common summary position in re
   }
   for (const title of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) {
     assert.equal(originLayoutGroup(title).title,'Información real de mercancía')
-    assert.match(originLayoutGroup(title).cardClass,/order-\[34\]/)
+    assert.match(originLayoutGroup(title).cardClass,/order-\[14\]/)
     assert.equal(originLayoutGroup(title).fieldClass,'lg:grid-cols-3')
   }
   for (const title of ['Documentación LCL','Referencias documentales terrestres','Guías aéreas','Documentación y seguimiento']) assert.equal(originLayoutGroup(title).title,'Documentación y seguimiento')
@@ -231,8 +163,6 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
 test('air omits POD, road can edit distinct destination, checklist titles omit display-only prefixes', () => {
   assert.match(view, /key !== 'pod' \|\| originRouteDraft.value.transportType !== 'AIR'/)
   assert.match(view, /Destino final \/ POD \(opcional\)/)
-  assert.match(view, /title: checklistDisplayTitle\(task.title\), task/)
-  assert.match(view, /title: checklistDisplayTitle\(rule.title\), task: null/)
   assert.match(view, /seedSingleFtlCargoDescription\(originDetailsDraft.value\)/)
 })
 
@@ -248,13 +178,18 @@ test('road and air departure reuse the same date-only command and road coordinat
   assert.match(view, /const canRecordOriginDeparture = computed\(\(\) => originBento.value/)
   assert.match(view, /v-if="originBento && origin" :title="originMaritimeBento/)
   assert.match(view, /actualDepartureDate: originDepartureDate.value/)
-  assert.match(view, /const ftlAutomaticRules = \['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08'/)
-  assert.doesNotMatch(view, /const ftlEvidenceRules = \[[^\]]*ORIGIN_2027_TER_0[78]/)
   assert.match(view, /originInternationalRoad.value/)
   assert.match(view, /originExportCoordinationRequired.value/)
-  assert.match(view, /checklistDisplayTitle\(ftlChecklistEvidenceTarget\?\.title/)
   for (const mode of ['FTL','LTL']) {
     const fields = originFieldGroups(mode,false,false).flatMap(g=>g.fields)
     for (const key of ['roadDocumentsSentDate','roadExportConfirmedDate','roadBorderDate']) assert.equal(fields.filter(f=>f.key===key && f.type==='date').length,1)
   }
+})
+
+test('opening navigation and equipment rendering use operational state', () => {
+  assert.match(view, /tab.code !== 'APERTURAS' \|\| !openingCompleted.value/)
+  assert.match(view, /openingCompleted \? summaryDetail = 'validacion'/)
+  assert.equal((view.match(/v-if="record\?\.modalityCode === 'FCL' \|\| originFtlProfile" v-bind=/g) || []).length, 2)
+  assert.match(view, /label="Fecha de cargue"/)
+  assert.match(view, /aria-label="Checklist del equipo"[\s\S]*?label="Añadir tarea"/)
 })

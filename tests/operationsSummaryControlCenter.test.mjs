@@ -22,7 +22,7 @@ test('compact drawer excludes operational detail and full summary retains author
   assert.ok(detail.indexOf('title="Información comercial / QUO"') < detail.indexOf('title="Validación de apertura"'))
   assert.match(detail, /fieldAliases/)
   assert.match(detail, /operationsApi\.openingCompleteness\(detail\.id\)/)
-  assert.match(detail, /Checklist operativo ·/)
+  assert.equal(detail.split('aria-label="Checklist del equipo"').length, 2)
   assert.match(detail, /title="Historial de anotaciones internas"/)
   assert.match(drawer, /title="Trámites vinculados"/)
   assert.match(drawer, /title="Cuenta y contactos"/)
@@ -56,20 +56,18 @@ test('checklist can target a catalog team without an assigned stage and retains 
   assert.equal(collaborationTaskTeam({caseStageId:'stage1'},teams),opening)
   assert.equal(collaborationTaskTeam({ownerTeamId:'unavailable',caseStageId:'stage1'},teams),undefined)
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /v-model="manualStage" :options="manualStageOptions"/)
-  assert.match(detail, /collaborationTask\(id,\{requestId:manualRequestId.value,teamId,stageId:manualStage.value/)
+  assert.match(detail, /label="Añadir tarea"/)
+  assert.match(detail, /options="manualStageOptions"/)
   assert.doesNotMatch(detail, /flatMap\(t => t.stageIds.map/)
 })
 
 
-test('summary prioritizes real stages and pending tasks while retaining expandable details', () => {
+test('summary prioritizes real stages while retaining expandable details', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  assert.ok(summary.indexOf('Progreso del trámite') < summary.indexOf('title="Información logística"'))
   assert.doesNotMatch(summary, /Historial de anotaciones internas|Bitácora interna/)
   assert.doesNotMatch(summary, /summaryChecklistGroups/)
   assert.match(summary, /summarySteps/)
-  assert.match(summary, /Ver checklist del equipo/)
   assert.doesNotMatch(summary, /<details\b/)
   assert.match(summary, /operations\.audit\.read/)
 })
@@ -90,13 +88,11 @@ test('visual summary connects the route and uses compact audit presentation', ()
   assert.match(detail, /aria-label="Etapas del trámite"/)
 })
 
-test('consolidated summary uses server totals and remains a read-only checklist projection', () => {
+test('consolidated summary keeps stage state without rendering a checklist', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.doesNotMatch(summary, /summaryChecklistGroups/)
-  assert.match(summary, /summaryChecklist\?\.pending/)
-  assert.doesNotMatch(summary, /label="Crear actividad"/)
-  assert.match(detail, /group\.pageSize/)
+  assert.doesNotMatch(summary, /summaryChecklist\?\.pending|label="Crear actividad"/)
   assert.equal(summaryDepartmentState('NOT_APPLICABLE'),'No aplica')
   const row = {id:'1',caseStageId:'leg1',ruleCode:'TRACK'}
   assert.equal(summaryTaskIdentity(row),summaryTaskIdentity({...row,id:'2'}))
@@ -122,13 +118,12 @@ test('summary resolves the real operation direction, multiple addresses and terr
   assert.equal(summaryGroupCode('DESTINO_GT'),'REGIONAL')
   assert.equal(summaryDepartmentState('UNCONFIGURED'),'Sin checklist configurado')
 })
-test('full-width grouped checklist and independent logistics/document sections preserve the canonical records', () => {
+test('independent logistics and document sections preserve the canonical records', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   for (const title of ['Información general','Información comercial / QUO','Responsables','Información logística']) assert.ok(summary.includes('title="'+title+'"'),title)
   assert.match(summary,/summaryDetailSections/)
   assert.doesNotMatch(summary,/summaryChecklistGroups/)
-  assert.match(detail,/departmentChecklistPages\[group.key\]/)
   assert.match(summary,/id="summary-document-registry"/)
   assert.match(detail,/unifiedDocumentRows\(currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\), linkedCaseDocuments.value, documentLabel\)/)
   assert.doesNotMatch(summary,/title="Datos del embarque"/)
@@ -150,9 +145,6 @@ test('summary no longer repeats global checklist or account and trace fields', (
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.doesNotMatch(summary,/summaryChecklistGroups|title="Última actividad"|>Información del cliente<|key: 'PO \/ referencia cliente'|key: 'División CRM'/)
-  assert.match(detail,/checklistTeam\?\.name/)
-  assert.match(detail,/teamChecklistPlans/)
-  assert.equal(detail.split('<DhCard v-if="showDepartmentChecklist"').length,2)
 })
 
 test('direct land and air routes omit inapplicable POD without inventing a destination', () => {
@@ -169,16 +161,14 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
 })
 
 
-test('summary bento is compact with a sticky team-scoped checklist and direct drill-downs', () => {
+test('summary bento is compact with direct drill-downs', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Origen','Tránsito','Destino','Responsables']
+  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Responsables']
   const positions = cards.map(title => summary.indexOf('title="' + title + '"'))
   assert.ok(positions.every((position,index) => position >= 0 && (index === 0 || position > positions[index - 1])))
   assert.match(summary, /data-operations-summary-bento/)
   assert.match(summary, /xl:grid-cols-12/)
-  assert.match(detail, /xl:sticky xl:top-4/)
-  assert.match(detail, /selectedTab === 'RESUMEN' \? 'section' : 'details'/)
   assert.doesNotMatch(summary, /<details\b/)
   assert.equal((detail.match(/<OperationsApertureValidationPanel\b/g) || []).length, 1)
   assert.match(summary, /summaryDetail = 'documentos'/)
@@ -188,15 +178,16 @@ test('summary bento is compact with a sticky team-scoped checklist and direct dr
   assert.match(panel, /:disabled="!readyToApprove"/)
 })
 
-test('approved reference uses compact 7/5 and 4/4/4 grid with no extra logistics row', () => {
+test('summary retains the commercial and documentation grid and uses dynamic route stages', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const grid = detail.slice(detail.indexOf('data-operations-summary-bento'),detail.indexOf('<DhModal :open="summaryDetail !== null"'))
   assert.match(grid,/xl:col-span-7/)
   assert.match(grid,/xl:col-span-5/)
-  assert.equal((grid.match(/xl:col-span-4/g)||[]).length,3)
+  assert.match(grid, /v-for="\(step,index\) in summarySteps"/)
+  assert.doesNotMatch(grid, /title="(?:Origen|Tránsito|Destino)"/)
   assert.doesNotMatch(grid,/title="Información logística"/)
-  assert.match(grid,/pathLength="100"/)
-  assert.match(detail,/Checklist del equipo actual/)
+  assert.doesNotMatch(grid,/pathLength="100"/)
+  assert.doesNotMatch(grid,/Checklist del equipo actual/)
 })
 
 test('active stage scope excludes future, historical and other-department tasks even for the same team', () => {
@@ -209,7 +200,7 @@ test('active stage scope excludes future, historical and other-department tasks 
 })
 
 
-test('documentation reference is visible without assignment and does not fabricate task progress or duplicate rules', () => {
+test('documentation reference remains scoped to its department and does not fabricate task progress or duplicate rules', () => {
   const rule = (code) => ({code,title:code})
   const doc = {departmentCode:'DOCUMENTACION',state:'WAITING_ASSIGNMENT',rules:[rule('DOC_2027_DIGITAL_FILE'),rule('DOC_2027_DRAFT_REVIEW'),rule('DOC_2027_STATUS')]}
   const origin = {departmentCode:'COORDINACION_ORIGEN',state:'PLANNED',rules:[rule('ORIGIN_2027_TEST')]}
@@ -220,9 +211,6 @@ test('documentation reference is visible without assignment and does not fabrica
   assert.deepEqual(documentationReferencePlans([doc],[{ruleCode:'DOC_2027_DIGITAL_FILE'}],[team]).map(p=>p.code),['DOC_2027_DRAFT_REVIEW','DOC_2027_STATUS'])
   assert.deepEqual(documentationReferencePlans([{...doc,state:'HISTORICAL'}],[],[]),[])
   assert.deepEqual(documentationReferencePlans([{...doc,state:'NOT_APPLICABLE'}],[],[]),[])
-  const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(view,/documentationReferencePlans\(snapshot.checklistPlans/)
-  assert.match(view,/task: null, planned: true as const/)
 })
 
 
@@ -238,12 +226,11 @@ test('manual opening finalized before direct origin is completed in summary, not
   assert.equal(summaryLifecycleSteps([{...opening,status:'COMPLETED'},origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'completed')
 })
 
-test('customer status and manual tasks use DH controls and the stage-scoped collaboration contract', () => {
+test('customer status uses DH controls and the stage-scoped collaboration contract', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
   assert.match(detail, /Status Cliente \/ Notas para el cliente/)
   assert.match(detail, /<DhTextarea :model-value="customerStatusDraft"/)
-  assert.match(detail, /label="Añadir tarea"/)
   assert.match(detail, /v-model="manualAssignee"/)
   assert.match(detail, /v-model="manualBlocking"/)
   assert.match(api, /collaborationEditCustomerStatus/)

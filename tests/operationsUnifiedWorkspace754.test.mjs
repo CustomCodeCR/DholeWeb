@@ -36,7 +36,8 @@ test('QUO and Documentation prioritize grouped information and retain cost and d
   assert.equal(view.split('data-unified-document-registry').length,2)
   assert.ok(view.includes('label="Completar documentación"'))
   assert.match(view, /data-transit-route-card[^\n]*padding="compact"/)
-  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
+  assert.equal(view.split('aria-label="Checklist del equipo"').length, 2)
+  assert.match(view, /checklistRoutingStage.value \? \[checklistRoutingStage.value.id\]/)
   assert.doesNotMatch(view, /setInterval\(/)
 })
 
@@ -51,15 +52,8 @@ test('Destination uses the existing protected upload flow and conditional reexpo
   assert.doesNotMatch(view, /const documentTypeLabels:/)
 })
 
-test('Future Transit uses generic plans and Destination uses stage-scoped read-only rules', () => {
-  assert.ok(view.includes('snapshot.checklistSummary?.plannedActivities'))
-  assert.ok(view.includes("stageId: 'reference:' + plan.departmentCode, teamId: ''"))
-  assert.ok(view.includes("if (checklistTeam.value || !['TRANSITO','DESTINO'].includes(selectedTab.value)) return teamPlans"))
-  assert.ok(view.includes('row.task && canCompleteTask(row.task)'))
-  assert.ok(view.includes('destinationReferencePlans(destinationCommonRows.value'))
+test('Transit and Destination keep their authorized operational data', () => {
   assert.ok(view.includes("authorizedDestinationStageIds.value.has(section.scope.stageId)"))
-  assert.ok(view.includes("key: 'destination:' + stageId + ':' + group.key"))
-  assert.ok(view.includes('target.dataset.timelineStage === scopedStage'))
   assert.match(view, /data-transit-arrival-card[^\n]*order-\[95\]/)
   assert.match(view, /data-operations-tracking-card[^\n]*order-\[20\]/)
   assert.match(view, /data-destination-route-card[^\n]*padding="compact"/)
@@ -79,10 +73,10 @@ test('Destination forms follow the same country checklist phase order without ad
   assert.deepEqual(orderDestinationFormPhases('COSTA_RICA', []), [])
   assert.match(view, /const commonPhases = .*orderDestinationFormPhases/)
 })
-test('Origin timeline orders preparation, booking, cargo and consolidation', () => {
+test('Origin timeline orders cargo preparation and consolidation for departure', () => {
   for (const name of ['Preparación LCL','Preparación y reserva terrestre','Preparación y reserva aérea']) assert.match(originLayoutGroup(name).cardClass, /order-\[10\]/)
-  for (const name of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) assert.match(originLayoutGroup(name).cardClass, /order-\[34\]/)
-  for (const name of ['Consolidación LCL','Consolidación LTL']) assert.match(originLayoutGroup(name).cardClass, /order-\[38\]/)
+  for (const name of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) assert.match(originLayoutGroup(name).cardClass, /order-\[14\]/)
+  for (const name of ['Consolidación LCL','Consolidación LTL']) assert.match(originLayoutGroup(name).cardClass, /order-\[83\]/)
   assert.equal(view.split('title="Preparación · Carga lista"').length, 3)
 })
 

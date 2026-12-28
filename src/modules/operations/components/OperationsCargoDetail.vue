@@ -45,7 +45,7 @@ const emit = defineEmits<{
   saved: [version: number]
   busy: [busy: boolean]
   draftSaved: [lines: CargoLine[]]
-  apply: [edit: CargoEdit, snapshot: CargoSnapshot]
+  apply: [edit: CargoEdit, snapshot: CargoSnapshot, base: CargoSnapshot]
 }>()
 const snapshot = ref<CargoSnapshot | null>(null)
 const loading = ref(false),
@@ -158,6 +158,24 @@ const flagOptions = [
 ]
 const flagText = (flag: boolean | null | undefined) =>
   flag == null ? 'Pendiente' : flag ? 'Sí' : 'No'
+const equipmentSelection = computed(() => {
+  const draft = equipmentDraft.value
+  if (!draft) return null
+  if (draft.catalogId) return draft.catalogId
+  const type = draft.type?.trim().toLocaleLowerCase()
+  const matches = type
+    ? props.equipmentCatalog?.filter((item) => item.label.trim().toLocaleLowerCase() === type)
+    : []
+  return matches?.length === 1 ? matches[0]!.value : type ? 'saved:' + type : null
+})
+const equipmentSelectOptions = computed(() => {
+  const options = props.equipmentCatalog || []
+  const value = equipmentSelection.value
+  const type = equipmentDraft.value?.type
+  return value && type && !options.some((item) => item.value === value)
+    ? [...options, { value, label: type, disabled: true }]
+    : options
+})
 const equipmentValid = computed(
   () =>
     !equipmentDraft.value ||
@@ -518,6 +536,7 @@ async function applyDetails() {
         : {}),
     },
     next,
+    modalBase.value,
   )
   modalBase.value = null
   pendingConfirmation.value = false
@@ -1076,10 +1095,10 @@ function canReorder(id: string, direction: -1 | 1) {
         <div v-if="equipmentDraft && managed && isFull" class="grid gap-3 sm:grid-cols-3 mb-3">
           <template v-if="equipmentEditable">
             <DhSelect
-              :model-value="equipmentDraft.catalogId ?? null"
+              :model-value="equipmentSelection"
               @update:model-value="equipmentDraft.catalogId = String($event ?? '') || null"
               label="Tipo y tamaño de equipo"
-              :options="equipmentCatalog || []"
+              :options="equipmentSelectOptions"
               searchable
             />
             <DhInput

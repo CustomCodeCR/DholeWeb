@@ -22,7 +22,7 @@ test('historical stages do not acquire new planned tasks; missing stage only sho
   assert.deepEqual(checklistPhaseGroups('COSTA_RICA', refs.filter(x=>x.departmentCode==='COSTA_RICA')).map(g=>g.key),['arrival'])
 })
 
-test('the actual shared Vue timeline renders numbered destination phases and planned counts', async () => {
+test('the shared Vue layout renders numbered forms without checklist progress', async () => {
   const {readFileSync,writeFileSync,unlinkSync} = await import('node:fs')
   const {parse,compileScript} = await import('vue/compiler-sfc')
   const {transpileModule,ModuleKind,ScriptTarget} = await import('typescript')
@@ -32,16 +32,14 @@ test('the actual shared Vue timeline renders numbered destination phases and pla
   const {descriptor,errors}=parse(source)
   assert.deepEqual(errors,[])
   const script=compileScript(descriptor,{id:'destination-timeline-test',inlineTemplate:true})
-  const code=transpileModule(script.content.replace("import { DhBadge } from '@/shared/components/atoms'", "import { h } from 'vue'; const DhBadge = { render(){return h('span',this.$slots.default?.())} }"),{compilerOptions:{module:ModuleKind.ESNext,target:ScriptTarget.ESNext}}).outputText
+  const code=transpileModule(script.content,{compilerOptions:{module:ModuleKind.ESNext,target:ScriptTarget.ESNext}}).outputText
   const file=new URL('./.destination-timeline-7212-'+process.pid+'.mjs',import.meta.url)
   try {
     writeFileSync(file,code)
     const component=(await import(file.href)).default
-    const steps=destinationReferenceSteps('COSTA_RICA',[{code:'DES-01'},{code:'DES-12'}])
-    const html=await renderToString(createSSRApp({render:()=>h(component,{steps,idPrefix:'DESTINO'})}))
-    assert.match(html,/id="DESTINO-timeline-01"/)
-    assert.match(html,/id="DESTINO-timeline-02"/)
-    assert.match(html,/Arribo y descarga/)
-    assert.match(html,/1 previstas/)
+    const html=await renderToString(createSSRApp({render:()=>h(component,{idPrefix:'HUB-1',steps:[{key:'arrival',id:'01',title:'Arribo',order:10}]}, {default:()=>h('form', 'Arribo y descarga')})}))
+    assert.match(html,/<form>Arribo y descarga<\/form>/)
+    assert.match(html,/HUB-1-timeline-01/)
+    assert.doesNotMatch(html,/previstas|progressbar|Sin tareas registradas/)
   } finally { unlinkSync(file) }
 })

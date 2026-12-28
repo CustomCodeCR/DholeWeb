@@ -76,6 +76,8 @@ jobs:
         run: node --test tests/operationsCaseLastUpdate.test.mjs
       - name: Operations team catalog, i18n and dual validation regressions
         run: pnpm run test:operations
+      - name: Verify operational parity, realtime reconnect and recovery
+        run: node --experimental-strip-types --test tests/operationsDynamicRouting7380.test.mjs tests/operationsCaseOverview414.test.mjs tests/operationsRealtimeReconciler.test.mjs tests/operationsRealtimeTicket.test.ts
       - name: Aperturas Bento and server checklist regression
         run: node --test tests/operationsOpeningChecklistServices3192.test.mjs tests/pricingCrmSelectOverlay.test.mjs tests/operationsApertureBento3180.test.mjs tests/operationsOpeningPolish406.test.mjs tests/operationsOpeningValidation20261125.test.mjs
       - name: Operations document ownership and itinerary regression

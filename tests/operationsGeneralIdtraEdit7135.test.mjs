@@ -19,7 +19,7 @@ test('origin route editor remains available without generic expediente edit UI',
   assert.match(save,/if \(!isGeneral\) \{\s*const originDetails/)
   assert.match(save,/if \(!isGeneral && weightDirty.value && !cargoEdit.value\)/)
   assert.match(save,/patch.assignmentStageId = editableAssignmentStage.value.id/)
-  assert.match(save,/await load\(true\)/)
+  assert.match(save,/await load\(true, undefined, true\)/)
 })
 
 test('associated team replacement clears prior responsible instead of passing mismatched actor', () => {

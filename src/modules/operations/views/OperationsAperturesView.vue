@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ApiError } from '@/core/api/apiErrorHandler'
+import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useI18n } from 'vue-i18n'
 import { ClipboardList, Plus, RefreshCw, UsersRound, ShieldCheck, Clock3, FolderOpen } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhEmptyState, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
@@ -12,7 +14,6 @@ import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 const { t, locale } = useI18n()
 const auth = useAuthStore()
 const canCreate = computed(() => auth.hasScope('operations.case.create'))
-const canAssign = computed(() => auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage'))
 const canAudit = computed(() => auth.hasScope('operations.audit.read'))
 const rows = ref<ApertureRow[]>([])
 const total = ref(0)
@@ -87,26 +88,34 @@ const opening = ref({
 function label(date: string) { return new Date(date).toLocaleString(locale.value === 'es' ? 'es-CR' : 'en-US') }
 function short(id: string) { return id.slice(0, 8) }
 function report(value: unknown) { error.value = value instanceof Error ? value.message : t('operations.validation.error') }
-async function load() {
+let listRead = 0, detailRead = 0
+async function load(background = false) {
+  const read = ++listRead
   error.value = ''
-  loading.value = true
+  if (!background || !rows.value.length) loading.value = true
   try {
     const data = await operationsApi.apertures(page.value, {
       q: search.value, status: statusFilter.value, apertureType: typeFilter.value,
     })
+    if (read !== listRead) return
     rows.value = data.items
     total.value = data.total
     if (selectedId.value && !rows.value.some(x => x.id === selectedId.value)) selectedId.value = ''
     if (!selectedId.value && rows.value.length) selectedId.value = rows.value[0]?.id ?? ''
-    await loadDetail()
-  } catch (e) { report(e) }
-  finally { loading.value = false }
+    await loadDetail(background)
+  } catch (e) {
+    if (read !== listRead) return
+    if (e instanceof ApiError && [401, 403, 404].includes(e.status ?? 0)) {
+      rows.value = []; total.value = 0; selectedId.value = ''; await loadDetail()
+    }
+    report(e)
+  } finally { if (read === listRead) loading.value = false }
 }
 async function changePage(next: number) { page.value = Math.min(pages.value, Math.max(1, next)); await load() }
 let filterTimer: ReturnType<typeof setTimeout> | undefined
 watch([search, statusFilter, typeFilter], () => {
   clearTimeout(filterTimer)
-  filterTimer = setTimeout(() => { page.value = 1; void load() }, 250)
+  filterTimer = setTimeout(() => { filterTimer = undefined; page.value = 1; void load() }, 250)
 })
 async function loadCrmAccounts() {
   loadingCrm.value = true
@@ -131,24 +140,27 @@ async function openCreate() {
   } catch (e) { report(e) }
 }
 async function choose(id: string) { selectedId.value = id; await loadDetail() }
-async function loadDetail() {
-  const caseId = selectedId.value
-  pair.value = null
-  audit.value = []
-  auditPeople.value = []
+async function loadDetail(background = false) {
+  const caseId = selectedId.value, read = ++detailRead
+  const current = () => selectedId.value === caseId && read === detailRead
+  if (!caseId || !background) { pair.value = null; audit.value = []; auditPeople.value = [] }
   if (!caseId) return
   try {
     const currentPair = await operationsApi.validations(caseId)
-    if (selectedId.value !== caseId) return
+    if (!current()) return
     pair.value = currentPair
     if (canAudit.value) {
       const events = await operationsApi.caseAudit(caseId)
-      if (selectedId.value !== caseId) return
+      if (!current()) return
       audit.value = events
       const people = await operationsApi.auditActors(events.map(event => event.actorUserId))
-      if (selectedId.value === caseId) auditPeople.value = people.items
+      if (current()) auditPeople.value = people.items
     }
-  } catch (e) { report(e) }
+  } catch (e) {
+    if (!current()) return
+    pair.value = null; audit.value = []; auditPeople.value = []
+    report(e)
+  }
 }
 async function createOpening() {
   if (busy.value || !canCreate.value || !validOpening.value) return
@@ -165,7 +177,7 @@ async function createOpening() {
   finally { busy.value = false }
 }
 async function assign() {
-  if (!selected.value || busy.value || !canAssign.value) return
+  if (!selected.value || busy.value || pair.value?.canAssign !== true) return
   busy.value = true; error.value = ''; message.value = ''
   try {
     await operationsApi.assign(selected.value.id)
@@ -190,7 +202,23 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   } catch (e) { report(e) }
   finally { busy.value = false }
 }
-onMounted(load)
+useOperationsCaseRealtime(selectedId, async (_id, reason) => {
+  if (reason === 'revoked') {
+    selectedId.value = ''; comment.value = ''; await loadDetail()
+    return load(true)
+  }
+  if (!busy.value) await loadDetail(true)
+})
+useOperationsDashboardRealtime(() => {
+  if (!busy.value && !filterTimer) return load(true)
+})
+watch(() => [auth.userId, auth.sessionId], () => {
+  ++listRead; ++detailRead
+  rows.value = []; selectedId.value = ''; comment.value = ''; pair.value = null; audit.value = []; auditPeople.value = []
+  void load()
+})
+onMounted(() => load())
+onUnmounted(() => { ++listRead; ++detailRead; clearTimeout(filterTimer); clearTimeout(crmTimer) })
 </script>
 
 
@@ -201,7 +229,7 @@ onMounted(load)
         <RouterLink v-if="auth.hasScope('operations.team.manage')" to="/operations/teams">
           <DhButton :label="t('operations.teams')" :icon="UsersRound" variant="secondary" />
         </RouterLink>
-        <DhButton :label="t('operations.refresh')" :icon="RefreshCw" variant="secondary" :loading="loading" @click="load" />
+        <DhButton :label="t('operations.refresh')" :icon="RefreshCw" variant="secondary" :loading="loading" @click="load()" />
         <DhButton v-if="canCreate" :label="t('operations.validation.new')" :icon="Plus" @click="openCreate" />
       </template>
     </DhPageHeader>
@@ -222,7 +250,7 @@ onMounted(load)
         <DhSelect v-model="typeFilter" :options="typeOptions" placeholder="" />
         <DhSelect v-model="statusFilter" :options="statusOptions" placeholder="" />
       </div>
-      <DhDataTable :columns="columns" :rows="filteredRows" :loading="loading" :empty-text="t('operations.validation.noCases')" @row-click="choose($event.id)">
+      <DhDataTable :sticky-actions="false" :columns="columns" :rows="filteredRows" :loading="loading" :empty-text="t('operations.validation.noCases')" @row-click="choose($event.id)">
         <template #cell-idtra="{ row }"><strong class="text-[var(--dh-text)]">{{ row.idtra }}</strong></template>
         <template #cell-apertureType="{ row }"><DhBadge :variant="row.apertureType === 'AUTOMATIC' ? 'primary' : 'neutral'">{{ row.apertureType === 'AUTOMATIC' ? 'Pricing' : 'Manual' }}</DhBadge></template>
         <template #cell-sourceQuoteId="{ row }"><RouterLink v-if="row.sourceQuoteId" :to="`/pricing/rates/${row.sourceQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>Ver QUO</RouterLink><span v-else class="text-[var(--dh-text-muted)]">Sin QUO</span></template>
@@ -244,7 +272,7 @@ onMounted(load)
     <div v-if="selected" class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]">
       <DhCard :icon="ShieldCheck" :title="t('operations.validation.reviewTitle', { idtra: selected.idtra })" :subtitle="t('operations.validation.reviewHint')">
         <template #actions>
-          <DhButton v-if="canAssign && pair && pair.validators.length === 0" :label="t('operations.validation.assignTwo')" :icon="UsersRound" :loading="busy" @click="assign" />
+          <DhButton v-if="pair?.canAssign === true" :label="t('operations.validation.assignTwo')" :icon="UsersRound" :loading="busy" @click="assign" />
         </template>
         <div class="flex flex-wrap gap-2">
           <DhBadge variant="primary">{{ selected.modalityCode }}</DhBadge>

@@ -83,7 +83,7 @@ test('Operations dashboard subscribes to the existing SignalR Hub and reconciles
   assert.match(hook, /message\.target\?\.toLowerCase\(\) === 'operationsdashboardchanged'/)
   assert.match(hook, /message\.type === 3 && message\.invocationId === '1'/)
   assert.match(hook, /joined = true[\s\S]*?gate\.invalidate\('recovery'\)/)
-  assert.match(hook, /createOperationsRealtimeReconciler\(reason => \{[\s\S]*?return onInvalidated\(id, reason\)/)
+  assert.match(hook, /createOperationsRealtimeReconciler\(\(reason, change\) => \{[\s\S]*?return onInvalidated\(id, reason, change\)/)
   assert.match(hook, /resolveGatewayBaseUrl\(import\.meta\.env\.VITE_API_URL\)/)
   const cases = read('src/modules/operations/views/OperationsCasesView.vue')
   assert.match(cases, /useOperationsDashboardRealtime\(invalidateList\)/)
@@ -140,10 +140,8 @@ test('Current operator and unassigned cases are filtered by the server, not just
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   assert.match(detail, /workspaceResponsibility\(workspace.value\)/)
   const overview = read('src/modules/operations/utils/caseOverview.ts')
-  assert.match(overview, /destination\(s\) && \(arrived \|\| stages\.some/)
-  assert.match(overview, /workspace\.currentStageId !== undefined/)
-  assert.match(detail, /Destino previsto\. La ejecución se habilita/)
-  assert.match(detail, /checklistSummary\?\.plannedActivities/)
+  assert.match(overview, /stage\.id === workspace\.currentStageId/)
+  assert.doesNotMatch(overview, /const rank =/)
 })
 
 

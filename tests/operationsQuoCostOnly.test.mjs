@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('QUO shows quoted cost without sale or tax columns', () => {
-  const columns = source.slice(source.indexOf('const costColumns ='), source.indexOf('const missingCostProviders ='))
+  const columns = source.slice(source.indexOf('const costColumns ='), source.indexOf('const collapsedCostGroups ='))
   assert.match(columns, /key: 'costAmount'/)
   assert.doesNotMatch(columns, /saleAmount|taxAmount|saleTotal/)
   assert.doesNotMatch(source, /#cell-(saleAmount|taxAmount|saleTotal)/)
@@ -37,48 +37,60 @@ test('QUO defaults to actionable differences and separates cost and optional det
   assert.match(source, /quoSection === 'costs'/)
   assert.match(source, /quoSection === 'detail'/)
   assert.match(source, /filter\(field => field.value !== ''\)/)
-  assert.match(source, /costRows.value.some\(row => readable\(row.supplierName\)\)/)
+  assert.match(source, /readable\(row.validation\?\.supplierName \?\? row.supplierName\)/)
 })
 
 
 test('cost workspace keeps real values, extra registration and Pricing submission accessible', () => {
   assert.match(source, /label: 'Validación de costos'/)
   assert.match(source, /label="Registrar cargo adicional"/)
+  assert.match(source, /supplierName: draft.status === 'CHANGED' \? checkSupplier.value.trim\(\) : undefined/)
+  assert.match(source, /row.validation\?\.stageId === costWorkspaceStageId.value/)
   assert.match(source, /operationsApi\.saveAdditionalCost/)
   assert.match(source, /extraAreaOptions\.value\.some/)
-  for (const label of ['Costo confirmado', 'Costo solicitado', 'Diferencia solicitada']) assert.ok(source.includes(label))
-  assert.match(source, /label="Solicitar modificación de costos"/)
-  assert.match(source, /@click="requestCommercialReview\(true\)"/)
-  assert.match(source, /label="Solicitar modificación de QUO"/)
-  assert.match(source, /@click="requestCommercialReview\(false\)"/)
+  for (const label of ['Confirmado', 'Solicitado', 'Diferencia']) assert.ok(source.includes(label))
+  assert.match(source, /Enviar cambios a Pricing/)
+  assert.match(source, /@click="requestCommercialReview\(\)"/)
   assert.match(source, /:rows="costReviewRows"/)
   assert.match(source, /:rows="additionalCostRows"/)
   assert.match(source, /crypto\.randomUUID\(\)/)
 })
 
 
-test('cost validation selects matching lines locally with DH checkboxes and a single explicit save', () => {
+test('cost validation supports individual confirmation and explicit batch save', () => {
   assert.match(source, /<DhCheckbox[^>]+label="Marcar todos los pendientes"/)
-  assert.match(source, /<DhCheckbox[^>]+label="Coincide"/)
+  assert.match(source, /<DhCheckbox[^>]+label="Sí coincide"/)
   assert.match(source, /@click="saveSelectedCostChecks"/)
-  assert.doesNotMatch(source, /openCostCheck\(row, row.validation, 'MATCH'\)/)
+  assert.match(source, /openCostCheck\(row, row.validation, 'MATCH'\)/)
   const selection = source.slice(source.indexOf('function toggleCostMatch'), source.indexOf('async function saveSelectedCostChecks'))
   assert.doesNotMatch(selection, /operationsApi\.|load\(/)
   assert.match(source, /canSelectMatch\(row\) && row.validation\?\.status === 'PENDING'/)
   assert.match(source, /!\['MATCH', 'UPDATED'\]\.includes\(row\.validation\.status\)/)
   assert.match(source, /row.validation\?\.canValidate/)
 })
+test('cost validations are offered on allocated rows and unresolved ownership stays read-only', () => {
+  const cell = source.match(/<template #cell-validation="\{ row \}">([\s\S]*?)<\/template>/)[1]
+  assert.match(cell, /v-if="row\.validation\.canValidate"/)
+  assert.match(cell, /label="Coincide"/)
+  assert.match(cell, /label="No coincide"/)
+  assert.match(cell, /Sin asignación a este IDTRA/)
+  assert.doesNotMatch(cell, /label="Asignar a este IDTRA"/)
+  const eligibility = source.match(/const canSelectMatch = .*?(?=\nconst costWorkspaceRows)/s)[0]
+  assert.doesNotMatch(eligibility, /costChecks\.value\?\.state/)
+})
+
 test('batch confirmations chain server versions and coalesce realtime invalidations', () => {
   const batch = source.slice(source.indexOf('async function saveSelectedCostChecks'), source.indexOf('function amountLabel'))
   const writes = batch.slice(batch.indexOf('for (const lineId of ids)'), batch.indexOf('} catch (cause)'))
   assert.match(writes, /expectedVersion: version/)
   assert.match(writes, /version = result.version/)
-  assert.match(writes, /result.version !== version \+ \(result.duplicate \? 0 : 1\)/)
+  assert.match(writes, /result.duplicate \? result.version !== version : result.version <= version/)
   assert.match(writes, /status: 'MATCH', actualAmount: null, reason: null/)
   assert.doesNotMatch(writes, /load\(/)
   assert.match(batch, /generation === costBatchGeneration/)
   assert.match(batch, /costChecks.value\?\.commercialRevision !== revision/)
-  assert.match(batch, /await load\(true\)/)
+  assert.match(batch, /await finishCostMutation\(failure \? \[\] : \[\.\.\.savedIds\], version\)/)
+  assert.doesNotMatch(batch, /await load\(/)
   assert.match(batch, /saved \+ ' de ' \+ ids.length/)
   assert.match(source, /if \(costBatchBusy.value\) \{ costBatchRealtimePending = true; return \}/)
   assert.match(source, /\+\+costBatchGeneration; selectedMatchIds.value = \[\]/)
@@ -87,8 +99,10 @@ test('batch confirmations chain server versions and coalesce realtime invalidati
 
 test('stage workspaces share commercial cost validation, EXW pickup and equipment measurements', () => {
   assert.match(source, /title="Costos y revisión comercial"/)
-  assert.match(source, /\['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'\]\.includes\(selectedTab\)/)
+  assert.match(source, /\['COORDINACION_ORIGEN','DESTINO','PANAMA','COSTA_RICA','FINANZAS'\]\.includes\(selectedTab\)/)
   assert.match(source, /label="Validar costos \/ registrar diferencias"/)
+  assert.match(source, /label="Moneda del costo informado"/)
+  assert.match(source, /:sticky-actions="false" :columns="costColumns"/)
   assert.match(source, /<PricingInlandServiceLocation[^>]*kind="pickup"/)
   assert.match(source, /patch\.pickupLocations = originPickupPoints\.value/)
   assert.match(source, /patch\.pickupServiceId = originPickupServiceSelection\.value/)
@@ -136,4 +150,14 @@ test('additional charges reject administrative currency IDs and allow SRM select
   assert.match(source, /form.supplierNeedsSelection && canSelectExtraSupplier/)
   assert.match(source, /item.name === form.supplierName/)
   assert.match(source, /Justificación obligatoria/)
+})
+
+test('the consolidated draft uses its send guard and the Currency Value with the monetary formatter', () => {
+  const button = source.match(/<DhButton :label="`Enviar cambios a Pricing[^>]+>/)[0]
+  assert.match(button, /:disabled="!!reviewSubmissionBlocked"/)
+  const guard = source.slice(source.indexOf('const reviewSubmissionBlocked'), source.indexOf('function draftCostDifference'))
+  assert.doesNotMatch(guard, /originEditing|cargoEdit|selectedMatchIds|commercialReady/)
+  const display = source.slice(source.indexOf('function draftCostDifference'), source.indexOf('const draftQuoteNumber'))
+  assert.match(display, /currencyValue\(cost.currencyCode/)
+  assert.match(display, /\(delta > 0 \? '\+' : ''\) \+ amountLabel\(delta\)/)
 })

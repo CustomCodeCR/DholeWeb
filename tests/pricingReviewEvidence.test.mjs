@@ -314,7 +314,7 @@ test('direct shipment and transport changes require a consistent pair and exact 
   assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'LCL'}], revisions, 2, rateId).map(row => row.field), ['shipmentType'])
 })
 
-test('equipment changes require one historical group and matching quantity and label', async () => {
+test('FCL equipment changes verify the accepted groups and allow a replacement with two catalog labels', async () => {
   const { buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
   const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
   const revision = (Containers) => [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, ShipmentMode: 1, Containers }) }]
@@ -322,11 +322,17 @@ test('equipment changes require one historical group and matching quantity and l
   const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
     { Field:'equipment', Label:'Equipos', Quoted:'2 × 40HC', Current:'3 × 20GP', Status:'CHANGED' }
   ] })).rows
-  assert.deepEqual(buildOperationsFieldDraft(rows, revision([container]), 2, rateId)[0]?.equipmentChange,
-    { originalId: lineId, originalQuantity: 2, requestedLabel: '20GP', requestedQuantity: 3 })
+  assert.deepEqual(buildOperationsFieldDraft(rows, revision([container]), 2, rateId)[0]?.fclEquipmentChange,
+    { original: [{ id: lineId, quantity: 2 }], requested: [{ label: '20GP', quantity: 3 }] })
   assert.deepEqual(buildOperationsFieldDraft(rows, revision([container, container]), 2, rateId), [])
   assert.deepEqual(buildOperationsFieldDraft(rows, revision([{...container, Quantity: 3}]), 2, rateId), [])
-  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20GP, 1 × 40HC'}], revision([container]), 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20DV, 1 × 40NOR'}],
+    revision([container]), 2, rateId)[0]?.fclEquipmentChange, {
+    original: [{ id: lineId, quantity: 2 }],
+    requested: [{ label: '20DV', quantity: 1 }, { label: '40NOR', quantity: 1 }],
+  })
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20DV, 3 × 20DV'}],
+    revision([container]), 2, rateId), [])
 })
 
 test('consolidated cargo handoff requires exact accepted revision and complete independent physical evidence', async () => {
@@ -380,6 +386,23 @@ test('full equipment overweight draft verifies each group against accepted quote
 })
 
 
+test('verified weights follow the requested equipment counts without distributing shipment weight', async () => {
+  const { buildVerifiedOperationsEquipmentWeightDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const dv = 'c1300000-0000-4000-8000-000000000001', nor = 'c1300000-0000-4000-8000-000000000015'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, ShipmentMode: 'Fcl',
+    TotalWeightKg: 18000, Containers: [{ ContainerTypeId: lineId, ContainerTypeCode: '40HC', Quantity: 1, UnitWeightsKg: [18000] }] }) }]
+  const evidence = { schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field: 'equipment', Label: 'Equipo', Quoted: '1 × 40HC', Current: '1 × 20DV, 1 × 40NOR', Status: 'CHANGED' },
+    { Field: 'weightValue', Label: 'Peso', Quoted: '18000 kg', Current: '31000 kg', Status: 'CHANGED',
+      EquipmentWeightDraft: [{ EquipmentTypeId: dv, UnitWeightsKg: [8000] }, { EquipmentTypeId: nor, UnitWeightsKg: [23000] }] },
+  ] }
+  const { rows } = parseReviewEvidence(JSON.stringify(evidence))
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows, revisions, 2, rateId),
+    [{ equipmentTypeId: dv, unitWeightsKg: [8000] }, { equipmentTypeId: nor, unitWeightsKg: [23000] }])
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows.slice(1), revisions, 2, rateId), [])
+})
+
 test('FOB to EXW can enter the draft before Pricing decides on the Ningbo pickup address', async () => {
   const { parseReviewEvidence, buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
   const rateId = '749b311c-f5d1-442a-b985-c8b9015ce142'
@@ -392,4 +415,48 @@ test('FOB to EXW can enter the draft before Pricing decides on the Ningbo pickup
   ] }))
   assert.deepEqual(buildOperationsFieldDraft([rows[0]], revisions, 2, rateId).map(row => row.requested), ['EXW'])
   assert.deepEqual(buildOperationsFieldDraft(rows, revisions, 2, rateId).map(row => row.requested), ['EXW', 'Ningbo', '9 CBM'])
+})
+
+test('commercial decisions ignore formatting and cost evidence property order', async () => {
+  const { commercialDecisionValue } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const cargo = { Field: 'volumeValue', Quoted: '101 CBM', Current: '119.408 CBM' }
+  assert.equal(commercialDecisionValue(cargo), commercialDecisionValue({ ...cargo, Current: ' 119,4080 m³ ' }))
+  assert.notEqual(commercialDecisionValue(cargo), commercialDecisionValue({ ...cargo, Current: '119.409 CBM' }))
+  const cost = { Field: 'cost:freight-40NOR', CostValue: { CurrencyCode: 'USD', Quoted: 9100, Actual: 9250 } }
+  assert.equal(commercialDecisionValue(cost), commercialDecisionValue({
+    ...cost, CostValue: { Actual: 9250, Quoted: 9100, CurrencyCode: 'usd' }, Change: { AtUtc: '2026-12-26' },
+  }))
+})
+
+test('confirmed cargo retains separate merchandise and totals for 40NOR and 20DV', async () => {
+  const { verifiedEquipmentWeights, operationsEquipmentCargoLines } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const units = [[12896, 589, 35.5], [15862.8, 25, 65]]
+  const groups = verifiedEquipmentWeights(units.map(([grossKg, quantity, volumeCbm]) => ({
+    EquipmentTypeId: crypto.randomUUID(), UnitWeightsKg: [grossKg],
+    Units: [{ Id: crypto.randomUUID(), GrossKg: grossKg, VolumeCbm: volumeCbm,
+      Goods: [{ Id: crypto.randomUUID(), Quantity: quantity, GrossKg: grossKg, VolumeCbm: volumeCbm }] }],
+  })))
+  assert.ok(groups)
+  const lines = operationsEquipmentCargoLines(groups)
+  assert.deepEqual(lines.map(line => [line.weightKg, line.packages, line.recordedVolumeCbm]), units)
+  assert.notEqual(lines[0].operationsCargo.id, lines[1].operationsCargo.id)
+  assert.equal(lines.reduce((sum, line) => sum + line.weightKg, 0), 28758.8)
+})
+
+test('weight-only evidence keeps separate IDs and saves each FCL or FTL weight without creating merchandise', async () => {
+  const { operationsEquipmentCargoLines, verifiedEquipmentWeights } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const equipmentTypeId = crypto.randomUUID()
+  const weights = [14000, 22500, 14000, 16000]
+  const units = weights.map((GrossKg, index) => ({ Id: crypto.randomUUID(), GrossKg, WeightUnit: 'KG',
+    Type: '40HC', Size: '40', Overweight: index === 1, Goods: [] }))
+  const groups = verifiedEquipmentWeights([{ EquipmentTypeId: equipmentTypeId, UnitWeightsKg: weights, Units: units }])
+  assert.ok(groups)
+  const lines = operationsEquipmentCargoLines(groups)
+  assert.deepEqual(lines.map(line => line.weightKg), weights)
+  assert.deepEqual(lines.map(line => line.operationsCargo.id), units.map(unit => unit.Id))
+  assert.deepEqual(lines.map(line => line.operationsCargo.overweight), [false, true, false, false])
+  assert.ok(lines.every(line => line.packages === 0 && line.operationsCargo.equipmentOnly && line.operationsCargo.weightUnit === 'KG'))
+  const { readFileSync } = await import('node:fs')
+  const wizard = readFileSync(new URL('../build/pricingFclUnitWeights20261015.ts', import.meta.url), 'utf8')
+  assert.match(wizard, /if \(cargo.length && !cargo.some\(line => line.operationsCargo.equipmentOnly\)\)\s+form.cargoPackages/)
 })

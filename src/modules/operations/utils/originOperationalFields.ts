@@ -295,6 +295,14 @@ export function rebaseOriginFields<T extends object>(server: T, submitted: T, cu
     if (JSON.stringify(current[key]) !== JSON.stringify(submitted[key])) merged[key] = current[key]
   return merged
 }
+export function originFieldsConflict<T extends object>(server: T, base: T, draft: T): boolean {
+  return (Object.keys(draft) as (keyof T)[]).some(key => {
+    const current = JSON.stringify(draft[key])
+    const previous = JSON.stringify(base[key])
+    const latest = JSON.stringify(server[key])
+    return current !== previous && latest !== previous && latest !== current
+  })
+}
 export function originVolumeEquivalence(raw: string, unit: string) {
   const amount = Number(raw)
   if (!raw?.trim() || !Number.isFinite(amount) || amount < 0 || !['CBM','CFT'].includes(unit)) return null
@@ -379,18 +387,18 @@ export function originLayoutGroup(group: string) {
     'Preparación y reserva terrestre': 'Preparación y reserva', 'Preparación y reserva aérea': 'Preparación y reserva',
   }
   const positions: Record<string, string> = {
-    'Consolidación LCL': 'order-[38] 2xl:col-span-2', 'Consolidación LTL': 'order-[38] 2xl:col-span-2',
+    'Consolidación LCL': 'order-[83] 2xl:col-span-2', 'Consolidación LTL': 'order-[83] 2xl:col-span-2',
     'Preparación y reserva terrestre': 'order-[10] 2xl:col-span-2', 'Preparación y reserva aérea': 'order-[10] 2xl:col-span-2',
     'Preparación y reserva': 'order-[10] 2xl:col-span-2', 'Preparación LCL': 'order-[10] 2xl:col-span-2',
-    'Conductor, equipo y aduanas previstas': 'order-[36] 2xl:col-span-2',
+    'Conductor, equipo y aduanas previstas': 'order-[16] 2xl:col-span-2',
     'Vuelo y conexiones': 'order-[61] 2xl:col-span-2', 'Buque y viaje': 'order-[61] 2xl:col-span-2',
     'Control de cutoffs': 'order-[50] 2xl:col-span-2', 'Cutoffs y entrega a terminal aérea': 'order-[50] 2xl:col-span-2',
-    'Coordinación de bodega': 'order-[32] 2xl:col-span-2', 'USA · Recepción en bodega': 'order-[33] 2xl:col-span-2',
-    'Recolección y cargue': 'order-[31] 2xl:col-span-2', 'Recolección LTL': 'order-[31] 2xl:col-span-2', 'Recolección y recepción aérea': 'order-[31] 2xl:col-span-2',
-    'USA · Pickup y entrega local': 'order-[34] 2xl:col-span-2', 'USA · Seguimiento terrestre': 'order-[38] 2xl:col-span-2',
-    'Seguimiento terrestre': 'order-[62] 2xl:col-span-2', 'Equipos y contenedores': 'order-[35] 2xl:col-span-2',
-    'Información real de mercancía': 'order-[34] 2xl:col-span-2', 'Carga recibida y condiciones': 'order-[34] 2xl:col-span-2',
-    'Mercancía y dimensiones': 'order-[34] 2xl:col-span-2', 'Peso cobrable aéreo': 'order-[35] 2xl:col-span-2',
+    'Coordinación de bodega': 'order-[12] 2xl:col-span-2', 'USA · Recepción en bodega': 'order-[13] 2xl:col-span-2',
+    'Recolección y cargue': 'order-[11] 2xl:col-span-2', 'Recolección LTL': 'order-[11] 2xl:col-span-2', 'Recolección y recepción aérea': 'order-[11] 2xl:col-span-2',
+    'USA · Pickup y entrega local': 'order-[14] 2xl:col-span-2', 'USA · Seguimiento terrestre': 'order-[62] 2xl:col-span-2',
+    'Seguimiento terrestre': 'order-[62] 2xl:col-span-2', 'Equipos y contenedores': 'order-[15] 2xl:col-span-2',
+    'Información real de mercancía': 'order-[14] 2xl:col-span-2', 'Carga recibida y condiciones': 'order-[14] 2xl:col-span-2',
+    'Mercancía y dimensiones': 'order-[14] 2xl:col-span-2', 'Peso cobrable aéreo': 'order-[15] 2xl:col-span-2',
     'Documentación y seguimiento': 'order-[80] 2xl:col-span-2', 'Documentación LCL': 'order-[80] 2xl:col-span-2',
     'Referencias documentales terrestres': 'order-[80] 2xl:col-span-2', 'Guías aéreas': 'order-[80] 2xl:col-span-2',
   }

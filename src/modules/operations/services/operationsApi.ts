@@ -95,6 +95,7 @@ export type OperationsCaseRow = {
   teamName?: string | null
   assignedUserId?: string | null
   pendingValidatorIds?: string[]
+  canReview?: boolean
   unassignedDepartments?: string[]
   status: string
   priority: number
@@ -180,7 +181,7 @@ export interface OperationsDashboard {
 
 export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'APERTURAS' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
 export type OperationsTabLevel = 'EDITABLE' | 'READ_ONLY' | 'LOCKED' | 'NOT_APPLICABLE'
-export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel; ownerDepartment?: OperationsTabCode }
+export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel; ownerDepartment?: OperationsTabCode; stageId?: string | null }
 /** Additive navigation contract; existing workspace keeps using caseTabs until
  * destination, documentation and resource-scoped costs are ready. */
 export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDINACION_ORIGEN' | 'TRANSITO' | 'DESTINO'
@@ -195,9 +196,12 @@ export interface OperationsCaseTabsV2 {
 export interface OperationsCaseWorkspace {
   summaryLegs?: Array<Pick<OperationsRouteOverviewLeg, 'id' | 'sequence' | 'fromLabel' | 'toLabel' | 'status' | 'estimatedDepartureAtUtc' | 'estimatedDepartureOffsetMinutes' | 'estimatedArrivalAtUtc' | 'estimatedArrivalOffsetMinutes' | 'actualDepartureAtUtc' | 'actualArrivalAtUtc'>>
   caseId: string
+  caseVersion?: number
   currentStageId?: string | null
+  assignmentTeams?: Record<string, { id: string; name: string }[]>
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
+  cargoTotals?: { grossKg: number | null; volumeCbm: number | null; packages: number } | null
   quoteDocumentStorageIds?: string[]
   people?: Record<string, string>
   stages: Array<{
@@ -232,17 +236,21 @@ export interface OperationsSnapshotCost {
   id: string; description: string | null; costCode: string | null; supplierName: string | null
   currencyCode: string | null; currencyName: string | null; quantity: number | null
   unitCost: number | null; costAmount: number | null; saleAmount: number | null
-  costDetailType?: string | null; chargeBasis?: string | null
+  costDetailType?: string | null; commercialCategory?: string | null; chargeBasis?: string | null
   sourceCostId?: string | null; supplierId?: string | null
   taxAmount?: number | null; saleTotal?: number | null; utility?: number | null; margin?: number | null
 }
 export interface OperationsCostCheck {
-  lineId: string; area: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null; canValidate: boolean
+  allocated?: boolean; canAssign?: boolean
+  lineId: string; area: 'ORIGIN' | 'DESTINATION' | null; canValidate: boolean
+  ambiguous?: boolean
+  stageKind?: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null
+  supplierName?: string | null
   stageId?: string | null; segmentId?: string | null; segment?: string | null
   country?: string | null; team?: string | null; service?: string | null
   status: 'PENDING' | 'MATCH' | 'CHANGED' | 'SENT_TO_PRICING' | 'IN_REVIEW' | 'UPDATED'
   actualAmount: number | null; difference: number | null
-  confirmedAmount?: number | null; requestedAmount?: number | null
+  confirmedAmount?: number | null; requestedAmount?: number | null; requestedCurrency?: string | null
   reason: string | null; checkedAtUtc: string | null; checkedBy?: string | null; actorName?: string | null
 }
 export interface OperationsAdditionalCost {
@@ -257,7 +265,7 @@ export interface OperationsAdditionalCostInput {
   sourceCostId?: string | null; costDetailType?: string | null
 }
 export interface OperationsCostChecks {
-  caseId: string; snapshotId?: string; commercialRevision?: number
+  caseId: string; version: number; snapshotId?: string; commercialRevision?: number
   state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED' | 'AVAILABLE'; items: OperationsCostCheck[]
   additionalAreas?: ('ORIGIN' | 'TRANSIT' | 'DESTINATION')[]
   additionalCosts?: OperationsAdditionalCost[]
@@ -314,7 +322,7 @@ export interface OperationsTransitionCheck {
 }
 export interface OperationsOriginTransitionChecklist {
   caseId: string; caseVersion: number; stageVersion: number
-  executionEnabled: boolean; canExecute: boolean; commercialReady?: boolean; commercialBlockingEnabled?: boolean
+  executionEnabled: boolean; canExecute: boolean; commercialReady?: boolean; commercialBlockingEnabled?: boolean; transferBlocker?: string | null
   evaluation: {
     state: 'READY' | 'BLOCKED' | 'NO_APPROVED_RULE' | 'RULE_CONFLICT' | 'INVALID_CONFIGURATION' | 'CONFIG_UNAVAILABLE' | 'LEG_UNRESOLVED'
     ruleId: string | null; ruleVersion: number | null; ruleFingerprint: string | null
@@ -480,9 +488,11 @@ export type OperationsContact = {
 export type OperationsContactDirectory = { divisions: Array<{ id: string; name: string }>; contacts: OperationsContact[] }
 export type OperationsQuoteComparisonRow = {
   field: string; label: string; quoted: string | null; current: string | null
+  equipmentWeightDraft?: unknown
+  costValue?: { currencyCode: string; quoted: number; actual: number; quotedCurrencyCode?: string | null }
   change?: { actorId: string; actorName?: string | null; team?: string | null; stage?: string | null;
     atUtc: string; previous?: string | null; reason?: string | null }
-  status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED'
+  status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED' | 'INFORMATIONAL'
 }
 export type OperationsQuoteDiscrepancyReview = {
   id: string; fingerprint: string; status: string; reason: string
@@ -494,6 +504,13 @@ export interface OperationsQuoteComparison {
   costOnlyFingerprint?: string
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
+  pricingPending?: boolean
+  pendingServiceReview?: boolean
+  costPermissionRequired?: boolean
+  canRetryDelivery?: boolean
+  draft?: { idtra: string; quoteId: string; acceptedOptionId: string; commercialRevision: number; rows: OperationsQuoteComparisonRow[] } | null
+  pendingServices?: number
+  commercialReady?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
   openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; decisionReason?: string | null; matchesCurrentComparison: boolean; costOnly?: boolean; amendmentVersion?: number
     rows?: OperationsQuoteComparisonRow[]
@@ -575,6 +592,14 @@ export interface ApertureChecklistItem {
   deferredFields?: string[] | null
 }
 export interface OpeningCompleteness {
+  routing?: {
+    teamId: string | null
+    teamName: string | null
+    reviewReasons?: string[]
+    notApplicable?: string[]
+    services?: string[]
+    stages?: Array<{ kind: string; teamName: string | null; country: string; checklist: Array<{ code: string; title: string }> }>
+  }
   checklist?: ApertureChecklistItem[]
   fields: OpeningFieldValidation[]
   missingFields: string[]
@@ -656,6 +681,7 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
 export function assertOperationsScope(scope: string, path: string) {
   if (!useAuthStore().hasScope(scope) && !useAuthStore().hasRole('SuperAdmin')) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
 }
+const pendingCaseWrites = new Map<string, Promise<void>>()
 function request<T>(path: string, method: Method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const mappedScope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
   const scope = mappedScope === OPERATIONS_SCOPES.granular.documentsReview && typeof body === 'object' && body !== null && 'decision' in body && body.decision === 'REMOVED'
@@ -676,7 +702,23 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown, signal
     if (!authorized && !auth.hasRole('SuperAdmin'))
       return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
   }
-  return fetchClient<T>(path, { method, signal, ...(body === undefined ? {} : { body }) })
+  const send = () => fetchClient<T>(path, { method, signal, ...(body === undefined ? {} : { body }) })
+  const casePath = method === 'GET' ? undefined : /^\/api\/operations\/cases\/([^/?]+)/.exec(path)?.[1]
+  if (!casePath) return send()
+
+  const auth = useAuthStore()
+  const actor = auth.userId, session = auth.sessionId
+  const key = JSON.stringify([actor, session, casePath])
+  const previous = pendingCaseWrites.get(key)
+  const result = previous ? previous.then(() => {
+    if (auth.userId !== actor || auth.sessionId !== session)
+      throw new ApiError('La sesión cambió antes de enviar la operación.', path, method, 401)
+    return send()
+  }) : send()
+  const settled = result.then(() => {}, () => {})
+  pendingCaseWrites.set(key, settled)
+  void settled.then(() => { if (pendingCaseWrites.get(key) === settled) pendingCaseWrites.delete(key) })
+  return result
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canCreateNote?: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
 export interface CollaborationAttachment { id: string; storageFileId: string; fileName: string; uploadedBy: string; uploadedAtUtc: string }
@@ -807,7 +849,7 @@ export const operationsApi = {
   },
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
-  proposeQuoteServices: (id: string, input: { idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string; remove?: boolean }>; reason: string; expectedVersion: number }) =>
+  proposeQuoteServices: (id: string, input: { expectedQuoteOptionId: string; idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string; remove?: boolean }>; reason: string; expectedVersion: number }) =>
     request<{ serviceId: string; serviceIds: string[]; version: number; duplicate: boolean }>(
       `/api/operations/cases/${id}/services`, 'POST', { ...input, serviceCode: '', serviceName: '', quoteProposal: true }),
   proposeQuoteService: (id: string, input: { idempotencyKey: string; catalogServiceId: string; reason: string; expectedVersion: number }) =>
@@ -824,10 +866,11 @@ export const operationsApi = {
     `/api/operations/cases/${id}/tabs/v2`),
   caseWorkspace: (id: string) => request<OperationsCaseWorkspace>(
     `/api/operations/cases/${id}/workspace`),
-  caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
+  caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; costReferenceRevision?: number | null; conditions?: OperationsCommercialConditions | null }>(
     `/api/operations/cases/${id}/commercial/costs`),
-  caseCostChecks: (id: string) => request<OperationsCostChecks>(`/api/operations/cases/${id}/commercial/cost-checks`),
-  saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null }) =>
+  caseCostChecks: (id: string, lineIds: string[] = []) => request<OperationsCostChecks>(
+    `/api/operations/cases/${id}/commercial/cost-checks${lineIds.length ? `?lineIds=${encodeURIComponent(lineIds.join(','))}` : ''}`),
+  saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED' | 'ASSIGN_IDTRA'; actualAmount: number | null; reason: string | null; supplierName?: string; requestedCurrency?: string }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
   saveAdditionalCost: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; reason: string; additional: OperationsAdditionalCostInput }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', { ...body, status: 'ADDITIONAL', actualAmount: null }),
@@ -864,8 +907,8 @@ export const operationsApi = {
       `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
   originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
-  caseTransitTracking: (id: string, owner?: 'PANAMA') => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking${owner === 'PANAMA' ? '?owner=PANAMA' : ''}`),
-  saveTransitTracking: (id: string, input: TransitTrackingInput, owner?: 'PANAMA') => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking${owner === 'PANAMA' ? '?owner=PANAMA' : ''}`, 'POST', input),
+  caseTransitTracking: (id: string, owner?: 'PANAMA', stageId?: string) => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking${stageId ? '?stageId=' + encodeURIComponent(stageId) : owner === 'PANAMA' ? '?owner=PANAMA' : ''}`),
+  saveTransitTracking: (id: string, input: TransitTrackingInput, owner?: 'PANAMA', stageId?: string) => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking${stageId ? '?stageId=' + encodeURIComponent(stageId) : owner === 'PANAMA' ? '?owner=PANAMA' : ''}`, 'POST', input),
   reviewTransitOrigin: (id: string, input: {expectedCaseVersion: number; reason: string | null}) => request<unknown>(`/api/operations/cases/${id}/transit/origin-review`, 'POST', input),
   confirmTransitArrival: (id: string, input: {expectedCaseVersion: number; actualAt: string; evidence: string}) => request<unknown>(`/api/operations/cases/${id}/transit/arrival`, 'POST', input),
   transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
@@ -905,20 +948,20 @@ export const operationsApi = {
   updateLegEstimates: (id: string, legId: string, input: OperationsLegEstimatePatch) =>
     request<{ caseId: string; legId: string; caseVersion: number; legVersion: number; changed: boolean }>(
       `/api/operations/cases/${id}/itinerary/${legId}/estimates`, 'POST', input),
-  caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
-    `/api/operations/cases/${id}/origin/profile`),
-  caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
-    `/api/operations/cases/${id}/origin/progress`),
+  caseOriginProfile: (id: string, stageId?: string) => request<OperationsOriginProfile>(
+    `/api/operations/cases/${id}/origin/profile${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`),
+  caseOriginProgress: (id: string, stageId?: string) => request<OperationsOriginProgress>(
+    `/api/operations/cases/${id}/origin/progress${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`),
   confirmOriginDeparture: (id: string, input: { expectedVersion: number; eventId: string; actualDepartureAtUtc?: string; actualDepartureDate?: string; evidenceStorageFileId?: string | null }) =>
     request<{ statusCode: string; version: number; duplicate: boolean }>(`/api/operations/cases/${id}/origin/departure-confirmations`, 'POST', input),
-  confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
+  confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }, stageId?: string) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
-      `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { status?: { expectedVersion: number; statusCode: string }; cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; previousInvoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; routeCorrectionReason?: string; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
-    request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
-  updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
+      `/api/operations/cases/${id}/origin/actual-weight${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`, 'POST', input),
+  updateOriginPlanning: (id: string, input: { status?: { expectedVersion: number; statusCode: string }; cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; previousInvoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; routeCorrectionReason?: string; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }, stageId?: string) =>
+    request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`, 'POST', input),
+  updateOriginStatus: (id: string, statusCode: string, expectedVersion: number, stageId?: string) =>
     request<{ statusCode: string; version: number }>(
-      `/api/operations/cases/${id}/origin/progress`,
+      `/api/operations/cases/${id}/origin/progress${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`,
       'POST', { statusCode, expectedVersion }),
   caseInternalNotes: (id: string) => request<OperationsInternalNote[]>(
     `/api/operations/cases/${id}/internal-notes`),
@@ -986,8 +1029,8 @@ export const operationsApi = {
   apertures: (page = 1, filters: OperationsCaseFilters = {}) => request<Paged<ApertureRow>>(
     '/api/operations/apertures/validation-queue?' + caseQuery(page, 50, filters)),
   openingCompleteness: (id: string) => request<OpeningCompleteness>(`/api/operations/cases/${id}/aperture/completeness`),
-  previewOpeningCompleteness: (modality: string, accountId: string, openingData: Record<string, unknown>, caseId?: string) =>
-    request<OpeningCompleteness>('/api/operations/apertures/drafts/completeness', 'POST', { modality, accountId, openingData, caseId }),
+  previewOpeningCompleteness: (modality: string, accountId: string, openingData: Record<string, unknown>, caseId?: string, companyId?: string) =>
+    request<OpeningCompleteness>('/api/operations/apertures/drafts/completeness', 'POST', { modality, accountId, openingData, caseId, companyId }),
   createContext: () => request<{ companyId: string | null; airCargoFactor?: number }>('/api/operations/apertures/create-context'),
   getManualOpeningDraft: () =>
     request<OperationsManualDraftSnapshot | Record<string, never>>(
@@ -1017,10 +1060,20 @@ export const operationsApi = {
       'POST', { teamId: teamId || null }),
   decide: (caseId: string, validationId: string,
     decision: 'APPROVED' | 'REJECTED', comment?: string, expectedVersion?: number) =>
-    request<{ id: string; status: string; approved?: boolean; originAssigned?: boolean; duplicate?: boolean }>(
+    request<{ id: string; status: string; approved?: boolean; assigned?: boolean; originAssigned?: boolean; duplicate?: boolean }>(
       `/api/operations/cases/${caseId}/aperture-validations/${validationId}/decision`,
       'POST', { decision, comment, expectedVersion }),
   caseAudit: (caseId: string) =>
     request<OperationsAudit[]>(`/api/operations/cases/${caseId}/audit`),
 }
 
+
+/** A transfer can commit between REST reads. Publish a matching detail and workspace. */
+export async function readOperationsCaseSnapshot(id: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [detail, workspace] = await Promise.all([operationsApi.caseDetail(id), operationsApi.caseWorkspace(id)])
+    if (detail.id === id && workspace.caseId === id &&
+        (workspace.caseVersion === undefined || workspace.caseVersion === detail.version)) return { detail, workspace }
+  }
+  throw new Error('El expediente cambió durante la consulta. Actualiza para obtener la versión vigente.')
+}

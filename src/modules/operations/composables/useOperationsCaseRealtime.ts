@@ -3,7 +3,7 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { GATEWAY_OPERATIONS_REALTIME_SCOPES } from '@/core/auth/scopes'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 import { OperationsTicketError, requestOperationsSocketUrlWithRenewal } from '../utils/operationsRealtimeTicket'
-import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason } from '../utils/realtimeReconciler'
+import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason, type RealtimeChange } from '../utils/realtimeReconciler'
 
 /**
  * Authorized SignalR JSON-protocol client for the Operations Hub.
@@ -14,7 +14,7 @@ import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason
  */
 export function useOperationsCaseRealtime(
   caseId: Ref<string>,
-  onInvalidated: (id: string, reason: RealtimeReason) => void | Promise<void>,
+  onInvalidated: (id: string, reason: RealtimeReason, change?: RealtimeChange) => void | Promise<void>,
 ): void {
   useOperationsRealtime(caseId, onInvalidated, false)
 }
@@ -27,7 +27,7 @@ export function useOperationsDashboardRealtime(onInvalidated: () => void | Promi
 
 function useOperationsRealtime(
   caseId: Readonly<Ref<string>>,
-  onInvalidated: (id: string, reason: RealtimeReason) => void | Promise<void>,
+  onInvalidated: (id: string, reason: RealtimeReason, change?: RealtimeChange) => void | Promise<void>,
   dashboard: boolean,
 ): void {
   // SSR has no browser transport. The hydrated client runs setup again and
@@ -93,9 +93,9 @@ function useOperationsRealtime(
       let joined = false
       let lastReceived = Date.now()
       let lastRecovery = lastReceived
-      const gate = createOperationsRealtimeReconciler(reason => {
+      const gate = createOperationsRealtimeReconciler((reason, change) => {
         if (disposed || expected !== generation || socket !== ws) return
-        return onInvalidated(id, reason)
+        return onInvalidated(id, reason, change)
       })
       const revoke = () => {
         gate.close()
@@ -130,7 +130,7 @@ function useOperationsRealtime(
           if (packet) {
             try {
               const message = JSON.parse(packet) as {
-                type?: number; target?: string; arguments?: Array<{ caseId?: string; eventId?: string }>
+                type?: number; target?: string; arguments?: Array<{ caseId?: string; eventId?: string; version?: number; costOnly?: boolean; commercialOnly?: boolean; costLineId?: string }>
                 error?: string; invocationId?: string
               }
               if (!handshaken) {
@@ -151,7 +151,7 @@ function useOperationsRealtime(
                 void gate.invalidate('change', message.arguments?.[0]?.eventId)
               } else if (joined && !dashboard && message.type === 1 && message.target?.toLowerCase() === 'operationsChanged'.toLowerCase() &&
                          message.arguments?.[0]?.caseId?.toLowerCase() === id.toLowerCase()) {
-                void gate.invalidate('change', message.arguments?.[0]?.eventId)
+                void gate.invalidate('change', message.arguments?.[0]?.eventId, message.arguments?.[0])
               } else if (joined && !dashboard && message.type === 1 &&
                          message.target?.toLowerCase() === 'operationsaccessrevoked') {
                 revoke()

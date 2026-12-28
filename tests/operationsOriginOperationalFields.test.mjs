@@ -61,7 +61,7 @@ test('transport and shipment use the same supported combinations as Aperturas', 
 })
 
 test('live Origin applicability, conversions and rebase preserve pending edits', async () => {
-  const { originCarrierApplicable, originVolumeEquivalence, originTransitPreview, rebaseOriginFields } = await import('../src/modules/operations/utils/originOperationalFields.ts')
+  const { originCarrierApplicable, originVolumeEquivalence, originTransitPreview, originFieldsConflict, rebaseOriginFields } = await import('../src/modules/operations/utils/originOperationalFields.ts')
   assert.equal(originCarrierApplicable({transportType:'AIR',shipmentType:'AIR'},'OWN'), false)
   assert.equal(originCarrierApplicable({transportType:'MARITIME',shipmentType:'LCL'},'EXTERNAL'), false)
   assert.equal(originCarrierApplicable({transportType:'MARITIME',shipmentType:'LCL'},'OWN'), true)
@@ -73,6 +73,9 @@ test('live Origin applicability, conversions and rebase preserve pending edits',
   assert.equal(originTransitPreview('2026-02-30','2026-03-03').state,'INVALID')
   assert.ok(Math.abs(originVolumeEquivalence('1','CBM').cft-35.3146667)<0.00001)
   assert.equal(originVolumeEquivalence('','CBM'),null)
+  assert.equal(originFieldsConflict({ pickup: 'old', eta: 'new' }, { pickup: 'old', eta: 'old' }, { pickup: 'new', eta: 'old' }), false)
+  assert.equal(originFieldsConflict({ pickup: 'server' }, { pickup: 'old' }, { pickup: 'draft' }), true)
+  assert.equal(originFieldsConflict({ pickup: 'same' }, { pickup: 'old' }, { pickup: 'same' }), false)
   assert.deepEqual(rebaseOriginFields({etd:'server',eta:'saved'},{etd:'sent',eta:'sent'},{etd:'sent',eta:'new edit'}),{etd:'server',eta:'new edit'})
 })
 

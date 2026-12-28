@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T extends object">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DhSkeleton from '../atoms/DhSkeleton.vue'
 
 export interface DhTableColumn<T> {
   key: keyof T | string
@@ -27,7 +28,7 @@ const props = withDefaults(defineProps<{
   rowExpanded?: (row: T, index: number) => boolean
   matrixStack?: boolean
   selectable?: boolean
-  /** Wide embedded tables scroll as a unit, without sticky cells masking measurements. */
+  /** Wide records scroll as a unit with space reserved for each field. */
   stickyActions?: boolean
   tableMinWidth?: string
 }>(), { columns: () => [], rows: () => [], layout: 'records', rowClickable: true, stickyActions: true })
@@ -99,7 +100,12 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
         v-if="loading"
         class="rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-10 text-center text-sm font-semibold text-[var(--dh-text-muted)] shadow-[var(--dh-shadow-sm)]"
       >
-        {{ t('common.loading') }}
+        <template v-if="!stickyActions">
+          <span class="sr-only" role="status">{{ t('common.loading') }}</span>
+          <DhSkeleton height="1rem" width="66%" />
+          <DhSkeleton class="mt-3" height="1rem" width="90%" />
+        </template>
+        <template v-else>{{ t('common.loading') }}</template>
       </div>
 
       <div
@@ -152,7 +158,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
          horizontal scrolling for genuinely wide operational datasets. -->
     <div
       class="dh-data-table-desktop dh-scrollbar max-w-full overflow-x-auto rounded-[28px] border border-[var(--dh-border)] sm:block"
-      :class="compact ? '' : 'bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] backdrop-blur-xl'"
+      :class="[!stickyActions && 'dh-record-table-scroll', compact ? '' : 'bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] backdrop-blur-xl']"
     >
       <table class="w-full border-collapse text-left text-sm" :style="{ minWidth: tableMinWidth }">
         <thead class="bg-black/[0.035] text-xs text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
@@ -161,9 +167,11 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
               v-for="group in groups"
               :key="group.key"
               scope="col"
+              :data-dh-action="isStickyActionColumn(group.key) ? '' : undefined"
               class="font-black uppercase tracking-[0.1em]"
               :aria-sort="group.columns.length === 1 ? group.columns[0]?.sort : undefined"
-              :style="{ width: group.columns.length === 1 ? group.columns[0]?.width : undefined }"
+              :style="{ width: !stickyActions || group.columns.length === 1 ? group.columns[0]?.width : undefined,
+                minWidth: !stickyActions ? group.columns[0]?.width : undefined }"
               :class="[
                 compact ? 'px-3 py-3' : 'px-4 py-3 md:px-5 md:py-4 md:tracking-[0.12em]',
                 group.columns[0]?.align === 'center' && 'text-center',
@@ -194,7 +202,12 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
         <tbody>
           <tr v-if="loading">
             <td :colspan="groups.length" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">
-              {{ t('common.loading') }}
+              <template v-if="!stickyActions">
+                <span class="sr-only" role="status">{{ t('common.loading') }}</span>
+                <DhSkeleton height="1rem" width="75%" />
+                <DhSkeleton class="mt-3" height="1rem" width="95%" />
+              </template>
+              <template v-else>{{ t('common.loading') }}</template>
             </td>
           </tr>
           <tr v-else-if="rows.length === 0">
@@ -212,6 +225,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
               <td
                 v-for="group in groups"
                 :key="group.key"
+                :data-dh-action="isStickyActionColumn(group.key) ? '' : undefined"
                 class="min-w-0 align-top break-words text-[var(--dh-text-soft)] [overflow-wrap:anywhere]"
                 :class="[
                   compact ? 'px-3 py-3' : 'px-4 py-3 md:px-5 md:py-4',
@@ -261,6 +275,17 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
   /* Keep wide tables horizontally contained without trapping the page's vertical wheel scroll. */
   overscroll-behavior-x: contain;
   overscroll-behavior-y: auto;
+}
+
+.dh-record-table-scroll th, .dh-record-table-scroll td {
+  min-inline-size: 7rem;
+  overflow-wrap: break-word;
+}
+
+.dh-record-table-scroll [data-dh-action] {
+  inline-size: 1%;
+  min-inline-size: max-content;
+  white-space: nowrap;
 }
 
 @media (max-width: 639px) {

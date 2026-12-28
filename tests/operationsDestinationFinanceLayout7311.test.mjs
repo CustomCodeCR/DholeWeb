@@ -6,7 +6,6 @@ test('Finance shares the case route projection with Summary and uses the authori
   assert.ok(s.includes('data-finance-route-summary class="min-w-0 order-[20] 2xl:col-span-2"'))
   assert.ok(s.includes("operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))"))
   assert.ok(s.includes('data-finance-cost-summary'))
-  assert.ok(s.includes("selectedTab === 'FINANZAS' && showDepartmentChecklist"))
 })
 test('Destination and HUB have stable owner and leg identity without changing action permissions', () => {
   assert.ok(s.includes('data-destination-scope :data-destination-country="section.scope.country" :data-hub-owner-stage="section.scope.stageId"'))

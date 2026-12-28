@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
-import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt} from '../src/modules/operations/utils/routingContract.ts'
+import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt, routingAssignmentPendingMessage, routingReviewMessage, routingActionAllowed} from '../src/modules/operations/utils/routingContract.ts'
 const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
 const api=readFileSync(new URL('../src/modules/operations/services/operationsApi.ts',import.meta.url),'utf8')
 const client=readFileSync(new URL('../src/modules/operations/composables/useDynamicRouting.ts',import.meta.url),'utf8')
@@ -28,15 +28,52 @@ test('commands use authoritative case and instance versions',()=>{
 })
 test('existing endpoints, role gates, realtime and exact stage identities are wired without local routing rules',()=>{
   for(const path of ['routing-plan','routing-plan/preview','routing-plan/prepare','routing-execution','routing-execution/stages/']) assert.ok(api.includes(path))
-  assert.match(view,/v-for="stage in routing.stages.value" :key="stage.id"/)
-  assert.match(view,/!check.completedBy && !check.transitionOnly && routing.canAct/)
+  assert.match(view,/routingTabStages.value\.map\(stage => \(\{\s*key: stage.id/)
+  assert.match(view,/v-for="stage in \[selectedRoutingStage\]" :key="stage.id"/)
+  assert.doesNotMatch(view,/Checklist y transferencia/)
+  assert.match(view,/aria-label="Checklist del equipo"[\s\S]*data-routing-check/)
   assert.match(view,/routing.command\(stage,'ADVANCE'\)/)
   assert.match(view,/if \(routingViewAllowed.value\) void routing.refresh\(\)/)
   assert.match(view,/routing.reset\(\)/)
   assert.match(view,/const id=stage.plan.legId/)
   assert.match(view,/leg.id=id \|\| crypto.randomUUID\(\)/)
-  assert.match(view,/v-show="!routing.state.open && !routingLegacyOperationalTab"/)
+  assert.match(view,/v-show="routingWorkspaceAvailable"/)
+  assert.doesNotMatch(view,/Consultar ruta operativa/)
   assert.match(client,/state.pending\?\.key===fingerprint/)
   assert.match(client,/state.execution.caseVersion !== deps.context\(\)\?\.version/)
   assert.doesNotMatch(client,/\b(?:Incoterm|EXW|CIF|DDP|CPT)\b/)
+})
+
+test('dynamic workspaces bind navigation and existing forms to the selected instance',()=>{
+  assert.match(view,/model-value="selectedRoutingId \|\| selectedTab"/)
+  assert.match(view,/s.id === \(selectedRoutingId.value/)
+  assert.match(view,/row.scope.stageId === selectedRoutingId.value/)
+  assert.match(view,/operationsApi.caseTransitTracking\(detail.id, undefined, transitInstance\)/)
+  assert.match(view,/owner.stageId === selectedRoutingId.value/)
+  assert.doesNotMatch(view,/data-routing-workspace-boundary/)
+})
+
+
+test('receiver assignment explains the server reason and tolerates older responses', () => {
+  assert.match(routingAssignmentPendingMessage('NO_AVAILABLE_MEMBER'), /disponibles/)
+  assert.match(routingAssignmentPendingMessage('NO_AUTHORIZED_MEMBER'), /autorización/)
+  assert.match(routingAssignmentPendingMessage('AUTH_UNAVAILABLE'), /reintentará/)
+  assert.equal(routingAssignmentPendingMessage(undefined), null)
+  assert.equal(routingAssignmentPendingMessage('UNKNOWN'), null)
+  assert.match(view, /routingAssignmentPendingMessage\(stage.assignmentPendingReason\)/)
+})
+
+test('route commands require server permissions and an explicit clear transfer gate', () => {
+  assert.equal(routingActionAllowed({ canEdit: true }, 'CHECK'), false)
+  assert.equal(routingActionAllowed({ canCheck: true }, 'CHECK'), true)
+  assert.equal(routingActionAllowed({ canAssign: false }, 'ASSIGN'), false)
+  assert.equal(routingActionAllowed({ canTransfer: true }, 'ADVANCE'), false)
+  assert.equal(routingActionAllowed({ canTransfer: true, transferBlockers: ['CHECK'] }, 'ADVANCE'), false)
+  assert.equal(routingActionAllowed({ canTransfer: true, transferBlockers: [] }, 'ADVANCE'), true)
+})
+
+test('routing review preserves the reported coverage details and guides the authorized editor', () => {
+  assert.match(routingReviewMessage('TEAM_COVERAGE_UNRESOLVED:HUB:CR'), /cobertura.*HUB · CR/)
+  assert.match(routingReviewMessage('ROUTE_LOCATION_MISSING:POL'), /Completa.*POL/)
+  assert.equal(routingReviewMessage('NEW_BACKEND_REASON'), 'NEW_BACKEND_REASON')
 })

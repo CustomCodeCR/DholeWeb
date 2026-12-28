@@ -9,7 +9,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
-import { normalizeOperationsShipment, operationsTransportForShipment } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { normalizeOperationsShipment, operationsTransportForShipment, operationsEquipmentCargoLines } from '@/modules/pricing/utils/pricingReviewEvidence'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft, OperationsMeasurementChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unresolvedIdtraSearch, pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
 import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
@@ -255,6 +255,7 @@ interface RateLine {
   applyDestinationTax?: boolean
   destinationTaxRate?: number
   detailId?: string | null
+  quantityOverride?: number | null
 }
 
 const props = withDefaults(defineProps<{
@@ -266,6 +267,8 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
   operationsChoiceFields?: string[]
+  operationsReviewVersion?: number
+  operationsPendingLabels?: string[]
   operationsCostOnly?: boolean
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsFieldDraft?: OperationsFieldDraftChange[]
@@ -291,6 +294,7 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId: null,
   operationsReviewId: null,
   operationsChoiceFields: () => [],
+  operationsPendingLabels: () => [],
   operationsCostOnly: false,
   operationsCostDraft: () => [],
   operationsFieldDraft: () => [],
@@ -311,7 +315,7 @@ const props = withDefaults(defineProps<{
 
 const operationsAirCargoFactor = ref<number | null>(null)
 const cargoMeasurements = ref<CargoMeasurementOverrides>({})
-const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
+const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }]; 'operations-decisions-pending': [refresh: boolean] }>()
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
 const sellerModificationSourceActive = computed(() => Boolean((props as typeof props & { sellerModificationRateId?: string | null }).sellerModificationRateId))
@@ -767,6 +771,13 @@ const cabysResults = ref<CabysItem[]>([])
 // Preserve the values visible when the quote was opened. Catalog refreshes must
 // not overwrite a manual adjustment made by Pricing during the current edit.
 const persistedRateLineBaselines = new Map<string, string>()
+let persistedBillingContext = ''
+
+function billingContext() {
+  return JSON.stringify([shipmentModeForApi.value, form.equipmentId, form.equipmentQuantity,
+    form.cargoWeightKg, form.cargoPackages, form.cargoPallets, form.cargoLengthCm,
+    form.cargoWidthCm, form.cargoHeightCm, form.storageDays, cargoMeasurements.value])
+}
 
 function rateLineEditableSignature(line: RateLine) {
   return JSON.stringify([
@@ -2944,17 +2955,27 @@ const selectedOptionalChargeKeys = computed<string[]>({
       .map((line) => line.key),
   set: (keys) => {
     const selected = new Set(keys)
-    rateLines.value.forEach((line) => {
-      if (!line.optional) return
-      const selectable = selectableOptionalLines.value.some((candidate) => candidate.key === line.key)
-      const manuallyChosen = selectable && selected.has(line.key)
-      if (isAutomaticOutsideIncoterm(line)) {
-        rememberExplicitOutsideIncoterm(line, manuallyChosen)
-      }
-      line.included = manuallyChosen
-    })
+    for (const line of selectableOptionalLines.value) {
+      const manuallyChosen = selected.has(line.key)
+      if (isAutomaticOutsideIncoterm(line)) rememberExplicitOutsideIncoterm(line, manuallyChosen)
+      setQuotedLineIncluded(line, manuallyChosen)
+    }
   },
 })
+function setQuotedLineIncluded(line: RateLine, included: boolean) {
+  line.included = included
+  if (!line.detailId) return
+  if (included) explicitlyRemovedPersistedDetailIds.value.delete(line.detailId)
+  else explicitlyRemovedPersistedDetailIds.value.add(line.detailId)
+}
+
+const incompatiblePersistedCharges = computed(() => {
+  const previous = editingRate.value
+  if (!previous || previous.shipmentMode === shipmentModeForApi.value ||
+    !['Lcl', 'Ltl', 'Air', 'AirConsol'].includes(shipmentModeForApi.value)) return []
+  return includedLines.value.filter(line => line.detailId && line.chargeBasis === 'PerContainer')
+})
+
 function persistedLineInFullView(line: RateLine) {
   return props.viewOnly && step.value === 9 && Boolean(line.detailId)
 }
@@ -3590,6 +3611,8 @@ const requiredStepIssues = computed<RequiredFieldIssue[]>(() => {
     add(!form.currencyId, 'currencyId', 'Moneda')
     add(!(form.freightCost >= 0), 'freightCost', 'Flete: costo')
     add(!(form.freightSale >= 0), 'freightSale', 'Flete: venta')
+    for (const equipment of operationsPendingFclFreight?.() ?? [])
+      add(true, 'fclFreight:' + equipment, 'Flete: costo y venta de ' + equipment)
   }
   if (step.value === 7) {
     add(!(Number(exchangeRatePurchase.value) > 0), 'exchangeRatePurchase', 'Tipo de cambio: compra')
@@ -3612,16 +3635,22 @@ const { fieldError, isInvalid, missingFields, validationAttempted, resetValidati
 function validateCargoBeforeSaving() {
   if (number(form.cargoWeightKg) > 0 &&
       (!cargoInsuranceSelected.value || number(form.cargoValue) > 0)) return true
-  step.value = 4
-  void Promise.resolve().then(() => { validateRequiredFields() })
+  return reportSaveRequirement(4, number(form.cargoWeightKg) <= 0 ? 'Peso total de la carga (kg)' : 'Valor declarado para Seguro de carga')
+}
+
+function reportSaveRequirement(screen: number, fields: string) {
+  if (!props.operationsReviewId) {
+    step.value = screen
+    void Promise.resolve().then(() => { validateRequiredFields() })
+  }
+  saveButtonFeedback.value = 'No se envió la tarifa al backend. Pantalla ' + screen + ': ' + fields + '.'
+  toastStore.warning('Datos obligatorios', fields)
   return false
 }
 
 function validateMaritimePodBeforeSaving() {
   if (!maritimePodRequired.value || String(form.podId ?? '').trim()) return true
-  step.value = 3
-  void Promise.resolve().then(() => { validateRequiredFields() })
-  return false
+  return reportSaveRequirement(3, 'POD (destino final)')
 }
 
 function detailTypeForService(service: CatalogItemSelectDto): CostDetailType {
@@ -3783,6 +3812,7 @@ function isFlatPickupLine(line: Pick<RateLine, 'name'>) {
 }
 
 function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {
+  if (line.key.startsWith('operations-extra:') || (props.operationsReviewId && line.detailId)) return line.chargeBasis
   // Own-LCL CFS is billable CBM, including legacy quotations stored as PerCbm.
   if (form.modality === 'Maritime' && shipmentModeForApi.value === 'Lcl'
     && !isMiamiLcl.value && normalizeCatalogValue(line.name) === 'cfs'
@@ -3815,7 +3845,7 @@ watch(
   () => {
     if (props.viewOnly || shipmentModeForApi.value !== 'Fcl') return
     rateLines.value.forEach((line) => {
-      if (isFlatPickupLine(line) && line.chargeBasis !== 'PerContainer') {
+      if (!line.key.startsWith('operations-extra:') && !(props.operationsReviewId && line.detailId) && isFlatPickupLine(line) && line.chargeBasis !== 'PerContainer') {
         line.chargeBasis = 'PerContainer'
       }
     })
@@ -3823,9 +3853,28 @@ watch(
   { immediate: true },
 )
 
+function pricingOperationsEquipmentCargo(allocations?: { containerTypeId: string; quantity: number }[]) {
+  if (!['Fcl', 'Ftl'].includes(shipmentModeForApi.value)) return
+  if (props.operationsEquipmentWeightDraft.length) {
+    const cargo = operationsEquipmentCargoLines(props.operationsEquipmentWeightDraft)
+    return cargo.length ? cargo : undefined
+  }
+  const rate = editingRate.value
+  if (!allocations || !rate || rate.shipmentMode !== shipmentModeForApi.value ||
+      number(rate.totalWeightKg) !== number(form.cargoWeightKg)) return
+  const containers = rate.containers ?? []
+  if (allocations.length !== containers.length || allocations.some(group => !containers.some(row =>
+    row.containerTypeId === group.containerTypeId && row.quantity === group.quantity))) return
+  return rate.cargoLines.length && rate.cargoLines.every(line => line.operationsCargo)
+    ? rate.cargoLines : undefined
+}
+
 function operationsFullVolumeCbm() {
-  return props.operationsReviewId && ['Fcl', 'Ftl'].includes(shipmentModeForApi.value)
-    ? cargoMeasurements.value.physicalVolumeCbm ?? editingRate.value?.totalVolumeCbm ?? null : null
+  if (!props.operationsReviewId || !['Fcl', 'Ftl'].includes(shipmentModeForApi.value)) return null
+  const units = props.operationsEquipmentWeightDraft.flatMap(group => group.units ?? [])
+  const volume = units.length && units.every(unit => typeof unit.volumeCbm === 'number')
+    ? units.reduce((sum, unit) => sum + unit.volumeCbm!, 0) : null
+  return volume ?? cargoMeasurements.value.physicalVolumeCbm ?? editingRate.value?.totalVolumeCbm ?? null
 }
 
 function cargoPhysicalVolumeCbm() {
@@ -3873,6 +3922,12 @@ function applyOperationsMeasurements(checkOnly: boolean) {
     Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) <= 0.00005)
 }
 function quantityForRateLine(line: RateLine) {
+  const operationsQuantity = props.operationsAdditionalCostDraft.find(change => line.key === 'operations-extra:' + change.lineId)?.quantity
+  if (operationsQuantity != null) return operationsQuantity
+  if (line.detailId && line.quantityOverride != null &&
+    (props.operationsCostOnly || (persistedBillingContext === billingContext() &&
+      editingRate.value?.rateDetails.find(detail => detail.id === line.detailId)?.chargeBasis === line.chargeBasis)))
+    return line.quantityOverride
   // LCL/non-FCL catalog pickup remains flat; FCL uses container quantity.
   if (pickupUsesFlatQuantity(shipmentModeForApi.value, isFlatPickupLine(line), Boolean(line.manual))) return 1
 
@@ -5661,11 +5716,13 @@ async function hydrateExistingRate() {
         optional: detail.costType === 'Optional',
         manual: !detail.costId,
         applyDestinationTax:
-          Boolean(detail.applyDestinationTax) || /IVA\s+\d+/i.test(String(detail.notes ?? '')),
+          detail.applyDestinationTax ?? /IVA\s+\d+/i.test(String(detail.notes ?? '')),
         destinationTaxRate: Number(detail.destinationTaxRate || 0),
       } as RateLine
     })
     // An existing RateDetail is authoritative: opening edit must never reprice it from Costos y recargos.
+    persistedBillingContext = billingContext()
+    explicitlyRemovedPersistedDetailIds.value.clear()
     persistedRateLineBaselines.clear()
     for (const line of rateLines.value) {
       if (line.detailId) persistedRateLineBaselines.set(line.detailId, rateLineEditableSignature(line))
@@ -5745,6 +5802,7 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
       form.modality === modalityForTransport(operationsTransportForShipment(shipmentModeForApi.value))
   }
   if (change.field === 'equipment') {
+    if (change.fclEquipmentChange) return operationsApplyFclEquipment?.(change.fclEquipmentChange, checkOnly) ?? false
     const evidence = change.equipmentChange
     if (!evidence || savedQuoteGroup.value || consolidatedCargoMode.value) return false
     const options = equipmentSource.value.filter(item => item.isActive !== false &&
@@ -5862,10 +5920,10 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
 }
 function operationsExtraMatches(change: OperationsAdditionalCostDraft, line: RateLine) {
   const currency = findById(catalogs.currencies, line.currencyId)
-  return line.included && !line.detailId && line.costId === change.sourceCostId &&
+  return line.included && !line.detailId && (!change.sourceCostId || line.costId === change.sourceCostId) &&
     line.name === change.name && line.costDetailType === change.category &&
     effectiveChargeBasisForLine(line) === change.basis &&
-    displayValue(currency).toUpperCase() === change.currencyCode &&
+    canonicalCurrencyCode({ currencyId: line.currencyId, currencyCode: currency?.code ?? line.currencyCode, currencyName: displayValue(currency) }) === change.currencyCode &&
     Math.abs(quantityForRateLine(line) - change.quantity) <= 0.0001 &&
     Math.abs(line.costAmount - change.unitCost) <= 0.0001
 }
@@ -5873,28 +5931,58 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   const key = 'operations-extra:' + change.lineId
   const current = rateLines.value.find(line => line.key === key)
   if (current) return operationsExtraMatches(change, current)
-  const context = activeCostContextKey()
-  const cost = costs.value.find(item => item.id === change.sourceCostId)
-  if (props.operationsReviewId !== reviewId || context !== activeCostContextKey() ||
+  const cost = allCosts.value.find(item => item.id === change.sourceCostId)
+  if (props.operationsReviewId !== reviewId ||
       !props.operationsAdditionalCostDraft.some(item => JSON.stringify(item) === JSON.stringify(change))) return false
-  if (!cost || cost.id !== change.sourceCostId || cost.isActive === false || cost.name !== change.name ||
+  if (!change.sourceCostId) return applyOperationsUnlistedCost(change, key)
+  if (!cost || cost.isActive === false || cost.name !== change.name ||
       cost.costDetailType !== change.category || cost.chargeBasis !== change.basis || cost.costDetailType === 'Insurance') return false
   const currency = findById(catalogs.currencies, cost.currencyId)
   const amounts = resolvedConditionalCost(cost)
-  if (!currency || !amounts || displayValue(currency).toUpperCase() !== change.currencyCode) return false
+  if (!currency || canonicalCurrencyCode({ currencyId: currency.id, currencyCode: currency.code, currencyName: displayValue(currency) }) !== change.currencyCode) return false
   const sameCost = rateLines.value.filter(line => line.costId === cost.id)
   if (sameCost.length > 1 || sameCost.some(line => line.detailId)) return false
   const line: RateLine = {
     key, section: sectionForCost(cost), name: change.name, costDetailType: cost.costDetailType,
     costType: cost.costType, chargeBasis: cost.chargeBasis, costId: cost.id,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
-    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts.saleAmount,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts?.saleAmount ?? 0,
     contextLabel: 'Costo informado por Operations · ' + change.supplier,
-    notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
+    notes: [cost.notes, 'Rubro Operations: ' + change.lineId, 'Proveedor Operations: ' + change.supplier, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
     included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
   }
   if (!operationsExtraMatches(change, line)) return false
   rateLines.value = [...rateLines.value.filter(item => !sameCost.includes(item)), line]
+  return true
+}
+function applyOperationsUnlistedCost(change: OperationsAdditionalCostDraft, key: string): boolean {
+  const pickup = change.lineId === 'pickup:unquoted'
+  if (pickup && selectedIncotermCode.value !== 'EXW') return false
+  const currency = catalogs.currencies.find(item => canonicalCurrencyCode({
+    currencyId: item.id, currencyCode: item.code, currencyName: displayValue(item),
+  }) === change.currencyCode)
+  const basis = manualChargeBasisOptions.value.find(option => option.value === change.basis)?.value
+  const category = (['OriginCharge', 'DestinationCharge', 'Freight', 'InlandTransport', 'PortCharge', 'AgentCharge',
+    'CustomsCharge', 'Documentation', 'Other'] as const).find(value => value === change.category)
+  if (!currency || !basis || !category) return false
+  const candidates = rateLines.value.filter(line => !line.detailId && line.costDetailType === change.category &&
+    (pickup ? line.section === 'pickup_origin' : normalizeCatalogValue(line.name) === normalizeCatalogValue(change.name)) &&
+    line.currencyId === currency.id && (pickup || effectiveChargeBasisForLine(line) === change.basis))
+  if (candidates.length > 1) return false
+  const existing = candidates[0]
+  const line: RateLine = {
+    ...existing, key, costId: null, name: change.name, section: pickup ? 'pickup_origin' : sectionForDetail(category, change.name),
+    costDetailType: category, costType: existing?.costType ?? 'Fixed', chargeBasis: basis,
+    currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost,
+    saleAmount: existing ? existing.saleAmount * quantityForRateLine(existing) / change.quantity : 0,
+    included: true, optional: false, manual: true,
+    notes: [existing?.notes, 'Operations', change.supplier, change.reason,
+      'Rubro Operations: ' + change.lineId, change.supplier && 'Proveedor Operations: ' + change.supplier].filter(Boolean).join(' · '),
+    serviceIds: pickup && requiredExwPickupService.value ? [requiredExwPickupService.value.id] : existing?.serviceIds,
+  }
+  if (!operationsExtraMatches(change, line)) return false
+  rateLines.value = [...rateLines.value.filter(item => item !== existing), line]
   return true
 }
 function operationsCostStatus(line: RateLine): string {
@@ -5924,30 +6012,36 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   if (![change.originalIncoterm, 'EXW'].includes(selectedIncotermCode.value)) return false
   const exw = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === 'EXW')
   const service = requiredExwPickupService.value
-  const currentAddress = form.inlandPickupLocations[0]?.address.trim() || form.inlandPickupLocation.address.trim() || form.pickupAddress.trim()
-  if (exw.length !== 1 || !service ||
-      form.inlandPickupLocations.length > 1 ||
-      (currentAddress && currentAddress !== change.originalAddress && currentAddress !== change.requestedAddress)) return false
+  if (exw.length !== 1) return false
+  form.incotermId = exw[0]!.id
+  if (!service || form.inlandPickupLocations.length > 1) return false
   const existing = form.inlandPickupLocations.find(point => point.address.trim() === change.requestedAddress)
   // Historical evidence includes the verified address, not coordinates or cargo condition.
   // Keep metadata only when the physical address already matches; do not invent it.
   const point: RateInlandServiceLocation = existing ? { ...existing } : {
-    address: change.requestedAddress, latitude: null, longitude: null, cargoCondition: null,
+    address: change.requestedAddress, latitude: null, longitude: null, cargoCondition: pickupCargoCondition.value || null,
   }
-  form.incotermId = exw[0]!.id
   if (!form.serviceIds.includes(service.id)) form.serviceIds = [...form.serviceIds, service.id]
   syncExwPickupFromService([point])
   return operationsExwMatches(change)
 }
+let operationsApplyFclEquipment: ((change: NonNullable<OperationsFieldDraftChange['fclEquipmentChange']>, checkOnly: boolean) => boolean) | undefined
+let operationsFclContext: (() => unknown) | undefined
+let operationsRestoreFclContext: ((before: unknown, after: unknown) => void) | undefined
+let operationsReconcileFclFreight: (() => void) | undefined
+let operationsPendingFclFreight: (() => string[]) | undefined
+let operationsRefreshFclFreight: (() => Promise<void>) | undefined
+let operationsSyncFclLineCost: ((line: RateLine) => void) | undefined
 let operationsCargoForDraft: (() => unknown[]) | undefined
 let operationsRestoreCargoDraft: ((draft: unknown[]) => void) | undefined
 
 function operationsDraftSnapshot() {
   return JSON.parse(JSON.stringify({
     form, measurements: cargoMeasurements.value, cargo: operationsCargoForDraft?.() ?? [], lines: rateLines.value,
+    removed: [...explicitlyRemovedPersistedDetailIds.value], fcl: operationsFclContext?.(), pickups: pickupLocations.value,
   })) as {
     form: Record<string, unknown>; measurements: CargoMeasurementOverrides;
-    cargo: unknown[]; lines: RateLine[]
+    cargo: unknown[]; lines: RateLine[]; removed?: string[]; fcl?: unknown; pickups?: RatePickupLocationDto[]
   }
 }
 type OperationsDraftSnapshot = ReturnType<typeof operationsDraftSnapshot>
@@ -5960,25 +6054,42 @@ function undoRevokedOperationsChoices() {
   const { before, after } = generated
   for (const [key, value] of Object.entries(after.form)) {
     const current = form as unknown as Record<string, unknown>
-    if (!sameDraftValue(before.form[key], value) && sameDraftValue(current[key], value)) current[key] = before.form[key]
+    if (key === 'serviceIds' && Array.isArray(value) && Array.isArray(before.form[key])) {
+      const prior = before.form[key] as string[]
+      const added = new Set(value.filter(id => !prior.includes(id)))
+      form.serviceIds = [...new Set([...form.serviceIds.filter(id => !added.has(id)), ...prior.filter(id => !value.includes(id))])]
+    } else if (!sameDraftValue(before.form[key], value) && sameDraftValue(current[key], value)) current[key] = before.form[key]
   }
+  if (before.pickups && sameDraftValue(pickupLocations.value, after.pickups)) pickupLocations.value = before.pickups
   for (const key of Object.keys(after.measurements) as Array<keyof CargoMeasurementOverrides>) {
     if (before.measurements[key] !== after.measurements[key] && cargoMeasurements.value[key] === after.measurements[key])
       cargoMeasurements.value[key] = before.measurements[key]
   }
   if (!sameDraftValue(before.cargo, after.cargo) && sameDraftValue(operationsCargoForDraft?.(), after.cargo))
     operationsRestoreCargoDraft?.(before.cargo)
+  if (after.fcl !== undefined && !sameDraftValue(before.fcl, after.fcl))
+    operationsRestoreFclContext?.(before.fcl, after.fcl)
   const originals = new Map(before.lines.map(line => [line.key, line]))
   const applied = new Map(after.lines.map(line => [line.key, line]))
   rateLines.value = rateLines.value.flatMap(line => {
-    if (!sameDraftValue(line, applied.get(line.key))) return [line]
+    const updated = applied.get(line.key)
     const original = originals.get(line.key)
-    return original ? [original] : []
+    if (!updated) return [line]
+    if (!original) return sameDraftValue(line, updated) ? [] : [line]
+    const restored = { ...line }
+    for (const key of Object.keys(updated) as (keyof RateLine)[]) {
+      if (!sameDraftValue(original[key], updated[key]) && sameDraftValue(line[key], updated[key]))
+        Object.assign(restored, { [key]: original[key] })
+    }
+    return [restored]
   })
   for (const original of before.lines)
     if (!applied.has(original.key) && !rateLines.value.some(line => line.key === original.key))
       rateLines.value.push(original)
+  for (const id of after.removed ?? [])
+    if (!before.removed?.includes(id)) explicitlyRemovedPersistedDetailIds.value.delete(id)
   operationsGeneratedDraft.value = null
+  return true
 }
 
 async function applyOperationsCostDraft() {
@@ -5988,14 +6099,14 @@ async function applyOperationsCostDraft() {
   operationsDraftApplying.value = true
   const before = operationsGeneratedDraft.value?.before ?? operationsDraftSnapshot()
   try {
-  const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
-  if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
   const priority = (field: string) => field === 'shipmentType' ? -3 : field === 'transportType' ? -2 :
     field === 'incoterm' || field.startsWith('service:') ? -1 : Number(field === 'volumeValue' || field === 'pickupAddress')
   const fields = props.operationsFieldDraft.filter(change =>
     !props.operationsExwDraft || !['incoterm', 'pickupAddress'].includes(change.field))
     .sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
+  const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
+  if (!cargoApplied) toastStore.warning('Carga pendiente de verificar', 'No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
   let unresolved = !cargoApplied || !applyOperationsMeasurements(false) || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
@@ -6006,12 +6117,13 @@ async function applyOperationsCostDraft() {
     unresolved = true
   }
   if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) {
-    toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
     unresolved = true
   }
   // Let route, Incoterm and service dependencies settle before overlaying the requested costs.
   await nextTickForPoe()
-  if (refreshOperationsDraftCatalog) await refreshOperationsDraftCatalog()
+  if (fields.some(change => change.fclEquipmentChange) && !operationsFieldPending.value.includes('equipment'))
+    await operationsRefreshFclFreight?.()
+  if (refreshOperationsDraftCatalog && !await refreshOperationsDraftCatalog()) unresolved = true
   if (props.operationsReviewId !== reviewId || JSON.stringify(choiceFields) !== JSON.stringify(props.operationsChoiceFields)) return
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
   const matches: { line: RateLine; requested: number }[] = []
@@ -6029,26 +6141,26 @@ async function applyOperationsCostDraft() {
         !same(persisted.commercialQuantity ?? persisted.quantity, change.quantity) ||
         !same(persisted.commercialUnitCost ?? persisted.costAmount, persisted.costAmount) ||
         (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, requested))) {
-      toastStore.warning('Cambios pendientes de verificar', 'Este rubro no se modificó automáticamente. Revise su identidad, cantidad y moneda en la comparación.')
+      toastStore.warning('Costo pendiente de verificar', (persisted?.name || line?.name || change.detailId) +
+        ': revise su identidad, cantidad y moneda en la comparación.')
       unresolved = true
       continue
     }
     matches.push({ line, requested })
   }
   // Only independently verified rows are applied. Preserve sale prices and IDs.
-  for (const match of matches) match.line.costAmount = match.requested
+  for (const match of matches) {
+    match.line.costAmount = match.requested
+    if (match.line.costDetailType === 'Freight') operationsSyncFclLineCost?.(match.line)
+  }
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
   operationsExtraPending.value = []
-  if (props.operationsAdditionalCostDraft.length) {
-    verifySavedOperationsReview = true
-    const lookup = loadApplicableCosts()
-    verifySavedOperationsReview = false
-    await lookup
-  }
   for (const change of props.operationsAdditionalCostDraft) {
     if (!await applyOperationsExtra(change, reviewId)) operationsExtraPending.value.push(change.name)
   }
+  if (operationsExtraPending.value.length)
+    toastStore.warning('Cargos pendientes de verificar', operationsExtraPending.value.join(' · '))
   unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
   } finally {
@@ -6943,9 +7055,16 @@ async function saveRate() {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
   }
+  const operationsReviewVersion = props.operationsReviewVersion
   costValidationIssues.value = []
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
+    return
+  }
+  const missingFreight = operationsPendingFclFreight?.() ?? []
+  if (missingFreight.length) {
+    step.value = 6
+    reportSaveRequirement(6, missingFreight.join(' · '))
     return
   }
   const allOperationsChangesMatch = operationsKnownChangesMatch()
@@ -6983,7 +7102,12 @@ async function saveRate() {
   }
   if (!props.viewOnly && selectedIncotermCode.value === 'FCA' && shipmentModeForApi.value === 'Lcl') {
     // Drop only the erroneous automatic matrix pickup, not independent manual charges.
-    rateLines.value = rateLines.value.filter(line => !String(line.notes ?? '').includes('LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA'))
+    rateLines.value = rateLines.value.filter(line => line.detailId || !String(line.notes ?? '').includes('LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA'))
+  }
+  if (incompatiblePersistedCharges.value.length) {
+    step.value = 7
+    toastStore.warning('Revise la base de cobro', incompatiblePersistedCharges.value.map(line => line.name).join(' · '))
+    return
   }
   if (!validateRequiredFields() || !validateWizardReferences()) return
   // Los POL sin matriz propia utilizan la tarifa Guangzhou más alta,
@@ -7402,8 +7526,29 @@ async function saveRate() {
         id: orderedCompleteRateLines.value[index]?.detailId ?? null,
       }))
       const { sourceImportFclRateId: _sourceImportFclRateId, details: _details, ...baseUpdate } = createPayload
+      const termKey = (name: string) => commercialTermKey(name) || normalizeCatalogValue(name)
+      const quotedKeys = new Set(extraDetails.map(detail => termKey(detail.name)))
+      const newlyQuoted = new Set(extraDetails.filter(detail => !detail.id).map(detail => termKey(detail.name)))
+      const removedNames = editingRate.value.rateDetails
+        .filter(detail => removedExtraDetailIds.includes(detail.id) && !quotedKeys.has(termKey(detail.name)))
+        .map(detail => detail.name)
+      const removedKeys = new Set(removedNames.map(termKey))
+      const keepHistoricalExclusions = editingRate.value.incotermId === incoterm!.id &&
+        editingRate.value.shipmentMode === shipmentModeForApi.value &&
+        editingRate.value.polId === origin!.id && editingRate.value.poeId === poe!.id &&
+        (editingRate.value.podId ?? null) === (pod?.id ?? null) &&
+        (editingRate.value.services?.length ?? 0) === effectiveServices.value.length &&
+        effectiveServices.value.every(service => editingRate.value?.services?.some(saved => saved.id === service.id))
+      const historicalExclusions = uniqueTermLines(keepHistoricalExclusions ? [editingRate.value.excludes] : [])
+        .filter(text => !newlyQuoted.has(termKey(text)))
+      const historicalExcludeKeys = new Set(historicalExclusions.map(termKey))
+      const retainTerm = (text: string) => !removedKeys.has(termKey(text)) && !historicalExcludeKeys.has(termKey(text))
       const updatePayload = {
         ...baseUpdate,
+        includes: uniqueTermLines([baseUpdate.includes]).filter(retainTerm).join('\n') || null,
+        subjectTo: uniqueTermLines([baseUpdate.subjectTo]).filter(retainTerm).join('\n') || null,
+        excludes: uniqueTermLines([baseUpdate.excludes, ...historicalExclusions, ...removedNames])
+          .filter(text => !newlyQuoted.has(termKey(text))).join('\n') || null,
         agentId: agent!.id,
         agentName: displayValue(agent),
         agentCode: agent!.code,
@@ -7419,6 +7564,7 @@ async function saveRate() {
         replaceExtraDetails: true,
         expectedRevisionNumber: editingRate.value.revisionNumber,
         modificationRequestId: props.modificationRequestId ?? null,
+        expectedOperationsReviewVersion: operationsReviewVersion,
         operationsLease: props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined,
       } as UpdateRateRequest
       saveRequestSentToBackend.value = true
@@ -7426,6 +7572,23 @@ async function saveRate() {
       // A successful HTTP status is not enough: edited prices must be readable
       // from the persisted quotation, otherwise don't show a false success toast.
       const persistedRate = await PricingService.getRate(editingRate.value.id)
+      const requestedContainers = createPayload.containers ?? []
+      if (props.operationsReviewId && shipmentModeForApi.value === 'Fcl' && requestedContainers.length > 1) {
+        const savedContainers = persistedRate.containers ?? []
+        const freight = updatePayload.extraDetails.filter(detail =>
+          detail.costDetailType === 'Freight' && detail.chargeBasis === 'PerContainer')
+        const missing = requestedContainers.filter(container =>
+          !savedContainers.some(saved => saved.containerTypeId === container.containerTypeId && saved.quantity === container.quantity))
+        const unmatchedFreight = freight.filter(detail => !persistedRate.rateDetails.some(saved =>
+          (detail.id ? saved.id === detail.id : saved.name === detail.name && saved.notes === detail.notes) &&
+          saved.costDetailType === 'Freight' && saved.chargeBasis === 'PerContainer' && saved.currencyId === detail.currencyId &&
+          number(saved.quantity) === number(detail.quantity) &&
+          Math.abs(number(saved.costAmount) - number(detail.costAmount)) < 0.0001 &&
+          Math.abs(number(saved.saleAmount) - number(detail.saleAmount)) < 0.0001))
+        if (savedContainers.length !== requestedContainers.length || missing.length || unmatchedFreight.length)
+          throw new Error('Revise la revisión guardada antes de reintentar. Pricing no devolvió todo el equipo o los fletes enviados: ' +
+            [...missing.map(container => container.containerTypeName), ...unmatchedFreight.map(detail => detail.name)].join(', '))
+      }
       const savedDetailsById = new Map(persistedRate.rateDetails.map((detail) => [detail.id, detail] as const))
       // In an air LCL quotation, the price entered per KG must persist as the
       // actual freight detail unit cost/sale. Never report success just because
@@ -7483,7 +7646,7 @@ async function saveRate() {
       // omitted by the complete final snapshot (e.g. a duplicate VGM).
       const requestedDetailIds = new Set(updatePayload.extraDetails.map((detail) => detail.id).filter(Boolean))
       const staleSavedDetails = persistedRate.rateDetails.filter((detail) =>
-        previousDetailsById.has(detail.id) && !requestedDetailIds.has(detail.id),
+        removedExtraDetailIds.includes(detail.id) && !requestedDetailIds.has(detail.id),
       )
       if (staleSavedDetails.length > 0) {
         throw new Error(
@@ -7753,6 +7916,13 @@ async function saveRate() {
     await router.replace({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })
     return
   } catch (error) {
+    if (props.operationsReviewId && typeof error === 'object' && error && 'code' in error &&
+        (error.code === 'PRICING_OPERATIONS_REVIEW_DECISIONS_PENDING' || error.code === 'PRICING_OPERATIONS_REVIEW_VERSION_CONFLICT')) {
+      emit('operations-decisions-pending', true)
+      saveButtonFeedback.value = error instanceof Error ? error.message : ''
+      toastStore.backendError(error, 'Revise las diferencias vigentes.')
+      return
+    }
     costValidationIssues.value = readCostValidationIssues(error)
     if (costValidationIssues.value.length) step.value = 7
     toastStore.backendError(error, createdRateId.value && props.rateRequestId
@@ -7773,6 +7943,12 @@ const saveRequestIdempotencyKey = ref(crypto.randomUUID())
 // exits before fetch or an earlier wizard transform throws synchronously.
 async function handleSaveRateClick() {
   if (saveButtonWorking.value || saving.value || uploadingFinalBackups.value) return
+  if (props.operationsPendingLabels.length) {
+    const labels = props.operationsPendingLabels
+    saveButtonFeedback.value = `Diferencias pendientes (${labels.length}): ${labels.join(', ')}.`
+    emit('operations-decisions-pending', false)
+    return
+  }
   saveButtonWorking.value = true
   saveRequestSentToBackend.value = false
   saveButtonFeedback.value = 'Validando la tarifa antes de guardar…'
@@ -7793,7 +7969,7 @@ async function handleSaveRateClick() {
           : 'Revise el motivo de modificación, las fechas, los importes, los tipos de cambio y las referencias.'
       saveButtonFeedback.value = 'No se envió la tarifa al backend. ' + details
       toastStore.warning('Guardado detenido antes de Pricing', details)
-    } else {
+    } else if (saveButtonFeedback.value === 'Validando la tarifa antes de guardar…') {
       saveButtonFeedback.value = 'Se intentó guardar en Pricing. Revise la respuesta de la API si la pantalla no cambió.'
     }
   } catch (error) {
@@ -9587,7 +9763,7 @@ onMounted(async () => {
                   <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
                 </div>
                 <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-                  Rubro: {{ detailTypeLabel(line.costDetailType) }} · Moneda: {{ line.currencyName }} · {{ chargeBasisLabel(effectiveChargeBasisForLine(line)) }}
+                  Rubro: {{ detailTypeLabel(line.costDetailType) }} · Moneda: {{ detailCurrencyValue(line) }} · {{ chargeBasisLabel(effectiveChargeBasisForLine(line)) }}
                 </p>
                 <DhSelect v-if="line.manual" v-model="line.chargeBasis" :disabled="shipmentModeForApi === 'Fcl' && isFlatPickupLine(line)" class="mt-2" label="Base de cobro" :options="manualChargeBasisOptions" />
                 <p v-if="line.contextLabel" class="mt-1 text-[11px] font-semibold text-[var(--dh-text-muted)]">{{ line.contextLabel }}</p>
@@ -9647,6 +9823,18 @@ onMounted(async () => {
           </div>
 
           <div class="crystal-bottom-charges space-y-4 p-4">
+            <div v-if="incompatiblePersistedCharges.length" role="alert" class="space-y-2">
+              <p class="text-sm font-semibold text-[var(--dh-danger)]">La modalidad seleccionada no admite cobros por contenedor.</p>
+              <div v-for="line in incompatiblePersistedCharges" :key="line.key" class="flex items-center justify-between gap-3">
+                <span>{{ line.name }}</span>
+                <DhButton size="sm" variant="secondary" label="Excluir rubro" @click="setQuotedLineIncluded(line, false)" />
+              </div>
+            </div>
+            <div v-for="line in rateLines.filter(item => item.detailId && !item.included && !item.optional && explicitlyRemovedPersistedDetailIds.has(item.detailId))"
+              :key="line.key" class="flex items-center justify-between gap-3">
+              <span>{{ line.name }} · Excluido</span>
+              <DhButton size="sm" variant="ghost" label="Restaurar rubro" @click="setQuotedLineIncluded(line, true)" />
+            </div>
             <div v-if="optionalChargeOptions.length">
               <div class="crystal-group-header mb-3">
                 <p class="text-xs font-black uppercase tracking-[0.15em] text-[var(--dh-text-muted)]">Cargos opcionales · seleccione los que se cotizan</p>
@@ -9722,7 +9910,9 @@ onMounted(async () => {
                     @update:model-value="(enabled) => setLineDestinationTax(line, enabled)"
                   />
                 </div>
-                <button v-if="line.manual" type="button" class="h-10 px-2 text-xs font-black text-red-500" @click="rateLines = rateLines.filter((item) => item.key !== line.key)">Eliminar</button>
+                <button v-if="line.manual && !line.detailId" type="button" class="h-10 px-2 text-xs font-black text-red-500" @click="rateLines = rateLines.filter((item) => item.key !== line.key)">Eliminar</button>
+                <DhButton v-if="line.detailId && line.manual && !line.optional" size="sm" variant="ghost" label="Excluir"
+                  @click="setQuotedLineIncluded(line, false)" />
                 <span v-else />
               </div>
             </div>
@@ -10156,10 +10346,12 @@ onMounted(async () => {
           </div>
           <div v-if="canApproveCurrentRate" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
             <p class="text-xs font-semibold text-[var(--dh-text)]">
-              La MultiQUO tiene alternativas pendientes de aprobación de margen. Se autorizarán juntas antes de emitir el PDF comercial.
+              {{ savedQuoteGroup
+                ? 'La MultiQUO tiene alternativas pendientes de aprobación de margen. Se autorizarán juntas antes de emitir el PDF comercial.'
+                : 'Esta revisión requiere aprobación de margen antes de enviarse.' }}
             </p>
             <DhButton size="sm" :loading="commercialStatusSaving" :disabled="commercialStatusSaving" @click="approveCurrentRate">
-              Aprobar margen de todas las alternativas
+              {{ savedQuoteGroup ? 'Aprobar margen de todas las alternativas' : 'Aprobar margen de la revisión' }}
             </DhButton>
           </div>
 

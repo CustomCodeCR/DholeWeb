@@ -28,6 +28,8 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         'const canNext = computed(() => {',
         [
           'const canNext = computed(() => {',
+          "  if (step.value === 5 && fclUsesEquipmentFreight()) return true",
+          "  if (step.value === 6 && fclUsesEquipmentFreight()) return !operationsPendingFclFreight?.().length",
           // Run the land guard before legacy carrier-dependent branches, which
           // still reject LTL/FTL even though no naviera is shown.
           "  if (step.value === 6 && form.modality === 'Land') {",
@@ -157,16 +159,14 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         throw new Error('[pricingRequiredFieldFinalFeedback] Missing step 4/5 boundary')
       code = code.replace(stepFiveAnchor, [
         '  if (step.value === 3 && (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl")) {',
-        "    add(fclMissingUnitCount.value > 0, 'cargoWeightKg', 'Peso en kg de cada contenedor o furgón')",
+        "    add(missingRequiredEquipmentWeights().length > 0, 'cargoWeightKg', 'Peso en kg de cada contenedor o furgón')",
         '  }',
         '  if (step.value === 4 && consolidatedCargoMode.value) {',
         '    consolidatedCargoLines.value.forEach((line, index) => {',
         "      const row = index + 1",
         "      add(!(Number(line.quantity) > 0), 'cargoLineQuantity', 'Cantidad en línea ' + row)",
         "      add(!(Number(line.weightKg) > 0), 'cargoWeightKg', 'Peso en línea ' + row)",
-        "      add(!(Number(line.length) > 0), 'cargoLineLength', 'Largo en línea ' + row)",
-        "      add(!(Number(line.width) > 0), 'cargoLineWidth', 'Ancho en línea ' + row)",
-        "      add(!(Number(line.height) > 0), 'cargoLineHeight', 'Alto en línea ' + row)",
+        "      add(!hasConsolidatedCargoVolume(line), 'cargoLineLength', 'Volumen o dimensiones en línea ' + row)",
         '    })',
         '  }',
         stepFiveAnchor,
@@ -178,17 +178,10 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         throw new Error('[pricingRequiredFieldFinalFeedback] Missing cargo save guard')
       code = code.replace(cargoSaveGuard, [
         cargoSaveGuard,
-        '  if ((shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl") && fclMissingUnitCount.value > 0) {',
-        '    step.value = 3',
-        '    void Promise.resolve().then(() => { validateRequiredFields() })',
-        '    return false',
-        '  }',
-        '  if (consolidatedCargoMode.value && consolidatedCargoLines.value.some((line) =>',
-        '    !(Number(line.quantity) > 0) || !(Number(line.weightKg) > 0)',
-        '    || !(Number(line.length) > 0) || !(Number(line.width) > 0) || !(Number(line.height) > 0))) {',
-        '    step.value = 4',
-        '    void Promise.resolve().then(() => { validateRequiredFields() })',
-        '    return false',
+        '  const missingWeights = missingRequiredEquipmentWeights()',
+        '  if (missingWeights.length) return reportSaveRequirement(3, "Peso bruto por equipo (kg): " + missingWeights.join(", "))',
+        '  if (consolidatedCargoMode.value && !consolidatedCargoLinesReady.value) {',
+        '    return reportSaveRequirement(4, "Bultos, peso bruto y volumen o dimensiones de cada mercancía")',
         '  }',
       ].join('\n'))
 

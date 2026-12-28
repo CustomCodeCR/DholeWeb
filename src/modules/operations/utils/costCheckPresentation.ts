@@ -1,5 +1,7 @@
 const categories: Record<string, string> = {
   origincharge: 'Origen', destinationcharge: 'Destino', agentcharge: 'Agente',
+  '2': 'Origen', '3': 'Destino', '7': 'Agente', '1': 'Flete',
+  pickuporigin: 'Recolecta', deliverydestination: 'Entrega',
   freight: 'Flete', flete: 'Flete', inlandtransport: 'Transporte terrestre',
   pickup: 'Recolecta', pickupcharge: 'Recolecta', delivery: 'Entrega', deliverycharge: 'Entrega',
   customscharge: 'Aduanas', documentation: 'Documentación', documentcharge: 'Documentación',

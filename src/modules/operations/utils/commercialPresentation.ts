@@ -142,7 +142,7 @@ export function useCommercialLabels() {
   }
   function currency(code: unknown, name?: unknown): string {
     const item = catalogMatch(currencies.value, code)
-    for (const candidate of [name, item?.label, item?.value, item?.slug, code]) {
+    for (const candidate of [item?.value, name, item?.label, item?.slug, code]) {
       const value = readable(candidate)
       if (!value) continue
       const normalized = value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -180,5 +180,11 @@ export function useCommercialLabels() {
     }
     return [...labels]
   }
-  return { openingField, currency, serviceLabels }
+  const currencyOptions = computed(() => [...new Set(currencies.value.filter(item => item.isActive)
+    .map(item => item.value.trim().toUpperCase()).filter(value => /^[A-Z]{3}$/.test(value)))].map(value => ({ value, label: value })))
+  function currencyValue(code: unknown, name?: unknown) {
+    return readable(catalogMatch(currencies.value, code)?.value) || readable(name) ||
+      (/^[A-Z]{3}$/.test(String(code ?? '')) ? String(code) : '')
+  }
+  return { openingField, currency, currencyValue, currencyOptions, serviceLabels }
 }

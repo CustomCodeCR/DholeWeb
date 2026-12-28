@@ -1,3 +1,135 @@
+## [7.46.10] - 2026-12-28
+
+- Coordina la versión con la verificación de producción de Operations.
+
+## [7.46.9] - 2026-12-27
+
+- Revalida las solicitudes y contadores de Pricing con el estado persistido de cada sesión.
+
+## [7.46.8] - 2026-12-27
+
+- Presenta las diferencias sin enviar por separado de la solicitud pendiente de Pricing.
+
+## [7.46.7] - 2026-12-27
+
+- Presenta las etapas vigentes y el estado comercial real y elimina la asignación manual de rubros en la validación.
+
+## [7.46.6] - 2026-12-27
+
+- Sincroniza las decisiones del wizard con Pricing y señala las diferencias pendientes sin perder el borrador.
+
+## [7.46.5] - 2026-12-27
+
+- Conserva los bultos declarados al aplicar pesos individuales registrados sin mercancía detallada.
+
+## [7.46.4] - 2026-12-27
+
+- Traslada los pesos individuales seleccionados al wizard y conserva la identidad de cada equipo FCL y FTL.
+
+## [7.46.3] - 2026-12-27
+
+- Envía cambios adicionales a la misma solicitud y muestra el sobrepeso por contenedor en la conciliación.
+
+## [7.46.2] - 2026-12-27
+
+- Habilita el envío del borrador consolidado según el estado comercial y muestra la diferencia con el Value de Currency.
+
+## [7.46.1] - 2026-12-27
+
+- Muestra Coincide, No coincide y la asignación autorizada en la columna Validación. Reconcilia el rubro cambiado mediante SignalR.
+
+## [7.46.0] - 2026-12-27
+
+- Muestra el borrador comercial y permite enviar todas las diferencias juntas a Pricing. Conserva la validación por rubro e IDTRA.
+
+## [7.45.25] - 2026-12-27
+
+- Permite asignar rubros de una QUO compartida desde el formulario de costos y guarda con la referencia vigente.
+
+## [7.45.24] - 2026-12-27
+
+- Identifica los rubros sin asignación al IDTRA y conserva las acciones disponibles en los rubros asignados.
+
+## [7.45.23] - 2026-12-27
+
+- Reintenta el guardado de servicios con la versión vigente y actualiza su estado comercial en el expediente.
+
+## [7.45.22] - 2026-12-27
+
+- Agrupa los costos por responsabilidad de Operations y conserva la selección, pestaña y tabla al validar o recibir actualizaciones.
+
+## [7.45.21] - 2026-12-27
+
+- Concilia la versión de los borradores de Origen y recupera las acciones, moneda y lectura de la tabla de costos.
+
+## [7.45.20] - 2026-12-27
+
+- Integra las actividades de ruta en el checklist por fases, alinea el Resumen y conserva los borradores durante la conciliación de versiones.
+
+## [7.45.19] - 2026-12-27
+
+- Recupera el timeline horizontal y unifica los contadores del checklist. Mejora las acciones de costos y conserva la edición de Destino ante conflictos de versión.
+
+## [7.45.18] - 2026-12-27
+
+- Restaura el checklist lateral de cada etapa, los tabs de ruta y las acciones de decisión de Pricing.
+
+## [7.45.17] - 2026-12-27
+
+- Restaura las secciones operativas numeradas y las acciones de validación de costos y decisión comercial.
+
+## [7.45.16] - 2026-12-27
+
+- Sincroniza la versión del release de confirmaciones comerciales de staging.
+
+## [7.45.15] - 2026-12-26
+
+- Usa el estado comercial de Operations y retira la transferencia basada en el checklist obsoleto.
+
+## [7.45.14] - 2026-12-26
+
+- Restablece los campos de Cargue, retira el checklist visual y reserva Aperturas para el flujo de apertura.
+
+## [7.45.13] - 2026-12-26
+
+- Restaura acciones y pestañas operativas, retira el checklist duplicado y concilia ediciones concurrentes de Origen.
+
+## [7.45.12] - 2026-12-26
+
+- Compacta las acciones de solicitudes, muestra modalidad y equipos, y conserva los rubros históricos al editar cotizaciones.
+
+## [7.45.10] - 2026-12-26
+
+## [7.45.11] - 2026-12-26
+
+- Hidrata mercancías por equipo en el wizard, sincroniza totales confirmados y actualiza el contador de modificaciones.
+
+- Corrige el guardado de FCL histórico con fletes manuales, presenta importes por moneda y actualiza las solicitudes activas.
+
+## [7.45.9] - 2026-12-26
+
+- Corrige la validación de tipos y recupera las regresiones de costos comerciales de Operations.
+
+## [7.45.8] - 2026-12-26
+
+- Conserva decisiones comerciales, costos históricos y fletes por equipo al revisar cotizaciones de Operations.
+
+## [7.45.7] - 2026-12-26
+
+- Guarda fletes FCL manuales por equipo y aplica EXW y los costos operativos al contexto comercial.
+
+## [7.45.6] - 2026-12-26
+
+- Conserva la captura manual y los fletes por contenedor. Aplica EXW y recolecta al contexto del wizard y presenta decisiones confirmadas.
+
+## [7.45.5] - 2026-12-26
+
+- Aplica los cambios de Incoterm y de composición FCL en el borrador comercial y recupera decisiones cuando solo cambió la versión de la solicitud.
+
+## [7.45.4] - 2026-12-26
+
+- Permite corregir decisiones durante la edición y actualiza los cargos de la alternativa de transporte vigente. Restituye las acciones de la bandeja de Operations.
+
 ## [7.45.3] - 2026-12-26
 
 - Compacta las diferencias en una tabla y aplica cambios verificados al borrador con seguimiento por fila.
@@ -5,10 +137,6 @@
 ## [7.45.2] - 2026-12-25
 
 - Simplifica las decisiones por diferencia, conserva el borrador y usa los costos del catálogo según el contexto vigente.
-
-## [7.45.1] - 2026-12-25
-
-- Revierte la Fase 7 en producción y restaura el comportamiento comercial y operativo de la versión anterior.
 
 ## [7.45.0] - 2026-12-25
 
@@ -37,6 +165,59 @@
 ## [7.39.0] - 2026-12-25
 
 - Incorpora las acciones de resolución comercial en solicitudes de Pricing, con evidencia operativa e historial de decisiones.
+
+## [7.38.16] - 2026-12-25
+
+- Coordina Web con la verificación de la asignación efectiva en staging.
+
+## [7.38.15] - 2026-12-25
+
+- Presenta los motivos de revisión de ruta con la acción operativa y mantiene las pruebas de paridad y reconexión en CI.
+
+## [7.38.14] - 2026-12-25
+
+- Unifica la etapa, los permisos y el responsable de los trámites con la proyección de Operations.
+- Da espacio a las fechas, columnas y acciones de las tablas operativas y actualiza Aperturas por SignalR.
+
+## [7.38.13] - 2026-12-25
+
+- Sincroniza la versión de Web con el candidato del ciclo operativo de Operations.
+
+## [7.38.12] - 2026-12-25
+
+- Muestra el motivo de asignación pendiente en la etapa operativa.
+
+## [7.38.10] - 2026-12-25
+
+- Sincroniza la versión global de la recuperación de relevos históricos en Operations.
+
+## [7.38.9] - 2026-12-25
+
+- Sincroniza la versión global tras las correcciones de catálogo y recuperación histórica de Operations.
+
+## [7.38.8] - 2026-12-25
+
+- Sincroniza la versión global de la recuperación histórica de Operations.
+
+## [7.38.7] - 2026-12-25
+
+- Sincroniza la versión global del release de conciliación operativa.
+
+## [7.38.6] - 2026-12-25
+
+- El expediente abre cada instancia de la ruta persistida en su pantalla operativa, con seguimiento, checklist, documentos y bitácora vinculados a su etapa.
+
+## [7.38.5] - 2026-12-24
+
+- Muestra la ruta persistida en el expediente, con navegación por instancia autorizada y editor de itinerario opcional.
+
+## [7.38.4] - 2026-12-24
+
+- Muestra etapas no aplicables y motivos de revisión junto con la secuencia de equipos devuelta por Operations.
+
+## [7.38.3] - 2026-12-24
+
+- Aperturas muestra el equipo, las etapas y el checklist calculados por Operations al editar el alcance y al revisar la aprobación.
 
 ## [7.38.2] - 2026-12-24 (PATCH)
 
@@ -74,12 +255,12 @@
 
 - Incorpora Validación de gerencia dentro de Actualizar estado operativo de cada etapa autorizada, conserva el estado logístico y confirma el cambio con motivo y auditoría.
 
-## [7.34.0] - 2026-12-24 (alcance implementado; seguimiento pendiente)
+## [7.34.0] - 2026-12-24 (candidato incompleto)
 
 - Agrega solicitud y resolución del estado transversal Validación de gerencia desde las etapas autorizadas, filtro y distintivo independiente mediante componentes DH.
 - Consume los metadatos de estados oficiales observados del backend para agrupar los filtros existentes por etapa, conservando filtros heredados durante la transición. Extiende DhMultiSelect con grupos y limpieza opcionales.
 - Muestra el avance de Destino/HUB proyectado por el servidor y el estado financiero separado. Permite al responsable financiero autorizado registrar evidencia para el siguiente estado válido desde Resumen/Finanzas.
-- Pendientes: normalización histórica, cobertura completa de transiciones, dashboards. Promoción condicionada a CI y staging saludables por autorización expresa; no implica aceptación integral.
+- Pendientes: normalización histórica, cobertura completa de transiciones, dashboards, CI y staging. No integrar ni desplegar.
 
 ## [7.33.4] - 2026-12-24
 
@@ -126,26 +307,29 @@
 - Candidate remains gated on complete cross-stage component parity, CI and staging.
 - Codify mandatory cross-stage visual and functional parity.
 
+## [7.30.3] - 2026-12-24 (PATCH; candidato)
 
-## [7.30.3] - 2026-12-24 (PATCH; candidato master)
+- Sincroniza SemVer con la eliminación del requisito de credenciales QA de aplicación en DholeSystem. Mantiene sin cambios el código de mercancías de 7.30.2.
 
-- Sincronización de SemVer con la eliminación de credenciales QA de aplicación. Sin modificación adicional a la funcionalidad del hotfix de mercancías.
+## [7.30.2] - 2026-12-23 (PATCH P0; candidato)
 
-## [7.30.2] - 2026-12-24 (PATCH P0; candidato master)
+- Corrige la regresión de promoción 7.29.9/7.30.0 que exigía dimensiones en master, elimina la condición del checklist aéreo, conserva volumen manual con dimensiones ausentes o parciales y separa el formulario de mercancías de la tabla DH. Caso ENTREPISO: 2 bultos, 2368 KG, 10.35 CBM. CI y reproducción autenticada pendientes; sin Pricing, Dynamics, F10 ni migración relacional.
 
-- Backport selectivo de mercancías del PR #1939: dimensiones opcionales incluso parciales, volumen manual independiente y formulario DH sin botones duplicados. Confirmación y transferencia sin dimensiones. QA autenticada y CI del candidato master requeridos. Excluye Pricing, Dynamics, F10 y migración relacional.
+## [7.30.1] - 2026-12-23 (PATCH; candidato)
 
-## [7.30.1] - 2026-12-23 (PATCH)
+- Separa ETD · Salida y ETA · Llegada en columnas DH ordenables, con fecha DD/MM/YYYY, «Por definir» y fechas administrativas en un grupo independiente. Conserva filtros, permisos, REST, realtime y los componentes compartidos. Sin cambios de backend, Pricing, Dynamics, F10 ni migración relacional.
 
-- Separa ETD · Salida y ETA · Llegada en columnas DH ordenables, fecha DD/MM/YYYY, «Por definir» y fechas administrativas separadas. CI y staging aprobados; comprobación visual autenticada pendiente y expresamente dispensada para producción. Sin cambios de backend, Pricing, Dynamics, F10 ni migración relacional.
+## [7.30.0] - 2026-12-23 (MINOR; candidato)
 
-## [7.30.0] - 2026-12-23 (MINOR)
+- Incorpora ETD inicial y ETA final al listado de trámites, con filtros inclusivos combinables, ordenamiento servidor y paginación PostgreSQL. Reutiliza componentes DH y la actualización realtime existente. Sin cambios de permisos, Pricing, Dynamics, F10 ni migración relacional.
 
-- Incorpora ETD inicial y ETA final al listado de trámites, filtros inclusivos combinables, ordenamiento y paginación PostgreSQL, componentes DH y realtime. CI y staging aprobados; comprobación autenticada en pantalla pendiente y expresamente dispensada para producción. Excluye Pricing, Dynamics, F10 y migración relacional fallida.
+## [7.29.9] - 2026-12-23 (PATCH P0; candidato)
 
-## [7.29.9] - 2026-12-23 (PATCH P0)
+- Confirma la reserva QUO ↔ IDTRA en ambos servicios, reintentos idempotentes y diagnóstico específico de conflictos. Caso real QUO-00000-001025 / IDTRA13107 pendiente de validación autenticada. Sin Dynamics, F10 ni migración relacional.
 
-- Promoción selectiva del hotfix de reserva y aceptación QUO ↔ IDTRA; confirmación durable en ambos servicios, reintentos idempotentes y motivo de rechazo. CI y staging aprobados; prueba autenticada del caso FERHER pendiente. Excluye cambios independientes de dimensiones, Dynamics, F10 y migración relacional.
+## [7.29.8] - 2026-12-23 (PATCH P0; candidato)
+
+- Dimensiones de mercancías opcionales e independientes del volumen manual; cálculo automático solo con medidas y unidad completas. Conserva permisos, auditoría y realtime. CI y staging pendientes; sin Dynamics, F10 ni migración relacional.
 
 ## [7.29.7] - 2026-12-23 (PATCH P0; candidato)
 
@@ -154,7 +338,6 @@
 ## [7.29.6] - 2026-12-23 (PATCH P0)
 
 - AIR/AirConsol no rehidratan ni envían naviera marítima; el guardado mantiene comprobación de cargos y navegación 6→7. Cobertura de las seis modalidades, sin cambios en otros módulos. CI y staging pendientes.
-
 
 ## [7.29.5] - 2026-12-23 (PATCH P0; candidato)
 
@@ -168,13 +351,13 @@
 
 - Aviso de arribo opcional, no bloqueante; revisión de Origen coherente con la confirmación registrada y reparación idempotente del checklist. Regresión de transferencia sin aviso, sin alterar permisos ni historial. CI y staging obligatorios.
 
-## [7.29.2] - 2026-12-23 (PATCH P0; CI y staging aprobados, promoción condicionada al CI de master)
+## [7.29.2] - 2026-12-23 (candidato P0, CI/staging pendientes)
 
 - Corrige la clasificación de cotizaciones Air-LCL: QUO-00000-001013 / IDTRA999.13066. Conserva el snapshot y exige evidencia independiente para LCL histórico; sin reparación masiva, Dynamics ni F10.
 
-## [7.29.1] - 2026-12-23 (PATCH; promoción condicionada a CI y staging)
+## [7.29.1] - 2026-12-23 (borrador, no integrar)
 
-- Identifica el propietario de cada tramo y mantiene planificación compartida; muestra motivos de bloqueo del checklist proporcionados por Operations. Conserva permisos y ejecución por propietario.
+- Identifica el propietario de cada tramo y mantiene planificación compartida; muestra motivos de bloqueo del checklist proporcionados por Operations. CI y staging pendientes.
 
 ## [7.29.0] - 2026-12-23 (candidato CI/staging)
 
@@ -192,31 +375,29 @@
 
 - Aclara que guardar el número activa Booking listo; conserva guardado progresivo y refresco autorizado del estado sin recarga de página.
 
-## [7.28.2] - 2026-12-23 (candidato de producción)
+## [7.28.2] - 2026-12-23 (borrador, no integrar)
 
-- El checklist lateral deja de ofrecer acciones de cierre y transferencia de Tránsito; se conserva el panel operativo y sus validaciones de servidor. Oculta pestañas operativas bloqueadas o no aplicables según la respuesta de autorización. Regresión enfocada 20/20. CI del candidato de develop aprobado; promoción sujeta a staging.
+- El checklist lateral deja de ofrecer acciones de cierre y transferencia de Tránsito; se conserva el panel operativo y sus validaciones de servidor. Oculta pestañas operativas bloqueadas o no aplicables según la respuesta de autorización. Regresión enfocada 20/20. Pendientes las restantes correcciones coordinadas y el manifiesto de release.
 - Comparte la tarjeta HUB de Origen, Tránsito y Destino, distingue rutas previstas de movimientos confirmados y conserva borradores ETD/ETA frente a refrescos; bloqueo de versión obsoleta. Acciones de ejecución permanecen en la etapa autorizada.
 - Edición de estimaciones y rectificación de planificación HUB sin acciones de ejecución ajenas; mantiene datos locales durante refresh, impide guardado obsoleto y conserva terminales comerciales.
-
 
 ## [7.28.1] - 2026-12-22 (candidato)
 
 - Alineación de versión con el PATCH de despliegue de la asociación HUB de Operations 1.27.1; sin cambios adicionales de interfaz.
 
-## [7.28.0] - 2026-12-22 (candidato)
+## [7.28.0] - 2026-12-22 (borrador, no integrar)
 
-- Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). 
+- Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). Pendientes editor contextual de corrección, asociaciones por tramo y validaciones.
 - Muestra el consolidado seleccionado por tramo y MBL FCL regional en el resumen; formulario DH compartido para asociar consolidados en Tránsito y Panamá. Pruebas enfocadas 16/16.
 - Acción contextual Rectificar POL para roles autorizados, motivo y revisión optimista; generación de rutas HUB estándar a partir de terminales verificadas y servicios reales; visualización y confirmación de tramo terrestre del equipo CRC o Panamá. Regresiones enfocadas 18/18.
 
-## [7.27.5] - 2026-12-22 (candidato master, hotfix QUO exclusivamente)
+## [7.27.5] - 2026-12-22 (candidato)
 
 - Corrige la presencia de QUO confirmadas (ACCEPTED y LINKED), múltiples asociaciones vigentes, búsqueda y reconciliación realtime del listado. Sin migraciones, cambios comerciales, permisos, Dynamics ni F10. CI y staging pendientes.
 
+## [7.27.4] - 2026-12-22 (candidato)
 
-## [7.27.4] - 2026-12-22 (candidato master, filtros exclusivamente)
-
-- Promoción selectiva de los filtros de trámites por Status vigente, operativo y QUO. Se excluyen los cambios de arquitectura y migraciones relacionales de develop. CI y despliegue de producción pendientes.
+- Filtros de trámites por Status operativo vigente, operativo responsable y vínculo QUO vigente. Respeta el alcance autorizado, la paginación y reconciliación realtime. CI y staging pendientes.
 
 ## [7.26.2] - 2026-12-22 (candidato)
 

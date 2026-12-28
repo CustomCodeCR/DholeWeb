@@ -16,8 +16,8 @@ test('stale release is an explicit user action and no healthy lock can be releas
   assert.match(service, /path\(id, 'release-stale'\)/)
   assert.match(panel, /return isLocked\(request\) && !isOwnLock\(request\)/)
   assert.match(panel, /getTime\(\) <= now\.value \+ 75000/)
-  assert.match(panel, /v-if="isStaleLock\(request\)"/)
-  assert.match(panel, /@click="releaseStaleRequest\(request\)"/)
+  assert.match(panel, /if \(isStaleLock\(request\)\) items\.push\(\{ action: 'release-stale'/)
+  assert.match(panel, /case 'release-stale': return releaseStaleRequest\(request\)/)
 })
 
 test('stale release refreshes authoritative API state', () => {

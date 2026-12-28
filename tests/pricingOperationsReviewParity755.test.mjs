@@ -62,7 +62,7 @@ test('reserved historical EXW opens the shared wizard only after evidence recove
   assert.match(operations, /updated\.version >= selected\.value\.version && !saving\.value/)
   assert.match(operations, /updated.serviceCode !== selected.value.serviceCode/)
   assert.match(operations, /:key="'operations:' \+ selected.id" :rate-id="selected.acceptedOptionId"/)
-  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && appliedChanges.length > 0 && Boolean\(originalReference\)"/)
+  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && Boolean\(originalReference\)"/)
   assert.match(wizard, /async function saveRate\(\) \{\s+if \(props.operationsReviewId && !props.operationsEvidenceReady\) \{[\s\S]*?return/)
   assert.match(wizard, /props.operationsReviewId && !props.operationsLeaseValid/)
 })
@@ -73,7 +73,9 @@ test('QUO uses shared multi-select and one atomic request for all catalog servic
   assert.doesNotMatch(detail, /<DhSelect v-model="quoteServiceDraft\.catalogServiceId"/)
   assert.match(detail, /catalogServiceIds\.every\(id => quoteServiceOptions\.value\.some/)
   assert.match(detail, /draft\.retryKeys\[catalogServiceId\] \?\?= crypto\.randomUUID\(\)/)
-  assert.match(detail, /await operationsApi\.proposeQuoteServices\(draft\.caseId/)
+  assert.match(detail, /const save = \(expectedVersion: number\) => operationsApi\.proposeQuoteServices\(draft\.caseId/)
+  assert.match(detail, /expectedVersion, expectedQuoteOptionId: draft\.quoteOptionId/)
+  assert.match(detail, /current\.sourceQuoteOptionId !== draft\.quoteOptionId[\s\S]*?await save\(current\.version\)/)
   assert.match(api, /quoteProposalItems: Array<\{ catalogServiceId: string; idempotencyKey: string; remove\?: boolean \}>/)
 })
 
@@ -84,7 +86,7 @@ test('cost-only Operations proposals open Screen 7 without regenerating the acce
   assert.match(transform, /await applyOperationsCostDraft\(\)[\s\S]*?initialOperationsCostStepSet = true[\s\S]*?step\.value = 7/)
   assert.match(transform, /step\.value = props\.operationsCostOnly \? 7 : 5/)
   assert.match(wizard, /function rebuildRateLines\(\) \{[\s\S]*?if \(props\.operationsReviewId && props\.operationsCostOnly\) return/)
-  assert.match(wizard, /for \(const match of matches\) match\.line\.costAmount = match\.requested/)
+  assert.match(wizard, /for \(const match of matches\) \{\s*match\.line\.costAmount = match\.requested/)
 })
 
 
@@ -104,8 +106,8 @@ test('Operations uses the same completion route, exact accepted revision and a s
   assert.match(operations, /PricingService.getRateRevisions\(review.acceptedOptionId, revision\)/)
   assert.match(operations, /watch\(\[\(\) => selected.value\?\.id, \(\) => selected.value\?\.acceptedOptionId, \(\) => evidence.value.revision\]/)
   assert.match(service, /acceptedReferenceRevision=/)
-  assert.match(detail, /label="Solicitar modificación de costos"/)
-  assert.match(detail, /@click="requestCommercialReview\(true\)"/)
+  assert.match(detail, /Enviar cambios a Pricing/)
+  assert.match(detail, /@click="requestCommercialReview\(\)"/)
   assert.match(detail, /costReviewRows/)
 })
 
@@ -141,7 +143,7 @@ test('Operations measurements use the consolidated runtime without undeclared na
 })
 
 test('historical wizard never presents the unchanged quote as a recovered modification', () => {
-  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && \(appliedChanges\.length > 0 \|\| pendingNoApply\.length \|\| !!operationsDraftMounted\) && originalReference"/)
+  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && \(\(Boolean\(originalReference\) && \(appliedChanges\.length > 0 \|\| pendingNoApply\.length\)\) \|\| operationsDraftMounted\)"/)
   assert.doesNotMatch(operations, /v-show="!evidence\.structured \|\| Boolean\(originalReference\)"/)
 })
 
@@ -165,6 +167,6 @@ test('legacy entry automatically continues the exact existing commercial request
   assert.match(operations, /if \(Date\.now\(\) >= existingLookupDeadline\)/)
   assert.match(operations, /existingLookupPending\.value && !liveRecoveryBusy\.value/)
   assert.match(sales, /<PricingOperationsReviewsView v-if="operationsReviewId" :key="operationsReviewId"/)
-  assert.match(operations, /if \(canEditReview\(review\) && !isAwaitingCommercialDecision\(review\)\) \{\s*if \(appliedFields\.value\.length\) showWizard\.value = true\s*void claimReview\(\)/)
+  assert.match(operations, /if \(canEvaluatePendingFields.value \|\| \(canEditReview\(review\) && !isAwaitingCommercialDecision\(review\)\)\) \{[\s\S]*?void claimReview\(\)/)
   assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured/)
 })

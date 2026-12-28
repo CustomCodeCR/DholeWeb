@@ -88,9 +88,6 @@ export function patchWizard(source: string) {
       '  }',
     ].join('\n'))
 
-  // No air quote can advance without a positive physical weight.
-  code = replaceRequired(code, '    cargoLineQuantity(line) > 0',
-    '    cargoLineQuantity(line) > 0\n    && (!isAirLclFreightContext() || number(line.weightKg) > 0)')
   code = replaceRequired(code, ':requested-cbm="lclChargeableCbm"',
     ':requested-cbm="lclChargeableCbm"\n            :requested-weight-kg="airChargeableWeightKg"\n            :requested-weight-unit="airChargeUnit"')
   code = replaceRequired(code, '{{ cargoVolumeUnit }} cobrable',

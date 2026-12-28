@@ -87,14 +87,20 @@ function patchWizard(source: string) {
       '  const primaryFreight = persistedFclFreightForContainer(rate, primary, Math.max(0, primaryIndex))',
       '  form.freightCost = number(primaryFreight?.costAmount)',
       '  form.freightSale = number(primaryFreight?.saleAmount)',
+      '  const sourceId = (notes?: string | null) => /Tarifa importada: ([0-9a-f-]{36})(?:\\s|$)/i.exec(notes ?? \'\')?.[1]',
+      '  const sources: Record<string, string> = {}',
+      '  const primarySource = sourceId(primaryFreight?.notes)',
+      '  if (primarySource) sources[primary.containerTypeId] = primarySource',
       '',
       '  fclExtraContainers.value = allocations',
       '    .filter((container) => container.containerTypeId !== primary.containerTypeId)',
       '    .map((container) => {',
       '      const allocationIndex = allocations.findIndex((candidate) => candidate.containerTypeId === container.containerTypeId)',
       '      const freight = persistedFclFreightForContainer(rate, container, Math.max(0, allocationIndex))',
+      '      const source = sourceId(freight?.notes)',
+      '      if (source) sources[container.containerTypeId] = source',
       '      return {',
-      '        key: crypto.randomUUID(),',
+      '        key: freight?.id || container.containerTypeId,',
       '        containerTypeId: container.containerTypeId,',
       '        quantity: Math.max(1, Math.trunc(number(container.quantity))),',
       '        freightCostAmount: number(freight?.costAmount),',
@@ -102,6 +108,7 @@ function patchWizard(source: string) {
       '        freightTouched: true,',
       '      }',
       '    })',
+      '  fclSelectedImportRateIds.value = sources',
       '  return true',
       '}',
       '',
@@ -285,7 +292,7 @@ function patchWizard(source: string) {
   code = replaceRequired(
     code,
     '\n</script>\n',
-    "\nwatch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>\n    [row.containerTypeId, row.quantity, row.freightCostAmount, row.freightSaleAmount].join(':'),\n  ).join('|')] as const,\n  () => {\n    if (hydratingExistingRate.value || props.viewOnly || step.value < 6) return\n    if (editingRate.value || rateLines.value.length) reconcileFclFreightLines()\n  },\n  { flush: 'sync' },\n)\n\nconst lastValidFclPrimaryType = ref(form.equipmentId)\n\nwatch(\n  () => form.equipmentId,\n  (nextType, previousType) => {\n    if (hydratingExistingRate.value) {\n      if (nextType) lastValidFclPrimaryType.value = nextType\n      return\n    }\n    if (shipmentModeForApi.value !== 'Fcl') {\n      lastValidFclPrimaryType.value = ''\n      return\n    }\n    // Size/type selectors may clear equipmentId momentarily before resolving\n    // the replacement, so compare against the last valid container ID.\n    if (!nextType) {\n      if (previousType) lastValidFclPrimaryType.value = previousType\n      return\n    }\n    const oldType = previousType || lastValidFclPrimaryType.value\n    lastValidFclPrimaryType.value = nextType\n    if (!oldType || nextType === oldType) return\n    const existing = fclExtraContainers.value.find((row) => row.containerTypeId === nextType)\n    if (existing) {\n      // Replacing the primary with a type already present consolidates both\n      // quantities and keeps the new type's own price, never the old type's.\n      form.equipmentQuantity = Math.max(1, Math.trunc(number(form.equipmentQuantity)))\n        + Math.max(1, Math.trunc(number(existing.quantity)))\n      form.freightCost = number(existing.freightCostAmount)\n      form.freightSale = number(existing.freightSaleAmount)\n      fclExtraContainers.value = fclExtraContainers.value.filter((row) => row.key !== existing.key)\n    } else {\n      form.freightCost = 0\n      form.freightSale = 0\n    }\n    form.selectedImportRateId = ''\n    form.manualRate = true\n  },\n  { flush: 'sync' },\n)\n\nwatch(\n  () => fclExtraContainers.value.map((row) => [row.key, row.containerTypeId] as const),\n  (current, previous) => {\n    if (hydratingExistingRate.value || shipmentModeForApi.value !== 'Fcl') return\n    const priorTypes = new Map((previous ?? []).map(([key, type]) => [key, type]))\n    for (const [key, type] of current) {\n      const previousType = priorTypes.get(key)\n      if (!previousType || previousType === type) continue\n      const row = fclExtraContainers.value.find((candidate) => candidate.key === key)\n      if (!row) continue\n      // An equipment replacement must not reuse the replaced container's cost/sale.\n      row.freightCostAmount = 0\n      row.freightSaleAmount = 0\n      row.freightTouched = true\n      form.selectedImportRateId = ''\n      form.manualRate = true\n    }\n  },\n  { flush: 'sync' },\n)\n\n</script>\n",
+    "\nwatch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>\n    [row.containerTypeId, row.quantity, row.freightCostAmount, row.freightSaleAmount].join(':'),\n  ).join('|')] as const,\n  () => {\n    if (hydratingExistingRate.value || props.viewOnly || operationsDraftApplying.value || step.value < 6) return\n    if (editingRate.value || rateLines.value.length) reconcileFclFreightLines()\n  },\n  { flush: 'sync' },\n)\n\nconst lastValidFclPrimaryType = ref(form.equipmentId)\n\nwatch(\n  () => form.equipmentId,\n  (nextType, previousType) => {\n    if (hydratingExistingRate.value || operationsDraftApplying.value) {\n      if (nextType) lastValidFclPrimaryType.value = nextType\n      return\n    }\n    if (shipmentModeForApi.value !== 'Fcl') {\n      lastValidFclPrimaryType.value = ''\n      return\n    }\n    // Size/type selectors may clear equipmentId momentarily before resolving\n    // the replacement, so compare against the last valid container ID.\n    if (!nextType) {\n      if (previousType) lastValidFclPrimaryType.value = previousType\n      return\n    }\n    const oldType = previousType || lastValidFclPrimaryType.value\n    lastValidFclPrimaryType.value = nextType\n    if (!oldType || nextType === oldType) return\n    const existing = fclExtraContainers.value.find((row) => row.containerTypeId === nextType)\n    if (existing) {\n      // Replacing the primary with a type already present consolidates both\n      // quantities and keeps the new type's own price, never the old type's.\n      form.equipmentQuantity = Math.max(1, Math.trunc(number(form.equipmentQuantity)))\n        + Math.max(1, Math.trunc(number(existing.quantity)))\n      form.freightCost = number(existing.freightCostAmount)\n      form.freightSale = number(existing.freightSaleAmount)\n      fclExtraContainers.value = fclExtraContainers.value.filter((row) => row.key !== existing.key)\n    } else {\n      form.freightCost = 0\n      form.freightSale = 0\n    }\n    form.selectedImportRateId = ''\n    form.manualRate = true\n  },\n  { flush: 'sync' },\n)\n\nwatch(\n  () => fclExtraContainers.value.map((row) => [row.key, row.containerTypeId] as const),\n  (current, previous) => {\n    if (hydratingExistingRate.value || operationsDraftApplying.value || shipmentModeForApi.value !== 'Fcl') return\n    const priorTypes = new Map((previous ?? []).map(([key, type]) => [key, type]))\n    for (const [key, type] of current) {\n      const previousType = priorTypes.get(key)\n      if (!previousType || previousType === type) continue\n      const row = fclExtraContainers.value.find((candidate) => candidate.key === key)\n      if (!row) continue\n      // An equipment replacement must not reuse the replaced container's cost/sale.\n      row.freightCostAmount = 0\n      row.freightSaleAmount = 0\n      row.freightTouched = true\n      form.selectedImportRateId = ''\n      form.manualRate = true\n    }\n  },\n  { flush: 'sync' },\n)\n\n</script>\n",
     'FCL edit and equipment replacement watches',
   )
 
@@ -299,14 +306,14 @@ function patchWizard(source: string) {
     )
   }
 
-  // Pantalla 7 edits RateLine.saleAmount, while the mixed-FCL preview and
+  // Pantalla 7 edits RateLine monetary amounts, while the mixed-FCL preview and
   // persistence reconcile freight from fclContainerAllocations. Keep the
   // per-equipment source values in sync BEFORE the step 7 -> 8 watcher runs.
   // Otherwise the preview silently rolls user-entered sales back to tariff values.
-  const screen7SaleSyncWatcher = `watch(
+  const screen7FreightSyncWatcher = `watch(
   () => rateLines.value
     .filter((line) => line.costDetailType === 'Freight' && line.included)
-    .map((line) => [line.key, line.saleAmount].join(':')).join('|'),
+    .map((line) => [line.key, line.costAmount, line.saleAmount].join(':')).join('|'),
   () => {
     if (hydratingExistingRate.value || props.viewOnly
       || shipmentModeForApi.value !== 'Fcl' || step.value !== 7) return
@@ -315,12 +322,15 @@ function patchWizard(source: string) {
       if (!line.included || line.costDetailType !== 'Freight') continue
       const allocation = allocations.find((row) => fclFreightLineMatchesAllocation(line, row))
       if (!allocation) continue
+      const cost = Math.max(0, number(line.costAmount))
       const sale = Math.max(0, number(line.saleAmount))
       if (allocation.containerTypeId === form.equipmentId) {
+        if (number(form.freightCost) !== cost) form.freightCost = cost
         if (number(form.freightSale) !== sale) form.freightSale = sale
       } else {
         const extra = fclExtraContainers.value.find((row) => row.containerTypeId === allocation.containerTypeId)
-        if (extra && number(extra.freightSaleAmount) !== sale) {
+        if (extra && (number(extra.freightCostAmount) !== cost || number(extra.freightSaleAmount) !== sale)) {
+          extra.freightCostAmount = cost
           extra.freightSaleAmount = sale
           extra.freightTouched = true
         }
@@ -334,7 +344,7 @@ function patchWizard(source: string) {
   code = replaceRequired(
     code,
     "watch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>",
-    screen7SaleSyncWatcher + "watch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>",
+    screen7FreightSyncWatcher + "watch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>",
     'Screen 7 mixed-FCL unit sale synchronization',
   )
 

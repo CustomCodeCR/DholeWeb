@@ -126,7 +126,7 @@ function quoteEditAirReviewedAmounts387() {
       || String(form.modality) !== 'Air' || !quoteEditOriginalContext387.value) return false
   const changed = quoteEditChangedKeys387()
   const editable = new Set(['agentId', 'cargoWeightKg', 'cargoPackages', 'cargoPallets', 'nonStackable'])
-  if (!changed.size || [...changed].some(key => !editable.has(key))) return false
+  if (!changed.size || [...changed].some(key => !editable.has(key)) || props.operationsReviewId) return false
   if (changed.has('agentId')) {
     const agentId = quoteEditId387(form.agentId)
     if (!agentId || !eligibleAgents.value.some(agent => quoteEditId387(agent.id) === agentId)) return false
@@ -144,7 +144,7 @@ function quoteEditCargoOnlyReviewed387() {
       || !quoteEditOriginalContext387.value) return false
   const changed = quoteEditChangedKeys387()
   const physical = new Set(['cargoWeightKg', 'cargoPackages', 'cargoPallets', 'cargoVolumeCbm', 'measurements'])
-  if (!changed.size || [...changed].some(key => !physical.has(key))) return false
+  if (!changed.size || [...changed].some(key => !physical.has(key)) || props.operationsReviewId) return false
   if (![form.cargoWeightKg, form.cargoPackages, form.cargoPallets]
       .every(value => value == null || value === '' || (Number.isFinite(Number(value)) && Number(value) >= 0))) return false
   if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()) return false
@@ -233,14 +233,14 @@ function quoteEditRestoreUnchangedRequiredDetails() {
   if (!rate || (quoteEditChangedKeys387().size && !quoteEditAirReviewedAmounts387() && !quoteEditFtlAgentOnly387() && !quoteEditCargoOnlyReviewed387())) return
   const removed = explicitlyRemovedPersistedDetailIds.value
   for (const detail of rate.rateDetails) {
-    if (!detail.id || removed.has(detail.id) || detail.costType === 'Optional') continue
+    if (!detail.id || removed.has(detail.id)) continue
     const name = normalizeCatalogValue(detail.name)
     // Panama road and excess have their own route/provenance-aware reconciliation.
     if ((typeof isPanamaHistoricalRoad === 'function' && isPanamaHistoricalRoad(detail))
         || /sobrepeso|overweight|excedente/.test(name)) continue
     const existing = rateLines.value.find(line => line.detailId === detail.id)
     if (existing) {
-      if (!existing.included && !existing.optional) existing.included = true
+      if (!existing.included) existing.included = true
       continue
     }
     const sameIdentity = (line: { name: string; costId?: string | null; costDetailType?: string | null; chargeBasis?: string | null }) =>
@@ -298,20 +298,25 @@ function quoteEditRequestedCosts387(): CostSelectDto[] {
     || (changed.has('shipmentMode') && Boolean(cost.shipmentMode))
     || (changed.has('equipmentId') && cost.chargeBasis === 'PerContainer')
     || (changed.has('modality') && Boolean(cost.shipmentMode))
+    || (props.operationsReviewId && Boolean(cost.pricingRulesJson || cost.operationalConditions?.length))
     || ((changed.has('merchant') || changed.has('carrier')) &&
       /inland|haulage|muellaje|redestino|anticipado/i.test(cost.name))
     || ((changed.has('overweight') || changed.has('dangerous')) &&
       /sobrepeso|overweight|imo|peligros/i.test(cost.name))
   const selectedMode = quoteEditActiveHaulage387()
   // The comparison may include optional CostIds absent from the generic P7 list.
-  const selectedCosts = selectedMode && (changed.has('merchant') || changed.has('carrier'))
+  const selectedCosts = (selectedMode && (changed.has('merchant') || changed.has('carrier')))
+    || (props.operationsReviewId && ['cargoWeightKg', 'equipmentId', 'equipmentQuantity',
+      'overweight', 'dangerous', 'merchant', 'carrier', 'portHandlingMode'].some(key => changed.has(key)))
     ? dholeSelectedHaulageCosts.value : []
   const selectedIds = new Set(selectedCosts.map(cost => cost.id))
   const candidates = new Map(applicableConfiguredCosts().map(cost => [cost.id, cost]))
   for (const cost of selectedCosts) candidates.set(cost.id, cost)
   return [...candidates.values()].filter(cost => {
     if (cost.isActive === false) return false
-    if (selectedMode && selectedIds.has(cost.id)) return true
+    if (selectedIds.has(cost.id)) return true
+    if (props.operationsReviewId && dholeHaulageOptionalAssociation(cost) &&
+        !dholeSelectedHaulageCosts.value.some(item => item.id === cost.id)) return false
     if (selectedMode) {
       const association = dholeHaulageOptionalAssociation(cost)
       if (association && association !== selectedMode) return false
@@ -412,6 +417,9 @@ function quoteEditRemoveInvalidDetails387() {
   // Only metadata with a relationship to an explicitly modified dimension may
   // authorize removal. Unknown old CostIds, manual prices and unrelated rows stay.
   const outdated = (line: RateLine) => {
+    if (line.key.startsWith('operations-extra:') || (props.operationsReviewId && line.detailId &&
+        (props.operationsConfirmedCostIds?.includes(line.detailId) ||
+          props.operationsCostDraft?.some(change => change.detailId === line.detailId)))) return false
     if (quoteEditOppositeHaulage387(line)) return true
     if (!line.costId || line.manual) return false
     // A changed muellaje mode explicitly removes the opposite persisted line.
@@ -431,6 +439,29 @@ function quoteEditRemoveInvalidDetails387() {
       : master?.services?.map(service => service.id) ?? []
     if (removed.size && services.some(id => removed.has(quoteEditId387(id)))
       && !services.some(id => selected.has(quoteEditId387(id)))) return true
+    if (props.operationsReviewId && master && (changed.size || quoteEditAutoRemovedIds387.size)) {
+      const mode = dholeHaulageOptionalAssociation(master)
+      if (mode && dholeSelectedHaulageCosts.value.length && ['cargoWeightKg', 'equipmentId', 'equipmentQuantity',
+          'overweight', 'dangerous', 'merchant', 'carrier', 'portHandlingMode'].some(key => changed.has(key)))
+        return !dholeSelectedHaulageCosts.value.some(cost => cost.id === master.id)
+      if (!applicable.has(line.costId)) {
+        const flags = master.operationalConditions ?? []
+        const changedRequirement = (flags.includes('Overweight') && changed.has('overweight'))
+          || (flags.includes('DangerousCargo') && changed.has('dangerous'))
+          || (flags.includes('CarrierHaulage') && changed.has('carrier'))
+          || (flags.includes('MerchantHaulage') && changed.has('merchant'))
+          || (flags.includes(original.portHandlingMode) && changed.has('portHandlingMode'))
+          || original.pickupConditions.some(flag => flags.includes(flag) && changed.has('pickupConditions'))
+        const changedTier = master.pricingRulesJson && ['cargoWeightKg', 'cargoPackages', 'cargoPallets',
+          'cargoVolumeCbm', 'measurements', 'equipmentId', 'storageDays'].some(key => changed.has(key))
+          && resolveCostPricing(master, {
+            weightKg: original.cargoWeightKg, volumeCbm: original.cargoVolumeCbm,
+            packages: original.cargoPackages || original.cargoPallets, containerTypeId: original.equipmentId,
+            storageDays: original.storageDays,
+          })
+        if (changedRequirement || changedTier || (!line.detailId && quoteEditAutoRemovedIds387.size > 0)) return true
+      }
+    }
     if (!master || applicable.has(line.costId)) return false
     return (changed.has('carrierId') && (Boolean(master.carrierId) || Boolean(master.carriers?.length)))
       || (changed.has('agentId') && (Boolean(master.agentId) || Boolean(master.agents?.length)))
@@ -452,6 +483,7 @@ function quoteEditRemoveInvalidDetails387() {
     if (quoteEditOppositeHaulage387(line)) return false
     if (line.manual) return true
     if (line.key.startsWith('edit-incoterm-cost:') || line.key === 'quote-edit:insurance') {
+      if (props.operationsReviewId && outdated(line)) return false
       // Unsaved additions have no RateDetailId. Removing an opposite
       // muellaje choice must precede the legacy keep-if-no-service shortcut.
       if (form.portHandlingMode && /anticipado|redestino/.test(normalizeCatalogValue(line.name))
@@ -511,7 +543,12 @@ function quoteEditMissingServiceRules387() {
   const selected = new Set(form.serviceIds.map(quoteEditId387))
   return (typeof wizardMissingCostRules === 'undefined' ? [] : wizardMissingCostRules.value).filter(gap =>
     gap.costType === 'Fixed' && gap.serviceIds.some(id => selected.has(quoteEditId387(id))) &&
-    !rateLines.value.some(line => line.included && line.costId === gap.costId) &&
+    !rateLines.value.some(line => line.included && (line.costId === gap.costId ||
+      ((line.manual || line.detailId || line.key.startsWith('operations-extra:')) &&
+        quoteEditValidReviewedAmount387(line) && Boolean(line.currencyId) && quantityForRateLine(line) > 0 &&
+        (normalizeCatalogValue(line.name) === normalizeCatalogValue(gap.name) ||
+          (line.key === 'operations-extra:pickup:unquoted' &&
+            line.serviceIds?.some(id => gap.serviceIds.includes(id))))))) &&
     !costs.value.some(cost => cost.costType === 'Fixed' &&
       cost.services?.some(service => gap.serviceIds.includes(service.id))))
 }
@@ -651,6 +688,7 @@ function quoteEditCommercialReviewedSave387(): boolean {
       : Boolean(line.detailId || line.manual || Number(line.costAmount) > 0 || Number(line.saleAmount) > 0))))
 }
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
+  if (quoteEditOperationsDraftBusy387()) return false
   for (let attempt = 0; attempt < 3; attempt++) {
     await nextTickForPoe()
     const before = JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])
@@ -661,7 +699,13 @@ async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
       if (ok) return true
       // This is a save-only fallback. Cancel stale work and preserve the exact
       // reviewed rows; the existing PUT and commercial validation still run.
-      if (quoteEditAirManualSave387() || quoteEditCommercialReviewedSave387()) {
+      const manualEquipmentEdit = props.rateId && form.manualRate &&
+        shipmentModeForApi.value === 'Fcl' && hasInternationalTransportService.value &&
+        (operationsPendingFclFreight?.().length ?? 1) === 0 &&
+        !quoteEditMissingServiceRules387().length &&
+        [...quoteEditChangedKeys387()].every(key => ['equipmentId', 'equipmentQuantity', 'importRateId',
+          'cargoWeightKg', 'cargoVolumeCbm', 'measurements', 'cargoPackages', 'cargoPallets'].includes(key))
+      if (manualEquipmentEdit || quoteEditAirManualSave387() || quoteEditCommercialReviewedSave387()) {
         quoteEditRequest387++
         quoteEditPending387 = null
         quoteEditCatalogRecoveryBusy387.value = false
@@ -798,9 +842,9 @@ function quoteEditSellerInsuranceOnly387() {
 async function quoteEditApplyDelta387(): Promise<boolean> {
   return quoteEditApplyDeltaWithRecovery387(false)
 }
-async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Promise<boolean> {
+async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean, fromOperationsDraft = false): Promise<boolean> {
   if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value) return true
-  if (!quoteEditOriginalContext387.value || quoteEditOperationsDraftBusy387()) return false
+  if (!quoteEditOriginalContext387.value || (!fromOperationsDraft && quoteEditOperationsDraftBusy387())) return false
   if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()
       && quoteEditChangedKeys387().has('incotermId')) {
     // A changed Incoterm requires the server-calculated own matrix before save.
@@ -838,7 +882,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     if (signature !== JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])) return false
     if (!pending) return !recoverMissing && quoteEditVerifiedSignature387 === signature
     if (!recoverMissing || quoteEditRecoveredSignature387 === signature) return true
-    return quoteEditApplyDeltaWithRecovery387(true)
+    return quoteEditApplyDeltaWithRecovery387(true, fromOperationsDraft)
   }
   // P7 has already reconciled this exact physical context. Do not require a
   // second live catalog round-trip at P8 just to persist the same edited lines.
@@ -853,7 +897,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     quoteEditRestoreUnchangedRequiredDetails()
     return true
   }
-  if (!recoverMissing && !quoteEditChangedKeys387().size) {
+  if (!recoverMissing && !quoteEditChangedKeys387().size && !(props.operationsReviewId && quoteEditAutoRemovedIds387.size)) {
     quoteEditRemoveInvalidDetails387()
     quoteEditRestorePersistedInland()
     quoteEditRestoreUnchangedRequiredDetails()
@@ -874,10 +918,53 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     }
     if (!loaded || sequence !== quoteEditRequest387
         || signature !== JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])) return false
+    const previousLines = [...rateLines.value]
     quoteEditRemoveInvalidDetails387()
     quoteEditRestorePersistedInland()
     quoteEditRequestedCosts387().forEach(cost => {
       appendConfiguredCostToPersistedEdit(cost)
+      if (props.operationsReviewId) {
+        const line = rateLines.value.find(item => item.costId === cost.id)
+        if (line) {
+          const isSelectedHaulage = dholeSelectedHaulageCosts.value.some(item => item.id === cost.id)
+          if (isSelectedHaulage) {
+            line.included = true
+            const quantity = dholeFullInlandLineQuantity(line)
+            if (quantity !== undefined) line.quantityOverride = quantity
+            // Only transfer a negotiated sale between unambiguous variants of
+            // the same configured provider, basis and currency.
+            const family = (name: string) => normalizeCatalogValue(name).replace(/ (?:con sobre ?peso|with overweight)$/, '')
+            const counterparts = previousLines.filter(old => old.costId && old.costId !== cost.id &&
+              old.currencyId === cost.currencyId && old.chargeBasis === cost.chargeBasis &&
+              family(old.name) === family(cost.name) && !rateLines.value.some(item => item.costId === old.costId))
+            if (!line.detailId && counterparts.length === 1) {
+              const old = counterparts[0]!
+              const master = allCosts.value.find(item => item.id === old.costId)
+              const scope = (item: CostSelectDto) => JSON.stringify([item.carrierId, item.agentId,
+                item.carriers?.map(row => row.id).sort(), item.agents?.map(row => row.id).sort()])
+              if (master && scope(master) === scope(cost) && !master.pricingRulesJson && old.saleAmount !== master.saleAmount) {
+                line.saleAmount = old.saleAmount
+                line.contextLabel = 'Venta negociada · Revise la alternativa de transporte'
+              }
+            }
+          }
+          const price = line.detailId && cost.pricingRulesJson &&
+            !props.operationsConfirmedCostIds?.includes(line.detailId) &&
+            !props.operationsCostDraft?.some(change => change.detailId === line.detailId) ? resolvedConditionalCost(cost) : null
+          if (price) {
+            const original = quoteEditOriginalContext387.value!
+            const previousCost = allCosts.value.find(item => item.id === cost.id)
+            const previous = previousCost && resolveCostPricing(previousCost, {
+              weightKg: original.cargoWeightKg, volumeCbm: original.cargoVolumeCbm,
+              packages: original.cargoPackages || original.cargoPallets, storageDays: original.storageDays,
+              containerTypeId: original.equipmentId, containerQuantity: original.equipmentQuantity,
+            })
+            if (previous && line.costAmount === previous.costAmount) line.costAmount = price.costAmount
+            if (previous && previous.saleAmount !== price.saleAmount && line.saleAmount !== price.saleAmount)
+              line.contextLabel = 'Venta negociada · Revise el nuevo tramo'
+          }
+        }
+      }
       if (quoteEditActiveHaulage387()
           && dholeSelectedHaulageCosts.value.some(selected => selected.id === cost.id)) {
         const line = rateLines.value.find(item => item.costId === cost.id)
@@ -1046,7 +1133,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
   const before = '  if (step.value === 6) {\n    try {'
   next = replaceSingle(next, before,
     '  if (step.value === 6 && props.rateId && editingRate.value) {\n'
-      + '    if (!(await quoteEditApplyDelta387())) return\n'
+      + '    if (!(await quoteEditVerifyBeforeSave387())) return\n'
       + '    step.value = 7\n    return\n  }\n'
       + before, 'edit navigation')
   s = s.slice(0, nextStart) + next + s.slice(nextEnd)
@@ -1061,6 +1148,8 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '    toastStore.warning("Costos pendientes", contextFailure)\n'
       + '    return\n  }\n'
       + (s.includes('function syncPanamaOverweightLines() {') ? '  syncPanamaOverweightLines()\n' : '')
+      + "  if (form.manualRate && shipmentModeForApi.value === 'Fcl') operationsReconcileFclFreight?.()\n"
+      + '  if (props.rateId && editingRate.value) quoteEditRestoreUnchangedRequiredDetails()\n'
       + '\n' + snapshotAnchor,
     'save-side request delta before immutable snapshot')
 

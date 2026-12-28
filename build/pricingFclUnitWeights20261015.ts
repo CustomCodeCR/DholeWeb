@@ -126,6 +126,22 @@ const fclMissingUnitCount = computed(() => {
   return 0
 })
 
+function missingRequiredEquipmentWeights() {
+  const units = shipmentModeForApi.value === 'Fcl' ? fclContainerAllocations.value : landEquipmentAllocations.value
+  if (!fclMissingUnitCount.value) return []
+  const rate = editingRate.value
+  const original = rate?.containers ?? []
+  // Historical aggregate-only quotes can change prices without inventing unit weights.
+  const unchanged = props.operationsReviewId && rate && rate.shipmentMode === shipmentModeForApi.value &&
+    number(rate.totalWeightKg) === number(form.cargoWeightKg) && number(rate.totalWeightKg) > 0 &&
+    !form.overweight && !rate.overweightUnitCount && !rate.rateDetails.some(row => /sobrepeso|overweight/i.test(row.name)) &&
+    !props.operationsEquipmentWeightDraft.length && !props.operationsWeightDraft && original.length === units.length &&
+    units.every(unit => original.some(row => row.containerTypeId === unit.containerTypeId && row.quantity === unit.quantity &&
+      fclUnitWeightsFor(unit.containerTypeId, unit.quantity).every((kg,index) => kg === number(row.unitWeightsKg?.[index]))))
+  return unchanged ? [] : units.filter(unit => fclUnitWeightsFor(unit.containerTypeId,unit.quantity).some(kg => kg <= 0))
+    .map(unit => unit.containerTypeName)
+}
+
 function restoreFclUnitWeights(
   value: Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] | null }>,
   aggregateWeightKg = 0,
@@ -236,16 +252,44 @@ watch(
   const requested=props.operationsEquipmentWeightDraft
   if(!requested.length) return true
   if(!['Fcl','Ftl'].includes(shipmentModeForApi.value)) return false
-  const allocations=shipmentModeForApi.value==='Fcl'?fclContainerAllocations.value:landEquipmentAllocations.value
-  if(allocations.length!==requested.length||allocations.some(row=>!requested.some(group=>
-    group.equipmentTypeId===row.containerTypeId&&group.unitWeightsKg.length===row.quantity))) return false
+  const fcl = shipmentModeForApi.value === 'Fcl'
+  const allocations = fcl ? fclContainerAllocations.value : landEquipmentAllocations.value
+  if (allocations.length !== requested.length || allocations.some(row => !requested.some(group =>
+    group.equipmentTypeId === row.containerTypeId && group.unitWeightsKg.length === row.quantity))) {
+    if (checkOnly || !requested.every(group => group.individual)) return false
+    if (fcl) {
+      const targets = requested.map(group => ({ group, item: catalogs.containers.find(item => item.id === group.equipmentTypeId) }))
+      if (targets.some(target => !target.item) || !operationsApplyFclEquipment?.({
+        original: allocations.map(row => ({ id: row.containerTypeId, quantity: row.quantity })),
+        requested: targets.map(({ group, item }) => ({
+          label: displayValue(item!).trim().toUpperCase(), quantity: group.unitWeightsKg.length,
+        })),
+      }, false)) return false
+    } else {
+      const targets = requested.map(group => ({ group, item: landEquipmentItem(group.equipmentTypeId) ?? equipmentSource.value.find(item => item.id === group.equipmentTypeId) }))
+      if (targets.some(target => !target.item || target.item.isActive === false)) return false
+      const [primary, ...extras] = targets.sort((a, b) =>
+        Number(b.group.equipmentTypeId === form.equipmentId) - Number(a.group.equipmentTypeId === form.equipmentId))
+      form.equipmentId = primary!.group.equipmentTypeId
+      form.equipmentType = primary!.group.equipmentTypeId
+      form.equipmentQuantity = primary!.group.unitWeightsKg.length
+      landExtraEquipment.value = extras.map(({ group }) => ({
+        key: group.equipmentTypeId, containerTypeId: group.equipmentTypeId, quantity: group.unitWeightsKg.length,
+      }))
+    }
+  }
   const matches=()=>requested.every(group=>fclUnitWeightsFor(group.equipmentTypeId,group.unitWeightsKg.length)
     .every((value,index)=>Math.abs(value-group.unitWeightsKg[index]!)<=0.00005))
-  if(matches()) return true
-  if(checkOnly) return false
-  // User explicitly loads the requested physical measurements; no tariff or selling price is assigned here.
-  for(const group of requested) group.unitWeightsKg.forEach((kg,index)=>setFclUnitWeight(group.equipmentTypeId,index,kg))
+  if(checkOnly) return matches()
+  if(!matches()) {
+    fclUnitWeightsKg.value = Object.fromEntries(requested.map(group => [
+      group.equipmentTypeId, [...group.unitWeightsKg],
+    ]))
+  }
   form.cargoWeightKg=requested.flatMap(group=>group.unitWeightsKg).reduce((sum,kg)=>sum+kg,0)
+  const cargo = pricingOperationsEquipmentCargo() ?? []
+  if (cargo.length && !cargo.some(line => line.operationsCargo.equipmentOnly))
+    form.cargoPackages = cargo.reduce((sum, line) => sum + line.packages, 0)
   return matches()
 }`)
   }
@@ -264,15 +308,10 @@ watch(
     ].join('\n'))
   }
 
-  // Pantalla 8 puede guardar directamente una revisión: no admitir unidades sin peso.
-  const saveRateAnchor = 'async function saveRate() {'
-  if (code.includes(saveRateAnchor))
-    code = code.replace(saveRateAnchor, saveRateAnchor + '\n  if (fclMissingUnitCount.value > 0) {\n    step.value = 3\n    toastStore.error("Indique el peso en kg de cada contenedor o furgón antes de guardar la tarifa.")\n    return\n  }')
-
   // Validación también cuando se edita, ruta que tradicionalmente omitía canNext.
   const next = 'async function next() {'
   if (code.includes(next))
-    code = code.replace(next, next + '\n  if (step.value === 3 && fclMissingUnitCount.value > 0) {\n    toastStore.error("Indique el peso en kg de cada contenedor o furgón antes de continuar.")\n    return\n  }')
+    code = code.replace(next, next + '\n  if (step.value === 3 && missingRequiredEquipmentWeights().length > 0) {\n    toastStore.error("Indique el peso en kg de cada contenedor o furgón antes de continuar.")\n    return\n  }')
 
   // Todos los importes de sobrepeso se multiplican solo por los equipos afectados.
   const quantity = 'function quantityForRateLine(line: RateLine) {'
@@ -414,8 +453,8 @@ watch(
                 <strong class="mt-1 block text-sm">{{ row.quantity }} × {{ fclContainerName(row.containerTypeId) }}</strong>
                 <p v-if="fclGroupOverweightUnits(row.containerTypeId, row.quantity)" class="mt-1 text-xs font-bold text-[var(--dh-primary)]">{{ fclGroupOverweightUnits(row.containerTypeId, row.quantity) }} con sobrepeso</p>
               </div>
-              <DhInput v-model.number="row.freightCostAmount" type="number" min="0" step="0.01" label="Costo unitario" @update:model-value="row.freightTouched = true" />
-              <DhInput v-model.number="row.freightSaleAmount" type="number" min="0" step="0.01" label="Venta unitaria" @update:model-value="row.freightTouched = true" />
+              <DhInput v-model.number="row.freightCostAmount" type="number" min="0" step="0.01" label="Costo unitario" @update:model-value="row.freightTouched = true; if (form.manualRate) delete fclSelectedImportRateIds[row.containerTypeId]" />
+              <DhInput v-model.number="row.freightSaleAmount" type="number" min="0" step="0.01" label="Venta unitaria" @update:model-value="row.freightTouched = true; if (form.manualRate) delete fclSelectedImportRateIds[row.containerTypeId]" />
             </div>
           </div>
 `

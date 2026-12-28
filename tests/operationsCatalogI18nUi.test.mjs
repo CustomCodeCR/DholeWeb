@@ -44,7 +44,7 @@ test('Operations translations are registered for Spanish and English', () => {
   assert.match(catalog, /casesView: \{/)
   assert.match(aperture, /useI18n\(\)/)
   assert.match(cases, /operationsApi\.cases\(page\.value,\s*\{/)
-  assert.match(cases, /operationsApi\.caseDetail\(id\)/)
+  assert.match(cases, /readOperationsCaseSnapshot\(id\)/)
 })
 
 

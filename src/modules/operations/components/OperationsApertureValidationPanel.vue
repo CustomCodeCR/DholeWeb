@@ -9,7 +9,7 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness } from '../services/operationsApi'
 
 const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; checklistReady?: boolean }>()
-const emit = defineEmits<{ updated: []; approved: [originAssigned: boolean] }>()
+const emit = defineEmits<{ updated: []; approved: [assigned: boolean] }>()
 const auth = useAuthStore()
 const canAssign = computed(() => pair.value?.canAssign ?? (auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage')))
 const pair = ref<ValidationPair | null>(null)
@@ -20,7 +20,8 @@ const apertureFields = computed(() => (completeness.value?.fields || []).filter(
 const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({key:status,label:openingStatusLabel(status) + ' (' + apertureFields.value.filter(f => f.completionStatus === status).length + ')'})))
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
-const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && props.checklistReady === true))
+const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && props.checklistReady === true &&
+  !completeness.value.routing?.reviewReasons?.length))
 const reviewBlockedMessage = computed(() => {
   if (!pair.value || myPendingReview.value) return ''
   switch (pair.value.reviewBlockedReason) {
@@ -77,7 +78,7 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
       if (result.status !== 'APPROVED' && result.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
       ++sequence
       pair.value = null
-      emit('approved', result.originAssigned === true)
+      emit('approved', result.assigned === true)
       return
     }
     await load()
@@ -117,7 +118,7 @@ function label(status: string) { return operationsLabel(status) }
       <DhCard padding="sm" class="min-w-0">
       <p v-if="!checklistReady" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa el checklist del equipo de Aperturas antes de aprobar. La revisión final se registra automáticamente al aprobar.</p>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Tu aprobación enviará el expediente a Coordinación Origen.</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>
@@ -135,7 +136,7 @@ function label(status: string) { return operationsLabel(status) }
           <p v-if="validator.supervisoryReview" class="text-xs text-[var(--dh-text-muted)]">Aprobación supervisora: se auditará tu identidad y se conservará el revisor asignado.</p>
           <DhTextarea v-model="comment" label="Observación de validación" :rows="2" />
           <div class="mt-2 flex flex-wrap gap-2">
-            <DhButton size="sm" label="Aprobar y enviar a Coordinación Origen" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
+            <DhButton size="sm" label="Aprobar apertura" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>

@@ -43,7 +43,7 @@ test('attachments are saved in Storage and referenced by openingData for drafts'
   assert.match(view, /operationsApi\.createAperture/)
   assert.match(view, /operationsApi\.updateCase/)
   assert.match(view, /completionStatus: blockers\.value/)
-  assert.match(view, /Crear y enviar a Coordinación Origen/)
+  assert.match(view, /Crear apertura/)
 })
 
 test('services precede the cargo step and pickup is derived from the selected service or EXW', () => {

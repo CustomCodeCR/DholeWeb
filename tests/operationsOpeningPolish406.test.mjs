@@ -17,7 +17,7 @@ test('operations auto-saves local recovery without premature IDTRA creation', ()
 })
 
 test('new manual cases delegate direct origin assignment to Operations', () => {
-  assert.match(opening, /Crear y enviar a Coordinación Origen/)
+  assert.match(opening, /Crear apertura/)
   assert.match(opening, /operationsApi\.createAperture\(/)
   assert.doesNotMatch(opening, /operationsApi\.assign\(result\.id/)
   assert.match(opening, /manualSubmitted: '1'/)

@@ -1,21 +1,17 @@
 import { computed, reactive, watch } from 'vue'
 import { ApiError } from '@/core/api/apiErrorHandler'
-import { operationsApi, type OperationsTeam } from '../services/operationsApi'
-import { isRoutingPreparationReceipt, orderedRoutingStages, routingCommandVersions, routingPreviewCurrent, routingProposalKey,
+import { operationsApi } from '../services/operationsApi'
+import { isRoutingPreparationReceipt, orderedRoutingStages, routingActionAllowed, routingCommandVersions, routingPreviewCurrent, routingProposalKey,
   type RoutingExecution, type RoutingPlan, type RoutingProposal, type RoutingLegInput, type RoutingStage, type RoutingCheck, type RoutingCommand } from '../utils/routingContract'
 
 type Option = { value: string; label: string }
 type Context = { id: string; companyId: string; version: number; actor: string; session: string }
 type Dependencies = {
-  api?: Pick<typeof operationsApi, 'routingExecution'|'routingPlan'|'previewRoutingPlan'|'prepareRoutingPlan'|'routingStageCommand'|'teams'|'auditActors'>
+  api?: Pick<typeof operationsApi, 'routingExecution'|'routingPlan'|'previewRoutingPlan'|'prepareRoutingPlan'|'routingStageCommand'|'auditActors'>
   context: () => Context | null
   canRead: () => boolean
   canPlan: () => boolean
   canPrepare: () => boolean
-  canAssign: () => boolean
-  canCheck: () => boolean
-  canTransfer: () => boolean
-  canOriginTransfer: () => boolean
   locations: () => Promise<Option[]>
   refreshCase: () => Promise<void>
 }
@@ -27,17 +23,19 @@ function failure(cause: unknown): string {
 export function useDynamicRouting(deps: Dependencies) {
   const api = deps.api ?? operationsApi
   const state = reactive({
-    open: false, execution: null as RoutingExecution | null, plan: null as RoutingPlan | null,
+    open: false, stageId: '', execution: null as RoutingExecution | null, plan: null as RoutingPlan | null,
     legs: [] as RoutingLegInput[], entryHubServiceLineId: '', previewKey: '', locations: [] as Option[],
-    teams: [] as OperationsTeam[], names: {} as Record<string,string>, loading: false, catalogLoading: false,
+    names: {} as Record<string,string>, loading: false, catalogLoading: false,
     busy: false, error: '', catalogError: '', notice: '', unavailable: false, readFailed: false,
     evidence: {} as Record<string,string>, actual: {} as Record<string,string>, assignee: {} as Record<string,string>,
     pending: null as { key: string; input: RoutingCommand } | null
   })
   let generation = 0, readGeneration = 0
+  let inFlight: { key: string; promise: Promise<void> } | null = null
   const identity = () => { const c = deps.context(); return c ? [c.id,c.actor,c.session].join(':') : '' }
   const valid = (token: number, key: string) => generation === token && identity() === key && deps.canRead()
   const stages = computed(() => orderedRoutingStages(state.execution?.stages ?? []))
+  const selectedStage = computed(() => stages.value.find(stage => stage.id === state.stageId))
   const planning = computed(() => deps.canPlan() && !state.readFailed)
   const proposal = computed<RoutingProposal>(() => ({
     expectedCaseVersion: deps.context()?.version ?? -1,
@@ -47,10 +45,17 @@ export function useDynamicRouting(deps: Dependencies) {
   const previewCurrent = computed(() => routingPreviewCurrent(state.plan,state.previewKey,proposal.value))
   const canPrepare = computed(() => planning.value && deps.canPrepare() && previewCurrent.value && state.plan?.requiresReview === false && !state.busy)
   function reset() {
-    generation++; readGeneration++
-    Object.assign(state,{open:false,execution:null,plan:null,legs:[],entryHubServiceLineId:'',previewKey:'',locations:[],teams:[],names:{},loading:false,catalogLoading:false,busy:false,error:'',catalogError:'',notice:'',unavailable:false,readFailed:false,evidence:{},actual:{},assignee:{},pending:null})
+    generation++; readGeneration++; inFlight = null
+    Object.assign(state,{open:false,stageId:'',execution:null,plan:null,legs:[],entryHubServiceLineId:'',previewKey:'',locations:[],names:{},loading:false,catalogLoading:false,busy:false,error:'',catalogError:'',notice:'',unavailable:false,readFailed:false,evidence:{},actual:{},assignee:{},pending:null})
   }
-  async function refresh() {
+  function refresh(): Promise<void> {
+    const key = [identity(), deps.context()?.version].join(':')
+    if (inFlight?.key === key) return inFlight.promise
+    const promise = read().finally(() => { if (inFlight?.promise === promise) inFlight = null })
+    inFlight = { key, promise }
+    return promise
+  }
+  async function read() {
     const c = deps.context()
     if (!c || !deps.canRead()) { reset(); return }
     const token = generation, key = identity(), read = ++readGeneration
@@ -59,15 +64,19 @@ export function useDynamicRouting(deps: Dependencies) {
     try {
       const result = await api.routingExecution(c.id)
       if (!current()) return
+      if (result.caseId !== c.id || result.caseVersion < (deps.context()?.version ?? 0)) return
+      if (state.readFailed) state.error = ''
       state.execution = result; state.unavailable = false; state.readFailed = false
-      const ids = [...new Set(result.stages.flatMap(s=>s.assigneeId && !state.names[s.assigneeId] ? [s.assigneeId] : []))]
+      const ids = [...new Set(result.stages.flatMap(stage => [
+        ...(stage.assignmentOptions ?? []), ...(stage.assigneeId ? [stage.assigneeId] : []),
+      ]))].filter(id => !state.names[id])
       if(ids.length) void api.auditActors(ids).then(names=>{if(current()) Object.assign(state.names,Object.fromEntries(names.items.map(p=>[p.id,p.displayName || p.userName])))}).catch(()=>{})
     } catch (cause) {
       if (!current()) return
       state.execution = null
       state.unavailable = cause instanceof ApiError && cause.status === 404
       state.readFailed = !state.unavailable
-      if (!state.unavailable) { state.error = failure(cause); state.plan = null; state.previewKey = ''; state.legs = []; state.entryHubServiceLineId = ''; state.locations = []; state.teams = []; state.names = {}; state.pending = null; state.evidence = {}; state.actual = {}; state.assignee = {} }
+      if (!state.unavailable) { state.error = failure(cause); state.plan = null; state.previewKey = ''; state.legs = []; state.entryHubServiceLineId = ''; state.locations = []; state.names = {}; state.pending = null; state.evidence = {}; state.actual = {}; state.assignee = {} }
     } finally { if (current()) state.loading = false }
   }
   async function loadCatalogs() {
@@ -79,22 +88,12 @@ export function useDynamicRouting(deps: Dependencies) {
         try { const options = await deps.locations(); if(valid(token,key)) state.locations = options }
         catch { if(valid(token,key)) state.catalogError = 'No se pudo consultar el catálogo de terminales autorizado.' }
       }
-      if (deps.canAssign()) {
-        try { const teams = await api.teams(); if(valid(token,key)) state.teams = teams.filter(t=>t.companyId===c.companyId && t.isActive) }
-        catch { if(valid(token,key)) state.catalogError += ' No se pudieron consultar los equipos autorizados.' }
-      }
-      const ids = [...new Set([...state.teams.flatMap(t=>t.members.map(m=>m.userId)),...stages.value.flatMap(s=>s.assigneeId?[s.assigneeId]:[])])]
-      if (ids.length) {
-        try { const names = await api.auditActors(ids); if(valid(token,key)) state.names = Object.fromEntries(names.items.map(p=>[p.id,p.displayName || p.userName])) }
-        catch { /* ID real sigue visible si no hay permiso de consulta de nombres. */ }
-      }
     } finally { if(valid(token,key)) state.catalogLoading = false }
   }
   async function show() {
     state.open = !state.open
     if (!state.open) return
-    await refresh()
-    if (state.open && !state.readFailed) await loadCatalogs()
+    if (!state.readFailed) await loadCatalogs()
   }
   function addLeg() {
     state.legs.push({id:crypto.randomUUID(),fromLocationId:state.legs.at(-1)?.toLocationId || '',toLocationId:'',transport:'',destinationKind:'NONE',serviceLineId:null,shipment:null})
@@ -131,24 +130,25 @@ export function useDynamicRouting(deps: Dependencies) {
   }
   const checkKey = (stage: RoutingStage, check: RoutingCheck) => stage.id+':'+check.code
   function canAct(stage: RoutingStage, action: RoutingCommand['action']) {
-    if (!state.execution || state.execution.state !== 'ACTIVE' || stage.state !== 'READY' || state.execution.requiresReview || state.loading || state.busy || state.readFailed) return false
+    if (!state.execution || state.execution.state !== 'ACTIVE' || stage.canEdit !== true || state.execution.requiresReview || state.loading || state.busy || state.readFailed) return false
     if (state.execution.caseVersion !== deps.context()?.version) return false
-    return action === 'CHECK' ? deps.canCheck() : action === 'ASSIGN' ? deps.canAssign() : deps.canTransfer() && (stage.kind !== 'ORIGIN' || deps.canOriginTransfer())
+    return routingActionAllowed(stage, action)
   }
   function memberOptions(stage: RoutingStage): Option[] {
-    return (state.teams.find(team=>team.id===stage.teamId)?.members ?? []).filter(m=>m.isAvailable).map(m=>({value:m.userId,label:state.names[m.userId] || m.userId}))
+    return (stage.assignmentOptions ?? []).map(id => ({ value: id, label: state.names[id] || id }))
   }
-  async function command(stage: RoutingStage, action: RoutingCommand['action'], check?: RoutingCheck) {
+  async function command(stage: RoutingStage, action: RoutingCommand['action'], check?: RoutingCheck, completed = true) {
     const c = deps.context(), execution = state.execution, token = generation, key = identity()
     if (!c || !execution || !canAct(stage,action)) return
-    let fields: Pick<RoutingCommand,'ruleCode'|'evidence'|'actualAt'|'userId'> = {}
+    let fields: Pick<RoutingCommand,'ruleCode'|'evidence'|'actualAt'|'userId'|'completed'> = {}
     if(action==='CHECK' && check) {
-      if(check.completedBy || check.transitionOnly) return
+      if(check.automatic || check.transitionOnly || completed === !!check.completedBy) return
       const k=checkKey(stage,check), evidence=state.evidence[k]?.trim(), actual=state.actual[k]
-      if(!evidence || (check.requiresActual && (!actual || !Number.isFinite(Date.parse(actual))))) return
-      fields={ruleCode:check.code,evidence,...(check.requiresActual && actual ? {actualAt:new Date(actual).toISOString()} : {})}
+      if(completed && (!evidence || (check.requiresActual && (!actual || !Number.isFinite(Date.parse(actual)))))) return
+      fields = { ruleCode:check.code, completed, ...(completed ? { evidence,
+        ...(check.requiresActual && actual ? {actualAt:new Date(actual).toISOString()} : {}) } : {}) }
     } else if(action==='ASSIGN') {
-      const userId=state.assignee[stage.id]; if(!userId) return
+      const userId=state.assignee[stage.id]; if (!userId || !stage.assignmentOptions?.includes(userId)) return
       fields={userId}
     }
     const payload={...routingCommandVersions(execution,stage),action,...fields}
@@ -157,7 +157,22 @@ export function useDynamicRouting(deps: Dependencies) {
     state.pending={key:fingerprint,input}
     state.busy=true; state.error=''; state.notice=''
     try {
-      await api.routingStageCommand(c.id,stage.id,input)
+      try { await api.routingStageCommand(c.id,stage.id,input) }
+      catch (cause) {
+        if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT' || !check) throw cause
+        await deps.refreshCase()
+        if (!valid(token,key)) return
+        await refresh()
+        const latest = state.execution
+        const instance = latest?.stages.find(row => row.id === stage.id)
+        if (!valid(token,key) || !latest || !instance || latest.caseVersion <= input.expectedCaseVersion ||
+            instance.version !== input.expectedStageVersion || latest.state !== 'ACTIVE' || latest.requiresReview ||
+            instance.canCheck !== true || instance.canEdit !== true ||
+            JSON.stringify(instance.checklist.find(row => row.code === check.code)) !== JSON.stringify(check)) throw cause
+        const retry = { ...input, ...routingCommandVersions(latest,instance) }
+        state.pending = { key: JSON.stringify([stage.id, { ...payload, ...routingCommandVersions(latest,instance) }]), input: retry }
+        await api.routingStageCommand(c.id,stage.id,retry)
+      }
       if(!valid(token,key)) return
       state.pending=null; state.notice='Movimiento confirmado por el servidor.'
       if(check) { delete state.evidence[checkKey(stage,check)]; delete state.actual[checkKey(stage,check)] }
@@ -171,5 +186,5 @@ export function useDynamicRouting(deps: Dependencies) {
   }
   watch([identity,deps.canRead],()=>{reset(); if(deps.canRead() && deps.context()) void refresh()},{immediate:true})
   watch(()=>deps.context()?.version,(version,old)=>{ if(version!==old && deps.canRead() && deps.context()) void refresh() })
-  return {state,stages,planning,previewCurrent,canPrepare,show,refresh,reset,loadCatalogs,addLeg,removeLeg,preview,prepare,checkKey,canAct,memberOptions,command}
+  return {state,stages,selectedStage,planning,previewCurrent,canPrepare,show,refresh,reset,loadCatalogs,addLeg,removeLeg,preview,prepare,checkKey,canAct,memberOptions,command}
 }

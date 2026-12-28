@@ -12,7 +12,7 @@ test('manual opening delegates direct Origin handoff to backend without dual rev
   assert.match(opening, /operationsApi\.createAperture/)
   assert.doesNotMatch(opening, /operationsApi\.assign\(result\.id/)
   assert.doesNotMatch(opening, /<DhSelect v-model="assignedTeamId"/)
-  assert.match(opening, /Crear y enviar a Coordinación Origen/)
+  assert.match(opening, /Crear apertura/)
   assert.match(opening, /assignmentPendingId\.value = result\.id/)
   assert.match(opening, /manualSubmitted: '1'/)
 })

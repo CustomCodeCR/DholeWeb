@@ -12,7 +12,8 @@ const scheduleColumns = computed(()=>[
  {key:'etd',label:'ETD · Salida',width:'9rem',sort:scheduleSort.value.etd},
  {key:'eta',label:'ETA · Llegada',width:'9rem',sort:scheduleSort.value.eta},
  {key:'created',label:'Fecha de creación',group:'Fechas administrativas'},
- {key:'updated',label:'Actualizado',group:'Fechas administrativas'}
+ {key:'updated',label:'Actualizado',group:'Fechas administrativas'},
+ {key:'actions',label:'Acciones'}
 ])
 const scheduleCell = value => h('span',{class:'whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]'},formatScheduleDate(value))
 const sort = ref('ascending'), selected = ref(''), action = ref(0)
@@ -21,9 +22,10 @@ const app = createApp({render:()=>h('section',{class:'p-3'},[
   h(DhDataTable,{columns:columns.value,rows:rows.value,onRowClick:row=>selected.value=row.id,onSort:key=>{if(key==='date')sort.value=sort.value==='ascending'?'descending':'ascending'}},{
     'cell-actions':({row})=>h('button',{type:'button','data-action':row.id,onClick:()=>action.value++},'Acción')
   }),
-  h(DhDataTable,{class:'schedule-fixture',columns:scheduleColumns.value,rows:scheduleRows.value,onSort:key=>{scheduleSort.value={etd:'none',eta:'none',[key]:scheduleSort.value[key]==='ascending'?'descending':'ascending'}}},{
+  h(DhDataTable,{class:'schedule-fixture max-w-[38rem]',stickyActions:false,tableMinWidth:'52rem',columns:scheduleColumns.value,rows:scheduleRows.value,onSort:key=>{scheduleSort.value={etd:'none',eta:'none',[key]:scheduleSort.value[key]==='ascending'?'descending':'ascending'}}},{
     'cell-etd':({row})=>scheduleCell(row.etd),
-    'cell-eta':({row})=>scheduleCell(row.eta)
+    'cell-eta':({row})=>scheduleCell(row.eta),
+    'cell-actions':()=>h('button',{type:'button'},'Consultar trámite')
   }),
   h(DhDataTable,{layout:'matrix',class:'mt-3'},{default:()=>h('tbody',[h('tr',[h('td',[h('input',{id:'edit',value:'42'})])])])})
 ])})
@@ -62,7 +64,12 @@ try {
    assert(labels[0].textContent.trim()==='ETD · Salida' && labels[1].textContent.trim()==='ETA · Llegada','mobile separate schedule labels')
  }else{
    const heads=schedule.querySelectorAll('thead th')
-   assert(heads.length===3 && heads[0].textContent.includes('ETD · Salida') && heads[1].textContent.includes('ETA · Llegada') && heads[2].textContent.includes('Fechas administrativas'),'desktop independent columns')
+   assert(heads.length===4 && heads[0].textContent.includes('ETD · Salida') && heads[1].textContent.includes('ETA · Llegada') && heads[2].textContent.includes('Fechas administrativas'),'desktop independent columns')
+   assert(schedule.scrollWidth > schedule.clientWidth,'wide operations table scrolls inside its container')
+   schedule.scrollLeft = schedule.scrollWidth
+   const action = cells[3]
+   assert(getComputedStyle(action).position !== 'sticky','actions scroll with the data')
+   assert(cells[2].getBoundingClientRect().right <= action.getBoundingClientRect().left + 1,'actions do not overlap the preceding data')
    heads[0].querySelector('button').click(); await nextTick()
    assert(heads[0].getAttribute('aria-sort')==='ascending' && heads[1].getAttribute('aria-sort')==='none','ETD sorts independently')
    heads[1].querySelector('button').click(); await nextTick()
