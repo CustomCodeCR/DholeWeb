@@ -1,3 +1,7 @@
+## [7.46.12] - 2026-12-28
+
+- Alinea la versión de Web con el PATCH coordinado de metadatos de Operations.
+
 ## [7.46.11] - 2026-12-28
 
 - Muestra la ruta operativa completa y previsualiza las medidas actualizadas en la revisión comercial.
