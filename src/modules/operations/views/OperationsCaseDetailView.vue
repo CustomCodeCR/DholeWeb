@@ -557,6 +557,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', protectCustomerStatusUnload)
   resetCustomerStatus()
 })
+const openingApprovalRevision = ref(0)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const selectedRoutingStage = ref<RoutingStage | null>(null)
 const selectedRoutingId = computed(() => selectedRoutingStage.value?.id)
@@ -587,18 +588,34 @@ const checklistTeam = computed(() => checklistTeams.value.find(team => team.id =
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
   (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
-const checklistStageIds = computed(() => new Set(checklistRoutingStage.value ? [checklistRoutingStage.value.id] :
-  selectedTab.value === 'APERTURAS' && collaboration.value?.caseId === caseId.value && collaboration.value?.openingStages
-    ? collaboration.value.openingStages
-    : checklistStages.value.filter(stage => checklistTeam.value?.stageIds.includes(stage.id) ||
-      (selectedTab.value === 'DOCUMENTACION' && collaboration.value?.editableStages.includes(stage.id))).map(stage => stage.id)))
+const openingReviewActive = computed(() => selectedTab.value === 'APERTURAS' && record.value?.status === 'PENDING_VALIDATION')
+const openingReviewStageId = computed(() => collaboration.value?.caseId === caseId.value
+  ? collaboration.value?.openingReviewStageId : null)
+const checklistStageIds = computed(() => {
+  if (checklistRoutingStage.value) return new Set([checklistRoutingStage.value.id])
+  if (openingReviewActive.value) return new Set(openingReviewStageId.value ? [openingReviewStageId.value] : [])
+  if (selectedTab.value === 'APERTURAS' && collaboration.value?.caseId === caseId.value && collaboration.value?.openingStages)
+    return new Set(collaboration.value.openingStages)
+  return new Set(checklistStages.value.filter(stage => checklistTeam.value?.stageIds.includes(stage.id) ||
+    (selectedTab.value === 'DOCUMENTACION' && collaboration.value?.editableStages.includes(stage.id))).map(stage => stage.id))
+})
 const adminDocumentStages = computed(() => new Set(selectedTab.value === 'DOCUMENTACION' ?
   checklistStages.value.filter(stage => collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
 const cancellationTarget = ref<CollaborationTask | null>(null)
-const hasChecklistGate = computed(() => [...checklistStageIds.value].some(id => !!stageChecklistGate(id)))
-const checklistGatePending = computed(() => [...checklistStageIds.value].reduce((total,id) => total + (stageChecklistGate(id)?.pendingCount ?? 0),0))
-const checklistGateReasons = computed(() => [...new Set([...checklistStageIds.value].flatMap(id => stageChecklistGate(id)?.pendingCodes ?? []))].map(code => collaboration.value?.tasks.find(task => (task.ruleCode === code || task.id === code) && task.caseStageId && checklistStageIds.value.has(task.caseStageId))?.title || routingTransferReason(code)))
-const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [...checklistStageIds.value].every(id => stageCanAdvance(id)))
+const openingReviewGate = computed(() => stageChecklistGate(openingReviewStageId.value))
+const checklistGates = computed(() => openingReviewActive.value
+  ? openingReviewGate.value ? [openingReviewGate.value] : []
+  : [...checklistStageIds.value].flatMap(id => {
+    const gate = stageChecklistGate(id)
+    return gate ? [gate] : []
+  }))
+const hasChecklistGate = computed(() => checklistGates.value.length > 0)
+const checklistGatePending = computed(() => checklistGates.value.reduce((total, gate) => total + gate.pendingCount, 0))
+const checklistGateReasons = computed(() => [...new Set(checklistGates.value.flatMap(gate => gate.pendingCodes ?? []))].map(code => collaboration.value?.tasks.find(task => (task.ruleCode === code || task.id === code) && task.caseStageId && checklistStageIds.value.has(task.caseStageId))?.title || routingTransferReason(code)))
+const checklistGateReady = computed(() => !collaborationBusy.value && (openingReviewActive.value
+  ? openingReviewGate.value?.canAdvance === true
+  : checklistStageIds.value.size > 0 && checklistGates.value.length === checklistStageIds.value.size &&
+    checklistGates.value.every(gate => gate.canAdvance)))
 const departmentChecklistTasks = computed(() => collaboration.value?.caseId === caseId.value
   ? collaborationTasks.value.filter(task => task.caseStageId && checklistStageIds.value.has(task.caseStageId) && !['CANCELLED','SKIPPED'].includes(task.status) &&
     (!task.ownerTeamId || task.ownerTeamId === (checklistRoutingStage.value?.teamId || checklistTeam.value?.id) ||
@@ -837,6 +854,12 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
   try {
     await action(id)
     if (caseId.value !== id || record.value?.id !== id) return
+    if (openingTask) {
+      openingApprovalRevision.value++
+      collaborationRealtimePending = false
+      await load(true)
+      return
+    }
     done?.()
     const response = await operationsApi.collaboration(id)
     if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
@@ -6210,6 +6233,7 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
       ? [change.costLineId] : []
     return refreshCostProjection(lineIds, version)
   }
+  if (selectedTab.value === 'APERTURAS' && hasAperturePanel.value) openingApprovalRevision.value++
   if (routingViewAllowed.value) void routing.refresh()
   cargoRefreshKey.value++
   void refreshDocumentProjection()
@@ -8765,8 +8789,8 @@ watch(() => route.query.commercialReview, value => {
         v-if="selectedTab === 'APERTURAS' && hasAperturePanel" class="min-w-0 order-[5] 2xl:col-span-2"
         :case-id="record.id"
         :version="record.version"
-        :can-edit="canEditSummary"
-        :checklist-gate="stageChecklistGate"
+        :approval-revision="openingApprovalRevision"
+        :checklist-tasks="collaborationTasks"
         @updated="load(true)"
         @approved="onApertureApproved"
       />
@@ -9015,6 +9039,7 @@ watch(() => route.query.commercialReview, value => {
           <div v-if="selectedTab === 'RESUMEN' && checklistTeam" class="dh-bg-primary-soft flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--dh-primary)]"><Users class="h-4 w-4 shrink-0" />Equipo: {{ checklistTeam.name }}</div>
           <div v-if="departmentChecklistProgress.total" class="flex items-center gap-3"><div class="relative flex h-16 w-16 shrink-0 items-center justify-center" role="progressbar" aria-label="Progreso del equipo" :aria-valuenow="departmentChecklistProgress.percent ?? undefined" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 40 40" class="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-border)" stroke-width="4" /><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-primary)" stroke-width="4" pathLength="100" stroke-linecap="round" :stroke-dasharray="Math.max(0, Math.min(100, departmentChecklistProgress.percent ?? 0)) + ' 100'" /></svg><span class="text-sm font-black tabular-nums">{{ departmentChecklistProgress.percent == null ? '—' : (departmentChecklistProgress.percent) + '%' }}</span></div><div class="min-w-0 flex-1"><p class="text-sm font-semibold">Progreso del equipo</p><p class="text-xs text-[var(--dh-text-muted)]">{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }} actividades</p><div class="mt-2 h-2 overflow-hidden rounded-full bg-[var(--dh-border)]"><div class="h-full rounded-full bg-[var(--dh-primary)]" :style="{ width: departmentChecklistProgress.percent + '%' }" /></div></div></div>
           <p v-if="!selectedRoutingStage && hasChecklistGate && selectedTab !== 'DOCUMENTACION'" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? (selectedTab === 'APERTURAS' ? 'Requisitos del checklist completos' : 'Checklist listo para avanzar') : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
+          <p v-if="openingReviewActive && !openingReviewGate" role="status" class="text-xs text-[var(--dh-text-muted)]">La evaluación del checklist de la etapa activa de Aperturas no está disponible.</p>
           <ul v-if="!selectedRoutingStage && !checklistGateReady && checklistGateReasons.length && selectedTab !== 'DOCUMENTACION'" class="list-disc pl-5 text-xs text-[var(--dh-text-muted)]" role="status"><li v-for="reason in checklistGateReasons" :key="reason">{{ reason }}</li></ul>
               <div v-for="stage in selectedRoutingStage?.transferBlockers?.length ? [selectedRoutingStage] : []" :key="stage.id" role="status">
                 <DhBadge variant="warning">{{ stage.transferBlockers?.length }} requisitos pendientes</DhBadge>
