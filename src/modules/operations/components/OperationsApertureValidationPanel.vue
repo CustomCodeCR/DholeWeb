@@ -22,11 +22,26 @@ const apertureFields = computed(() => (completeness.value?.fields || []).filter(
 const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({key:status,label:openingStatusLabel(status) + ' (' + apertureFields.value.filter(f => f.completionStatus === status).length + ')'})))
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
-const gate = computed(() => pair.value ? props.checklistGate(pair.value.stage.id) : undefined)
+const approval = computed(() => pair.value?.approval)
 const openingRoutingMessage = (reason: string) => routingReviewMessage(reason, 'Revisa los datos del itinerario antes de transferir.')
-const routingReasons = computed(() => completeness.value?.routing?.reviewReasons || [])
-const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && gate.value?.canAdvance === true &&
-  !routingReasons.value.length))
+const readyToApprove = computed(() => approval.value?.canApprove === true && approval.value.canTransfer)
+const checklistTitles: Record<string, string> = {
+  OPENING_REVIEW: 'Revisar datos y referencias de la apertura',
+  OPENING_2027_INITIAL_DOCS: 'Validar documentación inicial del trámite',
+  OPENING_2027_DIGITAL_FILE: 'Crear y verificar expediente digital del IDTRA',
+  TEAM_NOT_ASSIGNED: 'Asignar equipo de Aperturas',
+  OPENING_CHECKLIST_INITIALIZATION_REQUIRED: 'Verificar la configuración del checklist de Aperturas',
+}
+const approvalMessages = computed(() => {
+  const current = approval.value
+  if (!current) return ['No se pudo verificar la disponibilidad de la aprobación.']
+  const messages = current.missingFields.map(openingFieldLabel)
+    .concat(current.pendingCodes.map(code => checklistTitles[code] || (code.startsWith('SERVICE:')
+      ? 'Revisar servicio contratado · ' + code.slice(8) : 'Completar tarea obligatoria del checklist')))
+    .concat((current.reviewReasons || []).map(openingRoutingMessage))
+  if (!messages.length && current.blocker) messages.push(blockerMessage(current.blocker))
+  return [...new Set(messages)]
+})
 const reviewBlockedMessage = computed(() => {
   if (!pair.value || myPendingReview.value) return ''
   switch (pair.value.reviewBlockedReason) {
@@ -44,14 +59,17 @@ async function load() {
   const current = ++sequence
   error.value = ''
   try {
-    const [next, fields] = await Promise.all([operationsApi.validations(props.caseId), operationsApi.openingCompleteness(props.caseId)])
+    const [next, fields] = await Promise.all([operationsApi.validations(props.caseId), operationsApi.openingCompleteness(props.caseId).catch(() => null)])
     if (sequence === current) { pair.value = next; completeness.value = fields }
   } catch (cause) {
     if (sequence === current) { pair.value = null; completeness.value = null; error.value = cause instanceof Error ? cause.message : 'No se pudo obtener la validación.' }
   }
 }
 watch([() => props.caseId, () => auth.userId], () => { pair.value = null; completeness.value = null; comment.value = ''; void load() }, { immediate: true })
-watch(() => props.version, () => { void load() })
+watch([() => props.version, () => pair.value ? props.checklistGate(pair.value.stage.id) : undefined],
+  ([version, gate], [previousVersion, previousGate]) => {
+    if (version !== previousVersion || (gate && previousGate && gate !== previousGate)) void load()
+  })
 async function assign() {
   if (!canAssign.value || busy.value) return
   busy.value = true
@@ -77,7 +95,7 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   busy.value = true
   error.value = ''
   try {
-    const result = await operationsApi.decide(props.caseId, id, decision, comment.value.trim(), pair.value?.caseVersion ?? completeness.value?.version ?? props.version)
+    const result = await operationsApi.decide(props.caseId, id, decision, comment.value.trim(), pair.value?.caseVersion)
     comment.value = ''
     if (decision === 'APPROVED') {
       if (result.status !== 'APPROVED' && result.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
@@ -107,14 +125,20 @@ function decisionError(cause: unknown): string {
   if (Array.isArray(fields) && fields.length)
     return 'Completa los siguientes datos en Aperturas. ' +
       fields.filter((field): field is string => typeof field === 'string').map(openingFieldLabel).join(', ')
-  switch (cause.code) {
+  return cause.status === 403 ? 'Tu usuario no tiene permiso para registrar esta decisión.' : blockerMessage(cause.code)
+}
+function blockerMessage(code?: string): string {
+  switch (code?.split(':')[0]) {
     case 'OPERATIONS_CASE_VERSION_CONFLICT': return 'El expediente cambió. Se actualizaron los requisitos para que puedas confirmar la decisión vigente.'
     case 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE': return 'Hay requisitos pendientes en el checklist de Aperturas.'
     case 'ROUTING_PLAN_REVIEW_REQUIRED': return 'Revisa las ubicaciones, la conexión y el equipo receptor antes de transferir.'
     case 'ROUTING_TEAM_REVIEW_REQUIRED': return 'La cobertura del equipo receptor requiere revisión.'
     case 'ROUTING_LEGACY_PROGRESS_REVIEW_REQUIRED':
     case 'ROUTING_LEGACY_ASSIGNMENT_REVIEW_REQUIRED': return 'Revisa las asignaciones y el avance registrados en este expediente antes de transferir.'
-    default: return cause.status === 403 ? 'Tu usuario no tiene permiso para registrar esta decisión.' : 'No se pudo registrar la decisión de apertura.'
+    case 'ROUTING_FUTURE_STAGE_EVIDENCE': return 'Solicita a un supervisor que revise la evidencia de la etapa prevista antes de transferir.'
+    case 'CONFIG_UNAVAILABLE':
+    case 'CONFIG_TIMEOUT': return 'El catálogo no está disponible. Vuelve a cargar el expediente y reintenta.'
+    default: return 'No se pudo verificar la aprobación. Vuelve a cargar el expediente.'
   }
 }
 function label(status: string) { return operationsLabel(status) }
@@ -146,11 +170,11 @@ function label(status: string) { return operationsLabel(status) }
         <span class="dh-timeline-number">{{ completeness ? '02' : '01' }}</span><h2 class="text-base font-bold">Validación de Aperturas</h2>
       </div>
       <DhCard padding="sm" class="min-w-0">
-      <p v-if="myPendingReview && gate?.pendingCount" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa los requisitos pendientes del checklist de Aperturas antes de transferir.</p>
-      <p v-if="myPendingReview && !gate" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudo verificar el checklist de Aperturas.</p>
-      <p v-if="myPendingReview && routingReasons.length" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">{{ routingReasons.map(openingRoutingMessage).join(' ') }}</p>
-      <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
+      <ul v-if="myPendingReview && !readyToApprove" role="status" class="mb-2 list-disc pl-5 text-sm text-[var(--dh-text-muted)]">
+        <li v-for="message in approvalMessages" :key="message">{{ message }}</li>
+      </ul>
+      <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura lista para transferir.</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ approval?.receiver?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>
