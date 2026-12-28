@@ -1,3 +1,7 @@
+## [7.47.0] - 2026-12-28
+
+- Muestra el nombre y equipo del solicitante en la bandeja y agrega la fecha de envío al detalle.
+
 ## [7.46.12] - 2026-12-28
 
 - Alinea la versión de Web con el PATCH coordinado de metadatos de Operations.
