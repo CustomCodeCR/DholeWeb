@@ -18,6 +18,12 @@ test('Pricing dashboard combines persisted Operations reviews and seller request
   assert.match(parent, /:seller-access="canManageSellerRequests" :operations-access="canReadOperationsReviews"/)
   assert.doesNotMatch(dashboard, /Solicitudes de modificación desde Operations|loadOperationsReviews/)
 })
+test('Pending Operations work is refreshed from the server and scoped to the current session', () => {
+  const view = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
+  assert.match(view, /activeOnly=true&pendingWorkOnly=true[^\n]+\n[^\n]+Cache-Control/)
+  assert.match(view, /generation === loadSequence && user === authStore.userId && session === authStore.sessionId/)
+  assert.match(view, /watch\(\[\(\) => authStore.userId, \(\) => authStore.sessionId/)
+})
 test('Operations modification opens its own save flow and never uses seller completion controls', () => {
   const view = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
   const inbox = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
