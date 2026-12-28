@@ -10,7 +10,7 @@ import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness, type CollaborationTask } from '../services/operationsApi'
 
-const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; approvalRevision?: number; checklistTasks?: CollaborationTask[] }>()
+const props = defineProps<{ caseId: string; version?: number; approvalRevision?: number; checklistTasks?: CollaborationTask[] }>()
 const emit = defineEmits<{ updated: []; approved: [assigned: boolean] }>()
 const auth = useAuthStore()
 const canAssign = computed(() => pair.value?.canAssign === true)
@@ -77,7 +77,9 @@ async function load() {
   } catch (cause) {
     if (sequence === current) {
       pair.value = null
-      error.value = cause instanceof Error ? cause.message : 'No se pudo obtener la validación.'
+      error.value = cause instanceof ApiError && cause.code === 'APERTURE_REVIEW_STAGE_NOT_FOUND'
+        ? 'No existe una etapa de Aperturas en este expediente. Solicita su revisión al responsable de asignaciones.'
+        : cause instanceof Error ? cause.message : 'No se pudo obtener la validación.'
     }
   } finally {
     if (sequence === current) loadingApproval.value = false
@@ -179,7 +181,7 @@ function label(status: string) { return operationsLabel(status) }
         <p class="text-sm font-bold">Estados individuales de validación</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Campos obligatorios completos' }}</DhBadge>
-          <RouterLink v-if="canEdit" :to="{ name: 'operations-case-edit', params: { id: caseId } }"><DhButton size="sm" :icon="Pencil"  :label="readyToApprove ? 'Modificar datos de apertura' : 'Completar datos de apertura'" /></RouterLink>
+          <RouterLink v-if="pair.canEditOpening === true" :to="{ name: 'operations-case-edit', params: { id: caseId } }"><DhButton size="sm" :icon="Pencil"  :label="readyToApprove ? 'Modificar datos de apertura' : 'Completar datos de apertura'" /></RouterLink>
         </div>
         <DhTabs v-model="group" :items="groups" aria-label="Estados de validación de Aperturas" />
         <div class="max-h-64 overflow-y-auto space-y-2">
