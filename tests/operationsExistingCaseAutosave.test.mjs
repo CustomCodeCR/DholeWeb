@@ -142,7 +142,7 @@ test('summary separates optional fields from approval authorization and exposes 
   assert.match(panel, /validator.supervisoryReview/)
   assert.match(panel, /Aprobar apertura/)
   assert.match(panel, /:disabled="!readyToApprove"/)
-  assert.match(panel, /completeness.value\?\.version \?\? props.version/)
+  assert.match(panel, /operationsApi\.decide\(props.caseId, id, decision, comment.value.trim\(\), pair.value\?\.caseVersion\)/)
   assert.match(detail, /QUO · Datos por confirmar/)
   assert.match(detail, /@approved="onApertureApproved"/)
 })
