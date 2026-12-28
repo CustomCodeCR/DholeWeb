@@ -42,7 +42,10 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
     if (open && !comparison.draft?.rows.length)
       return { kind: open.matchesCurrentComparison && comparison.currentReview ? 'existing' : 'open', comparison }
     if (comparison.fingerprint !== original.fingerprint) return { kind: 'changed', comparison }
-    if (!comparison.hasSnapshot || !comparison.canRequest || comparison.costPermissionRequired || !(comparison.draft?.rows.length || comparison.rows.some(row => row.status === 'CHANGED')))
+    const hasChanges = comparison.draft === undefined
+      ? comparison.rows.some(row => row.status === 'CHANGED')
+      : Boolean(comparison.draft?.rows.length)
+    if (!comparison.hasSnapshot || !comparison.canRequest || comparison.costPermissionRequired || !hasChanges)
       return { kind: 'blocked', comparison }
     if (comparison.currentReview && !comparison.draft?.rows.length) return { kind: 'existing', comparison }
     if (attempt === 2) return { kind: 'contended', comparison }

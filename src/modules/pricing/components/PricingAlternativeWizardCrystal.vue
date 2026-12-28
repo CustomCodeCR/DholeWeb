@@ -10346,10 +10346,12 @@ onMounted(async () => {
           </div>
           <div v-if="canApproveCurrentRate" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
             <p class="text-xs font-semibold text-[var(--dh-text)]">
-              La MultiQUO tiene alternativas pendientes de aprobación de margen. Se autorizarán juntas antes de emitir el PDF comercial.
+              {{ savedQuoteGroup
+                ? 'La MultiQUO tiene alternativas pendientes de aprobación de margen. Se autorizarán juntas antes de emitir el PDF comercial.'
+                : 'Esta revisión requiere aprobación de margen antes de enviarse.' }}
             </p>
             <DhButton size="sm" :loading="commercialStatusSaving" :disabled="commercialStatusSaving" @click="approveCurrentRate">
-              Aprobar margen de todas las alternativas
+              {{ savedQuoteGroup ? 'Aprobar margen de todas las alternativas' : 'Aprobar margen de la revisión' }}
             </DhButton>
           </div>
 
