@@ -121,7 +121,7 @@ function label(status: string) { return operationsLabel(status) }
       <p v-if="myPendingReview && !gate" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudo verificar el checklist de Aperturas.</p>
       <p v-if="myPendingReview && completeness?.routing?.reviewReasons?.length" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">La ruta requiere revisión antes de transferir.</p>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo receptor · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>
@@ -139,7 +139,7 @@ function label(status: string) { return operationsLabel(status) }
           <p v-if="validator.supervisoryReview" class="text-xs text-[var(--dh-text-muted)]">Aprobación supervisora: se auditará tu identidad y se conservará el revisor asignado.</p>
           <DhTextarea v-model="comment" label="Observación de validación" :rows="2" />
           <div class="mt-2 flex flex-wrap gap-2">
-            <DhButton size="sm" label="Aprobar y transferir" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
+            <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>
