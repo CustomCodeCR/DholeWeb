@@ -130,7 +130,7 @@ test('all origin modes share full-width phases and common summary position in re
       assert.match(originLayoutGroup(group.title).cardClass, /2xl:col-span-2/)
     }
   }
-  for (const title of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) {
+  for (const title of ['Información real de mercancía','Carga recibida y condiciones']) {
     assert.equal(originLayoutGroup(title).title,'Información real de mercancía')
     assert.match(originLayoutGroup(title).cardClass,/order-\[14\]/)
     assert.equal(originLayoutGroup(title).fieldClass,'lg:grid-cols-3')

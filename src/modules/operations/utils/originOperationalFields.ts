@@ -365,15 +365,6 @@ export function originLclPricingDefaults(row: { booking?: string | null; etd?: s
   const date = String(row?.etd ?? '').slice(0,10)
   return { bookingNumber: current.bookingNumber || row?.booking?.trim() || '', etd: current.etd || (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''), carrier: current.carrier || (row?.carrierId && activeCarrierIds.includes(row.carrierId) ? row.carrierId : '') }
 }
-export function originLclPricingDimensions(lines: unknown) {
-  if (!Array.isArray(lines)) return []
-  return lines.flatMap(line => {
-    if (!line || typeof line !== 'object') return []
-    const lengthCm = Number(line.lengthCm), widthCm = Number(line.widthCm), heightCm = Number(line.heightCm)
-    return [lengthCm,widthCm,heightCm].every(n => Number.isFinite(n) && n > 0) ? [{lengthCm,widthCm,heightCm}] : []
-  })
-}
-
 /** One shared Origin layout, independent of modality and assigned team. Only the
  * field definitions select which operational cards exist. Keep classes literal for Tailwind. */
 export function originLayoutGroup(group: string) {

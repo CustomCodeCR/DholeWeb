@@ -2283,6 +2283,10 @@ function originCatalogFieldError(field: OriginField) {
 const originFlagOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Sí', value: 'true' }, { label: 'No', value: 'false' }]
 const originVolumeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'CBM', value: 'CBM' }, { label: 'CFT', value: 'CFT' }]
 function originInheritedCutoff(key: string): string {
+  if (originAirProfile.value && !originDetailsDraft.value.values[key]) {
+    if (key === 'airCargoCutoffAt') return String(openingData.value.sharedScheduleCargoCutoffAt || originDetailsBase.value.values.cargoCutoffAt || '')
+    if (key === 'cutoffSiAt') return String(openingData.value.sharedScheduleDocumentCutoffAt || '')
+  }
   if (!originPlanning.value.itineraryId || !originConsolidationApplicable.value) return ''
   const row = originSelectedItinerary.value
   if (key === 'cargoCutoffAt') return String(row ? row.cargoCutoffAt ?? '' : originPlanning.value.itineraryId === originPlanningBase.value.itineraryId ? openingData.value.sharedScheduleCargoCutoffAt ?? '' : '')
@@ -8032,7 +8036,7 @@ watch(() => route.query.commercialReview, value => {
                         :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
                         :searchable="field.type === 'catalog'" :disabled="originCatalogFieldBusy(field)"
                         @update:model-value="field.key === 'consolidationType' ? setOriginConsolidationType(String($event)) : originDetailsDraft.values[field.key] = String($event)" />
-                      <div v-else-if="originInheritedCutoff(field.key)" class="min-w-0">
+                      <div v-else-if="!originAirProfile && originInheritedCutoff(field.key)" class="min-w-0">
                         <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Itinerario</p>
                         <p class="text-sm font-semibold">{{ originFieldLabelValue(field) }}</p>
                       </div>
@@ -8041,12 +8045,12 @@ watch(() => route.query.commercialReview, value => {
                         @update:model-value="originDetailsDraft.values[field.key] = originCutoffValue(originDetailsDraft.values[field.key] ?? '', $event)" />
                       <div v-else-if="originInstantFields.includes(field.key)" class="min-w-0 space-y-2">
                         <DhInput :label="field.label.replace(' (fecha, hora y zona)', '')" type="datetime-local"
-                          :model-value="originInstantLocal(originDetailsDraft.values[field.key] ?? '')"
-                          @update:model-value="originDetailsDraft.values[field.key] = originInstantWithLocal(originDetailsDraft.values[field.key] ?? '', $event)" />
-                        <DhSelect label="Zona horaria (UTC)" :model-value="originInstantOffset(originDetailsDraft.values[field.key] ?? '')"
-                          :options="originInstantOffsetOptions(originDetailsDraft.values[field.key] ?? '')" :searchable="true"
-                          :disabled="!originInstantLocal(originDetailsDraft.values[field.key] ?? '')"
-                          @update:model-value="originDetailsDraft.values[field.key] = originInstantWithOffset(originDetailsDraft.values[field.key] ?? '', String($event))" />
+                          :model-value="originInstantLocal(originDetailsDraft.values[field.key] || originInheritedCutoff(field.key))"
+                          @update:model-value="originDetailsDraft.values[field.key] = originInstantWithLocal(originDetailsDraft.values[field.key] || originInheritedCutoff(field.key), $event)" />
+                        <DhSelect label="Zona horaria (UTC)" :model-value="originInstantOffset(originDetailsDraft.values[field.key] || originInheritedCutoff(field.key))"
+                          :options="originInstantOffsetOptions(originDetailsDraft.values[field.key] || originInheritedCutoff(field.key))" :searchable="true"
+                          :disabled="!originInstantLocal(originDetailsDraft.values[field.key] || originInheritedCutoff(field.key))"
+                          @update:model-value="originDetailsDraft.values[field.key] = originInstantWithOffset(originDetailsDraft.values[field.key] || originInheritedCutoff(field.key), String($event))" />
                       </div>
                       <div v-else-if="field.key === 'consolidationCutoffDate' && originPlanning.itineraryId" class="min-w-0">
                         <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Itinerario</p>

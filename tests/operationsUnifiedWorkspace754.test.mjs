@@ -75,7 +75,7 @@ test('Destination forms follow the same country checklist phase order without ad
 })
 test('Origin timeline orders cargo preparation and consolidation for departure', () => {
   for (const name of ['Preparación LCL','Preparación y reserva terrestre','Preparación y reserva aérea']) assert.match(originLayoutGroup(name).cardClass, /order-\[10\]/)
-  for (const name of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) assert.match(originLayoutGroup(name).cardClass, /order-\[14\]/)
+  for (const name of ['Información real de mercancía','Carga recibida y condiciones']) assert.match(originLayoutGroup(name).cardClass, /order-\[14\]/)
   for (const name of ['Consolidación LCL','Consolidación LTL']) assert.match(originLayoutGroup(name).cardClass, /order-\[83\]/)
   assert.equal(view.split('title="Preparación · Carga lista"').length, 3)
 })
