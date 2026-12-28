@@ -194,7 +194,9 @@ export interface OperationsCaseTabsV2 {
   destinationStages?: Array<{ stageId: string; countryCode: string; stageStatus: string }>
 }
 export interface OperationsCaseWorkspace {
-  summaryLegs?: Array<Pick<OperationsRouteOverviewLeg, 'id' | 'sequence' | 'fromLabel' | 'toLabel' | 'status' | 'estimatedDepartureAtUtc' | 'estimatedDepartureOffsetMinutes' | 'estimatedArrivalAtUtc' | 'estimatedArrivalOffsetMinutes' | 'actualDepartureAtUtc' | 'actualArrivalAtUtc'>>
+  summaryStages?: { id: string; kind: string; department: string; location: string; teamName: string | null;
+    status: string; startedAtUtc: string | null; completedAtUtc: string | null }[] | null
+  summaryLegs?: Array<Pick<OperationsRouteOverviewLeg, 'id' | 'sequence' | 'fromLabel' | 'toLabel' | 'status' | 'transportCode' | 'consolidationReference' | 'estimatedDepartureAtUtc' | 'estimatedDepartureOffsetMinutes' | 'estimatedArrivalAtUtc' | 'estimatedArrivalOffsetMinutes' | 'actualDepartureAtUtc' | 'actualArrivalAtUtc'>>
   caseId: string
   caseVersion?: number
   currentStageId?: string | null

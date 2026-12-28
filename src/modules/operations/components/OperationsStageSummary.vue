@@ -3,7 +3,7 @@ import { DhBadge } from '@/shared/components/atoms'
 import { DhCard } from '@/shared/components/molecules'
 
 interface StageSummary { id: string; label: string; team: string | null; status: string; started: string | null; completed: string | null }
-interface LegSummary { id: string; sequence: number; from: string; to: string; status: string; etd?: string | null; eta?: string | null; atd: string | null; ata: string | null }
+interface LegSummary { id: string; sequence: number; from: string; to: string; status: string; transport?: string; reference?: string | null; etd?: string | null; eta?: string | null; atd: string | null; ata: string | null }
 defineProps<{ stages: StageSummary[]; legs: LegSummary[] }>()
 </script>
 <template>
@@ -21,6 +21,7 @@ defineProps<{ stages: StageSummary[]; legs: LegSummary[] }>()
       <DhCard v-for="leg in [...legs].sort((a,b) => a.sequence - b.sequence)" :key="leg.id" :title="'Tramo ' + leg.sequence" padding="compact" class="min-w-0">
         <DhBadge variant="neutral">{{ leg.status }}</DhBadge>
         <p class="mt-2 break-words text-sm font-semibold">{{ leg.from }} → {{ leg.to }}</p>
+        <p v-if="leg.transport || leg.reference" class="break-words text-xs text-[var(--dh-text-muted)]">{{ [leg.transport, leg.reference].filter(Boolean).join(' · ') }}</p>
         <dl class="mt-2 grid grid-cols-2 gap-2 text-sm">
           <div><dt class="text-xs text-[var(--dh-text-muted)]">ETD</dt><dd>{{ leg.etd || 'Por definir' }}</dd></div>
           <div><dt class="text-xs text-[var(--dh-text-muted)]">ETA</dt><dd>{{ leg.eta || 'Por definir' }}</dd></div>
