@@ -57,7 +57,7 @@ test('opening states come from the backend and approval requires zero blockers',
   assert.ok(source.includes('operationsApi.previewOpeningCompleteness'))
   assert.ok(source.includes('serverBlockers.value > 0'))
   assert.ok(panel.includes('operationsApi.openingCompleteness'))
-  assert.ok(panel.includes('approval.value?.canApprove === true && approval.value.canTransfer'))
+  assert.ok(panel.includes('approval.value?.canApprove === true && !busy.value && !loadingApproval.value'))
   assert.ok(panel.includes("decision === 'APPROVED' && !readyToApprove.value"))
   assert.ok(panel.includes(':disabled="!readyToApprove"'))
   assert.match(panel, /watch\(\[\(\) => props.version, \(\) => props.approvalRevision\]/)
