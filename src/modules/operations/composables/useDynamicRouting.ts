@@ -20,6 +20,10 @@ function failure(cause: unknown): string {
   const labels: Record<number, string> = {401:'La sesión expiró.',403:'Acción no autorizada o preparación dinámica no habilitada.',404:'La ruta o etapa ya no está disponible.',409:'El servidor rechazó el cambio por estado, checklist o versión. Consulta la ruta actualizada.',400:'El servidor rechazó los datos enviados.'}
   return (labels[cause.status ?? 0] || 'No se pudo consultar o guardar la ruta.') + (cause.code ? ' · '+cause.code : '')
 }
+export const isDirectAirDocumentCheck = (stage: RoutingStage, check: RoutingCheck) =>
+  stage.department === 'COORDINACION_ORIGEN' && stage.plan.transport === 'AIR' && ['AIR', 'AIRCONSOL', 'LCL'].includes(stage.plan.shipment ?? '') &&
+  check.code === 'ORIGIN_2027_ORIGIN_DOCUMENTS'
+
 export function useDynamicRouting(deps: Dependencies) {
   const api = deps.api ?? operationsApi
   const state = reactive({
@@ -144,8 +148,9 @@ export function useDynamicRouting(deps: Dependencies) {
     if(action==='CHECK' && check) {
       if(check.automatic || check.transitionOnly || completed === !!check.completedBy) return
       const k=checkKey(stage,check), evidence=state.evidence[k]?.trim(), actual=state.actual[k]
-      if(completed && (!evidence || (check.requiresActual && (!actual || !Number.isFinite(Date.parse(actual)))))) return
-      fields = { ruleCode:check.code, completed, ...(completed ? { evidence,
+      const direct = isDirectAirDocumentCheck(stage, check)
+      if(completed && !direct && (!evidence || (check.requiresActual && (!actual || !Number.isFinite(Date.parse(actual)))))) return
+      fields = { ruleCode:check.code, completed, ...(completed && !direct ? { evidence,
         ...(check.requiresActual && actual ? {actualAt:new Date(actual).toISOString()} : {}) } : {}) }
     } else if(action==='ASSIGN') {
       const userId=state.assignee[stage.id]; if (!userId || !stage.assignmentOptions?.includes(userId)) return
