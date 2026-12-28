@@ -46,6 +46,8 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean, picku
   return [...base, ...additions.filter(group => group.fields.length)]
 }
 
+export const consolidatedCargo = (mode: string) => ['LCL', 'LTL', 'AIRCONSOL'].includes(mode.toUpperCase())
+
 function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
   if (mode === 'AIR' || mode === 'AIRCONSOL') return [
     { title: 'Preparación y reserva aérea', fields: [
@@ -57,13 +59,10 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('airPickupProvider', 'Proveedor de recolección (si aplica)'), f('airCargoReceivedDate', 'Fecha de recepción efectiva', 'date'),
       f('whs', 'WHS (si aplica)', 'catalog'), f('warehouseEntryDate', 'Fecha de ingreso a WHS', 'date'),
     ] },
-    { title: 'Mercancía y dimensiones', fields: [
+    { title: 'Información real de mercancía', fields: [
       f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
-      f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number'),
+      ...(mode === 'AIR' ? [f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number')] : []),
       f('cargoDescription', 'Descripción de carga'), f('dangerousGoods', 'Mercancía peligrosa', 'flag'), f('airRestrictions', 'Restricciones aéreas'), f('airDgAccepted', 'Aceptación de mercancía peligrosa', 'flag'),
-    ] },
-    { title: 'Peso cobrable aéreo', fields: [
-      f('airVolumetricDivisor', 'Divisor del proveedor (cm³/kg)', 'number'), f('airChargeableWeightKg', 'Peso cobrable confirmado (kg)', 'number'), f('airWeightBasis', 'Condición tarifaria / evidencia'),
     ] },
     { title: 'Vuelo y conexiones', fields: [
       f('flight', 'Número de vuelo'), f('airConnectionAirport', 'Aeropuerto de conexión (si aplica)', 'catalog'), f('tracking', 'Referencia de tracking'),
@@ -381,7 +380,7 @@ export function originLayoutGroup(group: string) {
   const titles: Record<string, string> = {
     'Consolidación LCL': 'Control de consolidación', 'Consolidación LTL': 'Control de consolidación',
     'Coordinación de bodega': 'Recepción de mercancía en WHS',
-    'Carga recibida y condiciones': 'Información real de mercancía', 'Mercancía y dimensiones': 'Información real de mercancía',
+    'Carga recibida y condiciones': 'Información real de mercancía',
     'Documentación LCL': 'Documentación y seguimiento', 'Referencias documentales terrestres': 'Documentación y seguimiento',
     'Guías aéreas': 'Documentación y seguimiento',
     'Preparación y reserva terrestre': 'Preparación y reserva', 'Preparación y reserva aérea': 'Preparación y reserva',
@@ -398,7 +397,6 @@ export function originLayoutGroup(group: string) {
     'USA · Pickup y entrega local': 'order-[14] 2xl:col-span-2', 'USA · Seguimiento terrestre': 'order-[62] 2xl:col-span-2',
     'Seguimiento terrestre': 'order-[62] 2xl:col-span-2', 'Equipos y contenedores': 'order-[15] 2xl:col-span-2',
     'Información real de mercancía': 'order-[14] 2xl:col-span-2', 'Carga recibida y condiciones': 'order-[14] 2xl:col-span-2',
-    'Mercancía y dimensiones': 'order-[14] 2xl:col-span-2', 'Peso cobrable aéreo': 'order-[15] 2xl:col-span-2',
     'Documentación y seguimiento': 'order-[80] 2xl:col-span-2', 'Documentación LCL': 'order-[80] 2xl:col-span-2',
     'Referencias documentales terrestres': 'order-[80] 2xl:col-span-2', 'Guías aéreas': 'order-[80] 2xl:col-span-2',
   }

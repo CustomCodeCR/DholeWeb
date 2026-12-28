@@ -26,9 +26,12 @@ import {
   type CargoSnapshot,
 } from '../utils/cargoDetail'
 
+import { consolidatedCargo } from '../utils/originOperationalFields'
+
 const props = defineProps<{
   caseId: string
   version: number
+  shipment?: string
   refreshKey?: number
   mode: 'summary' | 'edit' | 'read'
   aperture?: boolean
@@ -93,7 +96,7 @@ const formMeasures = ref<Record<MeasureField, { value: string; unit: string; isT
 })
 const opts = (values: string[]) => values.map((value) => ({ value, label: value }))
 const isFull = computed(() => fullCargo(snapshot.value?.modality || ''))
-const isAir = computed(() => snapshot.value?.modality === 'AIR')
+const showDimensions = computed(() => !consolidatedCargo(props.shipment || snapshot.value?.modality || ''))
 const supported = computed(() =>
   ['FCL', 'FTL', 'LCL', 'LTL', 'AIR'].includes(snapshot.value?.modality || ''),
 )
@@ -234,7 +237,7 @@ type TableRow = CargoCalculatedLine & { id: string }
 const columns = computed<DhTableColumn<TableRow>[]>(() => [
   { key: 'goods', label: 'Mercancía / CABYS' },
   { key: 'packages', label: 'Bultos' },
-  { key: 'dimensions', label: 'Dimensiones unitarias (opcionales)' },
+  ...(showDimensions.value ? [{ key: 'dimensions', label: 'Dimensiones unitarias (opcionales)' }] : []),
   { key: 'gross', label: 'Peso bruto total' },
   { key: 'volume', label: 'Volumen total' },
   ...(!isFull.value ? [{ key: 'stackable', label: 'Estibable' }] : []),
@@ -553,7 +556,7 @@ async function save(lines: CargoLine[], confirm = false) {
       return true
     }
     pendingConfirmation.value = false
-    snapshot.value = previewCargoSnapshot(snapshot.value, lines)
+    snapshot.value = previewCargoSnapshot(snapshot.value, lines, !showDimensions.value)
     return true
   }
   if (props.draft) {
@@ -748,7 +751,7 @@ function buildLine(): CargoLine | null {
     return null
   const d = dim.value
   const optionalNumber = (value: string) => (value.trim() ? Number(value) : null)
-  const size = [d.length, d.width, d.height, d.unit].some((v) => v.trim())
+  const size = !showDimensions.value ? editor.value.size : [d.length, d.width, d.height, d.unit].some((v) => v.trim())
     ? {
         length: optionalNumber(d.length),
         width: optionalNumber(d.width),
@@ -757,7 +760,7 @@ function buildLine(): CargoLine | null {
       }
     : null
   if (
-    size &&
+    showDimensions.value && size &&
     ([size.length, size.width, size.height].some(
       (v) => v != null && (!Number.isFinite(v) || v <= 0 || v > 1e6),
     ) ||
@@ -790,14 +793,14 @@ function buildLine(): CargoLine | null {
 }
 const dimensionsComplete = computed(
   () =>
-    !!dim.value.unit &&
+    showDimensions.value && !!dim.value.unit &&
     [dim.value.length, dim.value.width, dim.value.height].every(
       (v) => v.trim() && Number.isFinite(Number(v)) && Number(v) > 0,
     ),
 )
 const preview = computed(() => {
   const line = buildLine()
-  return line ? previewCargo(line) : null
+  return line ? previewCargo(line, !showDimensions.value) : null
 })
 const confirmationIssues = computed(() => {
   if (!snapshot.value) return []
@@ -806,21 +809,6 @@ const confirmationIssues = computed(() => {
     return ['Actualice el expediente o espere a que termine el guardado.']
   if (!hasTeam.value) return ['Seleccione el equipo responsable.']
   return cargoConfirmationIssues(snapshot.value)
-})
-const airPreview = computed(() => {
-  if (!isAir.value || !preview.value || !snapshot.value) return null
-  const rows = upsertCargoLine(allLines.value, preview.value.line).map(previewCargo)
-  const gross = rows.every((row) => row.grossKg != null)
-    ? rows.reduce((sum, row) => sum + row.grossKg!, 0)
-    : null
-  const volume = rows.every((row) => row.volumeCbm != null)
-    ? rows.reduce((sum, row) => sum + row.volumeCbm!, 0)
-    : null
-  const volumetric = volume == null ? null : (volume * 1e6) / snapshot.value.airFactor
-  return {
-    volumetric,
-    chargeable: gross != null && volumetric != null ? Math.max(gross, volumetric) : null,
-  }
 })
 async function addLine(equipmentId: string | null) {
   if (editor.value) {
@@ -941,18 +929,13 @@ function canReorder(id: string, direction: -1 | 1) {
             {{ format(displayedSnapshot.totals.volumeCft) }} CFT
           </dd>
         </div>
-        <div v-if="isAir">
-          <dt class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico</dt>
-          <dd class="font-bold">{{ format(displayedSnapshot.totals?.volumetricKg) }} kg</dd>
-        </div>
         <div v-if="!isFull && displayedSnapshot.totals?.chargeableVolumeCbm != null">
           <dt class="text-xs text-[var(--dh-text-muted)]">Volumen cobrable</dt>
           <dd class="font-bold">{{ format(displayedSnapshot.totals.chargeableVolumeCbm) }} CBM</dd>
         </div>
-        <div v-if="!isFull && displayedSnapshot.totals?.chargeableKg != null">
+        <div v-if="!isFull && displayedSnapshot.modality !== 'AIR' && displayedSnapshot.totals?.chargeableKg != null">
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso cobrable</dt>
           <dd class="font-bold">{{ format(displayedSnapshot.totals?.chargeableKg) }} kg</dd>
-          <dd v-if="isAir" class="text-xs">Factor {{ format(displayedSnapshot.airFactor) }}</dd>
         </div>
       </dl>
       <p
@@ -1436,7 +1419,7 @@ function canReorder(id: string, direction: -1 | 1) {
               @update:model-value="formMeasures[field].unit = String($event)"
             />
           </div>
-          <div class="grid gap-2 sm:grid-cols-4">
+          <div v-if="showDimensions" class="grid gap-2 sm:grid-cols-4">
             <DhInput
               v-model="dim.length"
               label="Largo unitario (opcional)"
@@ -1490,10 +1473,6 @@ function canReorder(id: string, direction: -1 | 1) {
             <p>
               Volumen: {{ format(preview.volumeCbm) + ' ' + 'CBM' }} ·
               {{ format(preview.volumeCft) + ' ' + 'CFT' }}
-            </p>
-            <p v-if="airPreview">
-              Total aéreo estimado: volumétrico {{ format(airPreview.volumetric) }} kg · cobrable
-              {{ format(airPreview.chargeable) }} kg
             </p>
           </div>
           <div class="flex flex-wrap justify-end gap-2">
