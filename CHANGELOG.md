@@ -1,3 +1,7 @@
+## [7.47.6] - 2026-12-28
+
+- Usa la decisión de Operations para habilitar la aprobación y muestra el equipo receptor y los requisitos pendientes.
+
 ## [7.47.5] - 2026-12-28
 
 - Actualiza la versión de revisión y explica los requisitos de ruta y checklist al aprobar Aperturas.

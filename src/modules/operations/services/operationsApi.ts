@@ -164,6 +164,15 @@ export interface ValidationPair {
   caseVersion?: number
   canAssign?: boolean
   reviewBlockedReason?: string | null
+  approval?: {
+    canApprove: boolean
+    canTransfer: boolean
+    receiver: { id: string; kind: string; department: string; teamId: string | null; teamName: string | null } | null
+    missingFields: string[]
+    pendingCodes: string[]
+    blocker: string | null
+    reviewReasons: string[]
+  } | null
   stage: { id: string; status: string; teamId: string | null }
   requiredReviewers: number
   validators: OperationsValidator[]
