@@ -1,3 +1,7 @@
+## [7.47.3] - 2026-12-28
+
+- Optimiza los PNG de firmas para descarga y portapapeles con un límite de 250.000 bytes.
+
 ## [7.47.2] - 2026-12-28
 
 - Unifica Preparación y reserva, retira dimensiones de consolidados y peso cobrable aéreo, y permite verificar guías aéreas directamente.
