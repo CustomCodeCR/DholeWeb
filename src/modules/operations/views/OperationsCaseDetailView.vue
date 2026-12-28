@@ -557,6 +557,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', protectCustomerStatusUnload)
   resetCustomerStatus()
 })
+const openingApprovalRevision = ref(0)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const selectedRoutingStage = ref<RoutingStage | null>(null)
 const selectedRoutingId = computed(() => selectedRoutingStage.value?.id)
@@ -837,6 +838,7 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
   try {
     await action(id)
     if (caseId.value !== id || record.value?.id !== id) return
+    if (openingTask) openingApprovalRevision.value++
     done?.()
     const response = await operationsApi.collaboration(id)
     if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
@@ -6210,6 +6212,7 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
       ? [change.costLineId] : []
     return refreshCostProjection(lineIds, version)
   }
+  if (selectedTab.value === 'APERTURAS' && hasAperturePanel.value) openingApprovalRevision.value++
   if (routingViewAllowed.value) void routing.refresh()
   cargoRefreshKey.value++
   void refreshDocumentProjection()
@@ -8766,7 +8769,8 @@ watch(() => route.query.commercialReview, value => {
         :case-id="record.id"
         :version="record.version"
         :can-edit="canEditSummary"
-        :checklist-gate="stageChecklistGate"
+        :approval-revision="openingApprovalRevision"
+        :checklist-tasks="collaborationTasks"
         @updated="load(true)"
         @approved="onApertureApproved"
       />
