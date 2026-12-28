@@ -14,6 +14,7 @@ import { operationsApi } from '../services/operationsApi'
 import {
   cargoConfirmationIssues,
   fullCargo,
+  consolidatedCargo,
   previewCargo,
   previewCargoSnapshot,
   type CargoEdit,
@@ -25,8 +26,6 @@ import {
   type CargoMeasurement,
   type CargoSnapshot,
 } from '../utils/cargoDetail'
-
-import { consolidatedCargo } from '../utils/originOperationalFields'
 
 const props = defineProps<{
   caseId: string
@@ -96,7 +95,9 @@ const formMeasures = ref<Record<MeasureField, { value: string; unit: string; isT
 })
 const opts = (values: string[]) => values.map((value) => ({ value, label: value }))
 const isFull = computed(() => fullCargo(snapshot.value?.modality || ''))
-const showDimensions = computed(() => !consolidatedCargo(props.shipment || snapshot.value?.modality || ''))
+const showDimensions = computed(
+  () => !consolidatedCargo(props.shipment || snapshot.value?.modality || ''),
+)
 const supported = computed(() =>
   ['FCL', 'FTL', 'LCL', 'LTL', 'AIR'].includes(snapshot.value?.modality || ''),
 )
@@ -237,7 +238,9 @@ type TableRow = CargoCalculatedLine & { id: string }
 const columns = computed<DhTableColumn<TableRow>[]>(() => [
   { key: 'goods', label: 'Mercancía / CABYS' },
   { key: 'packages', label: 'Bultos' },
-  ...(showDimensions.value ? [{ key: 'dimensions', label: 'Dimensiones unitarias (opcionales)' }] : []),
+  ...(showDimensions.value
+    ? [{ key: 'dimensions', label: 'Dimensiones unitarias (opcionales)' }]
+    : []),
   { key: 'gross', label: 'Peso bruto total' },
   { key: 'volume', label: 'Volumen total' },
   ...(!isFull.value ? [{ key: 'stackable', label: 'Estibable' }] : []),
@@ -751,16 +754,19 @@ function buildLine(): CargoLine | null {
     return null
   const d = dim.value
   const optionalNumber = (value: string) => (value.trim() ? Number(value) : null)
-  const size = !showDimensions.value ? editor.value.size : [d.length, d.width, d.height, d.unit].some((v) => v.trim())
-    ? {
-        length: optionalNumber(d.length),
-        width: optionalNumber(d.width),
-        height: optionalNumber(d.height),
-        unit: d.unit || null,
-      }
-    : null
+  const size = !showDimensions.value
+    ? editor.value.size
+    : [d.length, d.width, d.height, d.unit].some((v) => v.trim())
+      ? {
+          length: optionalNumber(d.length),
+          width: optionalNumber(d.width),
+          height: optionalNumber(d.height),
+          unit: d.unit || null,
+        }
+      : null
   if (
-    showDimensions.value && size &&
+    showDimensions.value &&
+    size &&
     ([size.length, size.width, size.height].some(
       (v) => v != null && (!Number.isFinite(v) || v <= 0 || v > 1e6),
     ) ||
@@ -793,7 +799,8 @@ function buildLine(): CargoLine | null {
 }
 const dimensionsComplete = computed(
   () =>
-    showDimensions.value && !!dim.value.unit &&
+    showDimensions.value &&
+    !!dim.value.unit &&
     [dim.value.length, dim.value.width, dim.value.height].every(
       (v) => v.trim() && Number.isFinite(Number(v)) && Number(v) > 0,
     ),
@@ -933,7 +940,13 @@ function canReorder(id: string, direction: -1 | 1) {
           <dt class="text-xs text-[var(--dh-text-muted)]">Volumen cobrable</dt>
           <dd class="font-bold">{{ format(displayedSnapshot.totals.chargeableVolumeCbm) }} CBM</dd>
         </div>
-        <div v-if="!isFull && displayedSnapshot.modality !== 'AIR' && displayedSnapshot.totals?.chargeableKg != null">
+        <div
+          v-if="
+            !isFull &&
+            displayedSnapshot.modality !== 'AIR' &&
+            displayedSnapshot.totals?.chargeableKg != null
+          "
+        >
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso cobrable</dt>
           <dd class="font-bold">{{ format(displayedSnapshot.totals?.chargeableKg) }} kg</dd>
         </div>

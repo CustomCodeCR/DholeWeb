@@ -46,8 +46,6 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean, picku
   return [...base, ...additions.filter(group => group.fields.length)]
 }
 
-export const consolidatedCargo = (mode: string) => ['LCL', 'LTL', 'AIRCONSOL'].includes(mode.toUpperCase())
-
 function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
   if (mode === 'AIR' || mode === 'AIRCONSOL') return [
     { title: 'Preparación y reserva aérea', fields: [
