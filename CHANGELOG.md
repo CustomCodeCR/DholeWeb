@@ -2,6 +2,10 @@
 
 - Optimiza los PNG de firmas para descarga y portapapeles con un límite de 250.000 bytes.
 
+## [7.47.4] - 2026-12-28
+
+- Restablece el checklist lateral y la aprobación y transferencia de Aperturas según el backend.
+
 ## [7.47.2] - 2026-12-28
 
 - Unifica Preparación y reserva, retira dimensiones de consolidados y peso cobrable aéreo, y permite verificar guías aéreas directamente.
