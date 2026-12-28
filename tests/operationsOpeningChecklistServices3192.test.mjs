@@ -21,7 +21,7 @@ test('editable openings add catalog services through versioned commercial comman
 test('opening manual checklist uses only active Aperturas tasks and versioned completion', () => {
   assert.match(opening, /snapshot\.openingStages\?\.includes\(task.caseStageId\)/)
   assert.match(opening, /snapshot\.stageChecklistGates\?\.some/)
-  assert.match(opening, /!task\.automaticTrigger && task\.ruleCode !== 'OPENING_REVIEW'/)
+  assert.match(opening, /task\.canComplete === true/)
   assert.match(opening, /operationsApi\.completeCollaborationTask\(id, task\.id, \{ expectedVersion: task\.version, completed: task\.status !== 'COMPLETED' \}\)/)
   assert.match(opening, /@click="toggleOpeningTask\(task\)"/)
   assert.match(opening, /useOperationsCaseRealtime\(editingId/)
