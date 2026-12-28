@@ -161,6 +161,7 @@ export interface ApertureRow {
   validators: OperationsValidator[]
 }
 export interface ValidationPair {
+  caseVersion?: number
   canAssign?: boolean
   reviewBlockedReason?: string | null
   stage: { id: string; status: string; teamId: string | null }
