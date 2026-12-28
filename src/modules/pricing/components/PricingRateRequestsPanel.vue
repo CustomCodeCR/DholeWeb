@@ -368,7 +368,8 @@ async function readOperationsReviews(): Promise<OperationsReview[]> {
   let lastPage = 1
   do {
     const response = await fetchClient<OperationsReviewPage>(
-      `/api/pricing/operations-reviews/?activeOnly=true&pendingWorkOnly=true&page=${page}&pageSize=100`, { method: 'GET' })
+      `/api/pricing/operations-reviews/?activeOnly=true&pendingWorkOnly=true&page=${page}&pageSize=100`,
+      { method: 'GET', headers: { 'Cache-Control': 'no-cache' } })
     if (!Array.isArray(response.items) || !Number.isFinite(response.total) || response.pageSize <= 0)
       throw new Error('Respuesta inválida de revisiones de Operations.')
     for (const item of response.items) {
@@ -383,7 +384,8 @@ async function readOperationsReviews(): Promise<OperationsReview[]> {
 async function load() {
   const generation = ++loadSequence
   const user = authStore.userId
-  const current = () => generation === loadSequence && user === authStore.userId
+  const session = authStore.sessionId
+  const current = () => generation === loadSequence && user === authStore.userId && session === authStore.sessionId
   loading.value = true
   opsReviewError.value = ''; sellerRequestError.value = ''
   if (!props.sellerAccess) requests.value = []
@@ -745,7 +747,7 @@ function handleCompletedRequest() {
 
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load })
 function recoverRequests() { void load() }
-watch([() => authStore.userId, () => props.sellerAccess, () => props.operationsAccess], () => {
+watch([() => authStore.userId, () => authStore.sessionId, () => props.sellerAccess, () => props.operationsAccess], () => {
   requests.value = []; operationsReviews.value = []; void load()
 })
 onMounted(async () => {

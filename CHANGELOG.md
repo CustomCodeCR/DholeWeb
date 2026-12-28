@@ -1,3 +1,7 @@
+## [7.46.9] - 2026-12-27
+
+- Revalida las solicitudes y contadores de Pricing con el estado persistido de cada sesión.
+
 ## [7.46.8] - 2026-12-27
 
 - Presenta las diferencias sin enviar por separado de la solicitud pendiente de Pricing.
