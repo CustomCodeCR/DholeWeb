@@ -23,9 +23,11 @@ const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CO
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
 const approval = computed(() => pair.value?.approval)
-const openingRoutingMessage = (reason: string) => routingReviewMessage(reason, 'Revisa los datos del itinerario antes de transferir.')
+const missingFields = computed(() => approval.value?.missingFields ?? completeness.value?.missingFields ?? [])
+const openingRoutingMessage = (reason: string) => routingReviewMessage(reason, reason)
 const loadingApproval = ref(false)
-const readyToApprove = computed(() => approval.value?.canApprove === true && approval.value.canTransfer && !loadingApproval.value)
+const busy = ref(false)
+const readyToApprove = computed(() => approval.value?.canApprove === true && !busy.value && !loadingApproval.value)
 const checklistTitles: Record<string, string> = {
   OPENING_REVIEW: 'Revisar datos y referencias de la apertura',
   OPENING_2027_INITIAL_DOCS: 'Validar documentación inicial del trámite',
@@ -40,11 +42,12 @@ const checklistReason = (code: string) =>
     'Completa la actividad pendiente en el checklist de Aperturas (' + code + ').')
 const approvalMessages = computed(() => {
   const current = approval.value
-  if (loadingApproval.value) return ['Verificando los requisitos de aprobación.']
-  if (!current) return ['No se pudo verificar la disponibilidad de la aprobación.']
-  const messages = current.missingFields.map(openingFieldLabel)
-    .concat(current.pendingCodes.map(checklistReason))
-    .concat((current.reviewReasons || []).map(openingRoutingMessage))
+  const messages = []
+  if (busy.value) messages.push('Hay una decisión o asignación de Aperturas en curso.')
+  if (loadingApproval.value) messages.push('Consultando los requisitos de aprobación.')
+  if (!current) return loadingApproval.value ? messages : [...messages, 'El endpoint de validación no devolvió la elegibilidad para este revisor.']
+  messages.push(...current.missingFields.map(openingFieldLabel), ...current.pendingCodes.map(checklistReason),
+    ...(current.reviewReasons || []).map(openingRoutingMessage))
   if (current.blocker && !['APERTURE_MISSING_REQUIRED_FIELDS', 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE'].includes(current.blocker) &&
     !(current.blocker === 'ROUTING_PLAN_REVIEW_REQUIRED' && current.reviewReasons?.length))
     messages.push(blockerMessage(current.blocker))
@@ -59,7 +62,6 @@ const reviewBlockedMessage = computed(() => {
     default: return 'La validación corresponde a otro revisor. Solicita al responsable o a un supervisor autorizado que la apruebe.'
   }
 })
-const busy = ref(false)
 const error = ref('')
 const comment = ref('')
 let sequence = 0
@@ -180,7 +182,7 @@ function label(status: string) { return operationsLabel(status) }
       <DhCard v-if="completeness" padding="sm" class="min-w-0 space-y-2" aria-live="polite">
         <p class="text-sm font-bold">Estados individuales de validación</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Campos obligatorios completos' }}</DhBadge>
+          <DhBadge :variant="missingFields.length ? 'danger' : 'success'">{{ missingFields.length ? missingFields.length + ' campos bloqueantes' : 'Campos obligatorios completos' }}</DhBadge>
           <RouterLink v-if="pair.canEditOpening === true" :to="{ name: 'operations-case-edit', params: { id: caseId } }"><DhButton size="sm" :icon="Pencil"  :label="readyToApprove ? 'Modificar datos de apertura' : 'Completar datos de apertura'" /></RouterLink>
         </div>
         <DhTabs v-model="group" :items="groups" aria-label="Estados de validación de Aperturas" />
@@ -196,9 +198,6 @@ function label(status: string) { return operationsLabel(status) }
         <span class="dh-timeline-number">{{ completeness ? '02' : '01' }}</span><h2 class="text-base font-bold">Validación de Aperturas</h2>
       </div>
       <DhCard padding="sm" class="min-w-0">
-      <ul v-if="myPendingReview && !readyToApprove" role="status" class="mb-2 list-disc pl-5 text-sm text-[var(--dh-text-muted)]">
-        <li v-for="message in approvalMessages" :key="message">{{ message }}</li>
-      </ul>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura lista para transferir.</p>
       <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ approval?.receiver?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
@@ -221,6 +220,9 @@ function label(status: string) { return operationsLabel(status) }
             <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy || loadingApproval" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || approval?.canRequestChanges === false || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
+          <ul v-if="!readyToApprove" role="status" class="list-disc pl-5 text-sm text-[var(--dh-text-muted)]">
+            <li v-for="message in approvalMessages" :key="message">{{ message }}</li>
+          </ul>
         </div>
       </div>
       </DhCard>

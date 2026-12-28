@@ -1,3 +1,7 @@
+## [7.47.9] - 2026-12-28
+
+- Usa la elegibilidad de Operations y muestra debajo de la aprobación los requisitos concretos y el estado de la solicitud.
+
 ## [7.47.8] - 2026-12-28
 
 - Actualiza la elegibilidad de Aperturas al registrar un requisito o recibir una notificación y muestra los motivos concretos que devuelve Operations.
