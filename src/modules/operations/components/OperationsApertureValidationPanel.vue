@@ -8,10 +8,10 @@ import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness } from '../services/operationsApi'
 
-const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; checklistReady?: boolean }>()
+const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; checklistGate: (stageId: string) => { canAdvance: boolean; pendingCount: number } | undefined }>()
 const emit = defineEmits<{ updated: []; approved: [assigned: boolean] }>()
 const auth = useAuthStore()
-const canAssign = computed(() => pair.value?.canAssign ?? (auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage')))
+const canAssign = computed(() => pair.value?.canAssign === true)
 const pair = ref<ValidationPair | null>(null)
 const completeness = ref<OpeningCompleteness | null>(null)
 const group = ref('PENDIENTE_BLOQUEANTE')
@@ -20,7 +20,8 @@ const apertureFields = computed(() => (completeness.value?.fields || []).filter(
 const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({key:status,label:openingStatusLabel(status) + ' (' + apertureFields.value.filter(f => f.completionStatus === status).length + ')'})))
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
-const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && props.checklistReady === true &&
+const gate = computed(() => pair.value ? props.checklistGate(pair.value.stage.id) : undefined)
+const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && gate.value?.canAdvance === true &&
   !completeness.value.routing?.reviewReasons?.length))
 const reviewBlockedMessage = computed(() => {
   if (!pair.value || myPendingReview.value) return ''
@@ -116,9 +117,11 @@ function label(status: string) { return operationsLabel(status) }
         <span class="dh-timeline-number">{{ completeness ? '02' : '01' }}</span><h2 class="text-base font-bold">Validación de Aperturas</h2>
       </div>
       <DhCard padding="sm" class="min-w-0">
-      <p v-if="!checklistReady" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa el checklist del equipo de Aperturas antes de aprobar. La revisión final se registra automáticamente al aprobar.</p>
+      <p v-if="myPendingReview && gate?.pendingCount" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa los requisitos pendientes del checklist de Aperturas antes de transferir.</p>
+      <p v-if="myPendingReview && !gate" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudo verificar el checklist de Aperturas.</p>
+      <p v-if="myPendingReview && completeness?.routing?.reviewReasons?.length" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">La ruta requiere revisión antes de transferir.</p>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ completeness?.routing?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>
@@ -136,7 +139,7 @@ function label(status: string) { return operationsLabel(status) }
           <p v-if="validator.supervisoryReview" class="text-xs text-[var(--dh-text-muted)]">Aprobación supervisora: se auditará tu identidad y se conservará el revisor asignado.</p>
           <DhTextarea v-model="comment" label="Observación de validación" :rows="2" />
           <div class="mt-2 flex flex-wrap gap-2">
-            <DhButton size="sm" label="Aprobar apertura" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
+            <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>
