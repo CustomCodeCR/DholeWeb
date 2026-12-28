@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Copy, Download, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
-import { DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, DhConfirmDialog, type DhTableColumn } from '@/shared/components/molecules'
 import { DhModal } from '@/shared/components/organisms'
 import { useLocale } from '@/core/stores/locale'
@@ -10,6 +10,7 @@ import { ApiError } from '@/core/api/apiErrorHandler'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { SignatureService, type SignatureRecord } from '@/modules/marketing/signatures/signatureService'
+import { signaturePngMaxBytes } from '@/modules/marketing/signatures/signaturePng'
 import type { SignatureData, SignatureResolution, createSignatureRenderer } from '@/modules/marketing/signatures/signatureRenderer'
 
 const locale = useLocale()
@@ -36,7 +37,13 @@ const editable = computed(() => revision.value ? canDetail.value && canEdit.valu
 const canvas = ref<HTMLCanvasElement | null>(null)
 const resolution = ref<string | number>(4096)
 const ready = ref(false), previewError = ref('')
-const canExport = computed(() => canView.value && canDetail.value && revision.value > 0 && !dirty.value && ready.value && !saving.value && !exporting.value)
+const canPrepare = computed(() => open.value && canView.value && canDetail.value && revision.value > 0 && !dirty.value && ready.value && !saving.value)
+const preparedPng = ref<Blob | null>(null)
+const preparing = ref(false), exportError = ref('')
+const pngSize = computed(() => new Intl.NumberFormat(locale.locale, {
+  minimumFractionDigits: 3, maximumFractionDigits: 3,
+}).format((preparedPng.value?.size ?? 0) / 1000))
+const canExport = computed(() => canPrepare.value && !!preparedPng.value && !exporting.value)
 const renderer = ref<Awaited<ReturnType<typeof createSignatureRenderer>> | null>(null)
 let listSequence = 0, canvasSequence = 0, detailSequence = 0
 const columns = computed<DhTableColumn<SignatureRecord>[]>(() => [
@@ -172,22 +179,38 @@ watch(canvas, async (element) => {
   }
 }, { flush: 'post' })
 watch(form, data => renderer.value?.render(data), { deep: true })
-async function exportPng(copy: boolean) {
+watch([canPrepare, renderer, resolution, initial, recordId, revision], async (_, __, onCleanup) => {
+  preparedPng.value = null
+  exportError.value = ''
+  preparing.value = false
   const engine = renderer.value
-  if (!engine || !canExport.value || !valid()) return
-  const width = Number(resolution.value) as SignatureResolution
-  if (![4096,2048,1600].includes(width)) return
+  if (!engine || !canPrepare.value) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  preparing.value = true
+  try {
+    const png = await engine.png({ ...form.value }, Number(resolution.value) as SignatureResolution, controller.signal)
+    if (!controller.signal.aborted) preparedPng.value = png
+  } catch {
+    if (!controller.signal.aborted) exportError.value = tr('No se pudo preparar el PNG.', 'Could not prepare the PNG.')
+  } finally {
+    if (!controller.signal.aborted) preparing.value = false
+  }
+})
+async function exportPng(copy: boolean) {
+  const png = preparedPng.value
+  if (!png || png.size > signaturePngMaxBytes || !canExport.value || !valid()) return
   const savedData = { ...form.value }
   exporting.value = true
   try {
-    const png = engine.png(savedData, width)
     if (copy) {
       if (!navigator.clipboard || !window.ClipboardItem) throw new Error('Clipboard unavailable')
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
       toast.success(tr('Firma copiada.', 'Signature copied.'))
     } else {
       const { signatureFilename } = await import('@/modules/marketing/signatures/signatureRenderer')
-      const url = URL.createObjectURL(await png)
+      if (!canPrepare.value || preparedPng.value !== png) return
+      const url = URL.createObjectURL(png)
       const a = document.createElement('a')
       a.href = url; a.download = signatureFilename(savedData); a.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 3000)
@@ -195,7 +218,6 @@ async function exportPng(copy: boolean) {
   } catch (error) { toast.backendError(error, tr('No se pudo exportar. Utiliza Descargar PNG.', 'Could not export. Use Download PNG.')) }
   finally { exporting.value = false }
 }
-watch([page, pageSize, search], () => void load())
 function clearDetail() {
   ++detailSequence
   detailLoading.value = false
@@ -249,6 +271,9 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; ++detailSequence; wind
         <canvas ref="canvas" class="block h-auto w-full" width="2048" height="689" role="img" :aria-label="tr('Vista previa de la firma','Signature preview')" />
         <p v-if="previewError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ previewError }}</p>
         <DhSelect v-model="resolution" :options="resolutions" :label="tr('Resolución PNG','PNG resolution')" :disabled="exporting" />
+        <DhBadge v-if="preparing || preparedPng || exportError" role="status" :variant="exportError ? 'danger' : 'neutral'">
+          {{ exportError || (preparing ? tr('Optimizando PNG…', 'Optimizing PNG…') : tr('Peso final', 'Final size') + ' · ' + pngSize + ' KB') }}
+        </DhBadge>
         <div class="flex flex-wrap gap-2">
           <DhButton :label="tr('Copiar imagen','Copy image')" :icon="Copy" variant="secondary" :disabled="!canExport" @click="exportPng(true)" />
           <DhButton :label="tr('Descargar PNG','Download PNG')" :icon="Download" :disabled="!canExport" @click="exportPng(false)" />

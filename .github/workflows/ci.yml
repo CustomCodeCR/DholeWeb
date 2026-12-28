@@ -20,6 +20,8 @@ jobs:
         run: corepack enable
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Email signature export regression
+        run: node --test tests/emailSignatures.test.mjs
       - name: Public origin coloader contact tests
         run: node --test tests/publicOriginContactPolicy.test.ts tests/publicOriginDirectory.test.ts
       - name: Production reconciliation and supplier attachment regressions
