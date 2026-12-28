@@ -60,6 +60,7 @@ test('opening states come from the backend and approval requires zero blockers',
   assert.ok(panel.includes('approval.value?.canApprove === true && approval.value.canTransfer'))
   assert.ok(panel.includes("decision === 'APPROVED' && !readyToApprove.value"))
   assert.ok(panel.includes(':disabled="!readyToApprove"'))
+  assert.match(panel, /watch\(\[\(\) => props.version, \(\) => props.approvalRevision\]/)
   assert.ok(api.includes('/apertures/drafts/completeness'))
 })
 
