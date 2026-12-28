@@ -95,7 +95,7 @@ const routingReviewLabel: Record<string, string> = {
   INCOTERM_UNRESOLVED: 'Selecciona un Incoterm.',
   INCOTERM_TRANSPORT_CONFLICT: 'El Incoterm no corresponde al transporte seleccionado.',
   OPERATION_TYPE_UNRESOLVED: 'Selecciona el sentido de operación.',
-  ONWARD_SCOPE_UNRESOLVED: 'Confirma qué servicio cubre el segmento después del POE.',
+  ONWARD_SCOPE_UNRESOLVED: 'Verifica la ubicación final y el itinerario o el servicio que respalda el tramo después del POE.',
   ONWARD_PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos verificados después del POE.',
   PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos del itinerario.',
   LOCATION_CATALOG_UNAVAILABLE: 'El catálogo de ubicaciones no está disponible.',
@@ -108,8 +108,8 @@ const routingReviewLabel: Record<string, string> = {
   PANAMA_CR_HUB_REQUIRED: 'Registra la conexión en Costa Rica.',
 }
 
-export function routingReviewMessage(reason: string): string {
+export function routingReviewMessage(reason: string, fallback = reason): string {
   const [code, ...details] = reason.split(':')
   const message = code ? routingReviewLabel[code] : undefined
-  return message && details.length ? `${message} (${details.join(' · ')})` : message || reason
+  return message && details.length ? `${message} (${details.join(' · ')})` : message || fallback
 }
