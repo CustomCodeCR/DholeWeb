@@ -5183,7 +5183,7 @@ async function confirmOriginDeparture() {
   originDepartureBusy.value = true; originDepartureError.value = ''
   originDepartureEventId.value ||= crypto.randomUUID()
   try {
-    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' })
+    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' }, selectedRoutingId.value)
     if (caseId.value !== id || auth.userId !== actor) return
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
