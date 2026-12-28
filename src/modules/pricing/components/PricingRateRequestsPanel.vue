@@ -75,6 +75,8 @@ interface OperationsReview {
   evidenceJson?: string | null
   status: 'PENDING_REVIEW' | 'REVISION_REQUIRED'
   requestedAtUtc: string
+  submittedByName?: string | null
+  submittedByTeam?: string | null
   dueAtUtc?: string | null
   priority?: Priority
   lockedByUserId?: string | null
@@ -837,6 +839,10 @@ onBeforeUnmount(() => {
             </div></template>
         <template #cell-field1="{ row: request, index: rowIndex }"><div>
               <strong class="block max-w-60 leading-5 text-[var(--dh-text)]">{{ request.clientName || 'Cliente sin definir' }}</strong>
+              <div v-if="request.operationsReview && isModification(request)" class="mt-1 max-w-60 break-words text-xs text-[var(--dh-text-muted)]">
+                <p>Solicitado por: {{ request.operationsReview.submittedByName || 'No registrado' }}</p>
+                <p>Equipo: {{ request.operationsReview.submittedByTeam || 'No registrado' }}</p>
+              </div>
               <div v-if="isModification(request)" class="mt-1 text-xs">
                 <DhBadge :label="`Modificación · ${request.payload?.modification?.quote || (request.operationsReview ? 'QUO vinculada' : 'REV ' + (request.payload?.modification?.sourceRevisionNumber || 1))}`" variant="warning" />
                 <div v-for="(item, index) in modificationItems(request).slice(0, 3)" :key="index" class="mt-1 max-w-72 truncate text-[var(--dh-text-muted)]" :title="actionLabel(item.action) + ' · ' + item.field + ': ' + modificationDetail(item)">
