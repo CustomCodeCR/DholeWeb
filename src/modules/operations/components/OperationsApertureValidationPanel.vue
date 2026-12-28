@@ -220,8 +220,9 @@ function label(status: string) { return operationsLabel(status) }
             <DhButton size="sm" label="Aprobar apertura y transferir" :disabled="!readyToApprove" :loading="busy || loadingApproval" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || approval?.canRequestChanges === false || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
-          <ul v-if="!readyToApprove" role="status" class="list-disc pl-5 text-sm text-[var(--dh-text-muted)]">
-            <li v-for="message in approvalMessages" :key="message">{{ message }}</li>
+          <ul v-if="!readyToApprove || approval?.warnings?.length" role="status" class="list-disc pl-5 text-sm text-[var(--dh-text-muted)]">
+            <li v-for="message in readyToApprove ? [] : approvalMessages" :key="message">{{ message }}</li>
+            <li v-for="warning in approval?.warnings" :key="warning">Para completar en Operaciones · {{ openingRoutingMessage(warning) }}</li>
           </ul>
         </div>
       </div>

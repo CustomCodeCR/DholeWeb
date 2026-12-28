@@ -1,3 +1,7 @@
+## [7.47.10] - 2026-12-28
+
+- Muestra como informativos los avisos de servicios y tramos que Operations aplaza después de la aprobación inicial.
+
 ## [7.47.9] - 2026-12-28
 
 - Usa la elegibilidad de Operations y muestra debajo de la aprobación los requisitos concretos y el estado de la solicitud.
