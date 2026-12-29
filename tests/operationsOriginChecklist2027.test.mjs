@@ -51,7 +51,6 @@ test('FCL and LCL reuse DH cards within the chronological timeline', () => {
   assert.match(view, /data-origin-maritime-bento-fields/)
   assert.equal((view.match(/class: originMaritimeGroupClass\(group.title\)/g)||[]).length, 2)
   assert.match(originLayoutGroup('Control de cutoffs').cardClass, /order-\[50\] 2xl:col-span-2/)
-  assert.match(view, /title: originFtlProfile \? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm'/)
   assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
   assert.match(view, /<OperationsStageTimeline/)
   assert.match(readFileSync(new URL('../src/modules/operations/components/OperationsStageTimeline.vue', import.meta.url), 'utf8'), /'dh-operational-timeline'/)
@@ -66,7 +65,6 @@ test('FCL and LCL reuse DH cards within the chronological timeline', () => {
 test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
   assert.match(view, /const originBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \(originMaritimeProfile.value \|\| originRoadProfile.value \|\| originAirProfile.value\)\)/)
   assert.match(view, /v-if="originMaritimeBento" :title="'Preparación y booking'"/)
-  assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
 
 
@@ -98,9 +96,13 @@ test('LTL and LCL use the shared itinerary selector; LTL never queries the Prici
 test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
   assert.match(view, /<DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
   assert.match(view, /label="Ver datos"/);
-  assert.match(view, /title="Equipos y mercancías"/)
   assert.doesNotMatch(view, /label="Datos históricos del equipo"/)
-  assert.match(view, /originContainerRows.length > 10/)
+  const cargo = readFileSync(new URL('../src/modules/operations/components/OperationsCargoDetail.vue', import.meta.url), 'utf8')
+  assert.match(view, /data-operational-cargo-card[^\n]*'Datos de mercancía'/)
+  assert.doesNotMatch(view, /originDetailsDraft\.equipment\[row\.index\]!\.containerNumber/)
+  assert.match(cargo, /:rows="pagedEquipment"/)
+  assert.match(cargo, /#cell-loadedDate/)
+  assert.match(cargo, /measurements: measurementsByEquipment\.value\[e\.id\]/)
   assert.match(view, /originFclBento && originInstantFields.includes\(field.key\)/)
   assert.match(view, /originCutoffValue\(/)
   assert.match(view, /'Preparación y booking'/)
@@ -140,7 +142,7 @@ test('all origin modes share full-width phases and common summary position in re
   for (const title of ['Documentación LCL','Referencias documentales terrestres','Guías aéreas','Documentación y seguimiento']) assert.equal(originLayoutGroup(title).title,'Documentación y seguimiento')
   assert.match(view,/data-stage-identity-card[^\n]*order-\[1\] 2xl:col-span-2/)
   assert.doesNotMatch(view,/order-\[90\] 2xl:col-span-1/)
-  assert.equal((view.match(/v-if="originFclBento \|\| originFtlBento"/g)||[]).length,2)
+  assert.equal((view.match(/data-operational-cargo-card/g) || []).length, 1)
   assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)
   assert.equal((view.match(/originInlineWeight && originCargoGroup\(group.title\)/g)||[]).length,2)
 })
@@ -191,7 +193,7 @@ test('road and air departure reuse the same date-only command and road coordinat
 test('opening navigation and equipment rendering use operational state', () => {
   assert.match(view, /tab.code !== 'APERTURAS' \|\| !openingCompleted.value/)
   assert.match(view, /openingCompleted \? summaryDetail = 'validacion'/)
-  assert.equal((view.match(/v-if="record\?\.modalityCode === 'FCL' \|\| originFtlProfile" v-bind=/g) || []).length, 2)
-  assert.match(view, /label="Fecha de cargue"/)
+  assert.match(view, /:shipment="operationalShipment" :refresh-key="cargoRefreshKey"/)
+  assert.match(view, /:stage-id="selectedTab === 'COORDINACION_ORIGEN' \? selectedRoutingId : undefined"/)
   assert.match(view, /aria-label="Checklist del equipo"[\s\S]*?label="Añadir tarea"/)
 })
