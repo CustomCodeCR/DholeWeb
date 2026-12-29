@@ -30,11 +30,12 @@ test('a single previously saved historical IDTRA does not hide the authorized se
 })
 
 
-test('P9 persisted quote can manage its IDTRA in view mode independently of commercial edits', () => {
+test('P9 manages multiple confirmed and pending IDTRAs in one section', () => {
   const view = active.slice(active.indexOf('v-else-if="step === 9 && viewOnly && editingRate"'))
-  assert.match(view, /data-testid="pricing-p9-operational-idtra"/)
-  assert.match(view, /label="IDTRA vinculado"/)
-  assert.match(view, /@click="savePersistedIdtra\(false\)"/)
-  assert.match(view, /@click="savePersistedIdtra\(true\)"/)
-  assert.match(active, /await changePricingIdtra\(rate.id, target \?\? null\)/)
+  assert.equal([...view.matchAll(/title="IDTRAs vinculados"/g)].length, 1)
+  assert.doesNotMatch(view, /label="IDTRA vinculado"|persistedIdtraCurrent.length > 1/)
+  assert.match(view, /savePersistedIdtra\(persistedIdtraChosen\)/)
+  assert.match(view, /savePersistedIdtra\(linkedCase, true\)/)
+  assert.match(view, /verifyPersistedIdtra\(reference\)/)
+  assert.match(active, /await operationsApi.changeAcceptedQuoteLink\(target.id, rate.id, target.version, unlink, reconcile\)/)
 })
