@@ -1881,7 +1881,7 @@ function originMaritimeGroupClass(title: string) {
 function originCargoGroup(title: string) {
   return originLayoutGroup(title).title === 'Información real de mercancía'
 }
-const originInlineWeight = computed(() => originMaritimeBento.value || originLtlBento.value || originAirBento.value)
+const originInlineWeight = computed(() => !originFullEquipmentMeasurements.value && (originMaritimeBento.value || originLtlBento.value || originAirBento.value))
 const originRouteFields = computed(() => [
   ...summaryRoutePoints(originRouteBase.value.transportType, {pol:openingField('pol',openingData.value),poe:openingField('poe',openingData.value),pod:openingField('pod',openingData.value)}),
   { label: 'Incoterm', value: openingField('incoterm', openingData.value) },
@@ -8234,7 +8234,7 @@ watch(() => route.query.commercialReview, value => {
                       </div>
                       <p v-if="originCatalogFieldError(field)" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ originCatalogFieldError(field) }}</p>
                     </template>
-                    <template v-if="originInlineWeight && !originFullEquipmentMeasurements && originCargoGroup(group.title)">
+                    <template v-if="originInlineWeight && originCargoGroup(group.title)">
                       <template v-if="!originFullEquipmentMeasurements">
                         <DhInput v-model="originWeightValue" label="Peso real total" type="number" :min="0" />
                         <DhSelect v-model="originWeightUnit" label="Unidad de peso" :options="weightUnitOptions" />
@@ -8322,7 +8322,7 @@ watch(() => route.query.commercialReview, value => {
                   </template>
                 <p v-if="originFclBento && group.title === 'Control de cutoffs'" class="text-xs text-[var(--dh-text-muted)]">Fechas y horas de Costa Rica.</p>
                 <div class="grid gap-3 sm:grid-cols-2" :class="originBento ? originLayoutGroup(group.title).fieldClass : 'lg:grid-cols-3'"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ originFclBento && originInstantFields.includes(field.key) ? field.label.replace(' (fecha, hora y zona)', '') : field.label }}</p><p class="break-words text-sm font-semibold">{{ field.key === 'invoiceReference' ? invoiceReferenceLabel : originFieldLabelValue(field) }}</p></div>
-                  <template v-if="originInlineWeight && !originFullEquipmentMeasurements && originCargoGroup(group.title)"><div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(confirmedWeightKg) }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div><div v-if="!originMaritimeBento"><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(weightDifference) }}</p></div></template>
+                  <template v-if="originInlineWeight && originCargoGroup(group.title)"><div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(confirmedWeightKg) }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div><div v-if="!originMaritimeBento"><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(weightDifference) }}</p></div></template>
                   <div v-if="originLclBento && group.title === 'Consolidación LCL' && originDetailsBase.values.consolidationType === 'OWN'" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Consolidado propio</p><p class="break-words text-sm font-semibold">{{ [originPlanningBase.consolidationNumber, consolidationName || originPlanningBase.consolidationReference].filter(Boolean).join(' · ') || 'Por confirmar' }}</p></div>
                   <div v-if="originLclBento && group.title === 'Consolidación LCL' && originConsolidationReferenceFacts.length" class="col-span-full grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="fact in originConsolidationReferenceFacts" :key="fact.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ fact.label }}</p><p class="break-words text-sm font-semibold">{{ fact.value }}</p></div><p class="col-span-full text-xs text-[var(--dh-text-muted)]">Datos compartidos de Pricing; no sustituyen las referencias propias del IDTRA.</p></div>
                     <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ invoiceReferenceLabel }}</p></div></template>
