@@ -1,3 +1,7 @@
+## [7.47.25] - 2026-12-29
+
+- Separa la información física de equipos y mercancías FTL/FCL y calcula sus totales a partir del detalle.
+
 ## [7.47.24] - 2026-12-29
 
 - Sincroniza el metadato de Web con la recuperación puntual de IDTRA13121.

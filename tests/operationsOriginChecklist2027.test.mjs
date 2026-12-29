@@ -102,7 +102,8 @@ test('FCL equipment uses shared paginated DH table and one cutoff calendar per f
   assert.doesNotMatch(view, /originDetailsDraft\.equipment\[row\.index\]!\.containerNumber/)
   assert.match(cargo, /:rows="pagedEquipment"/)
   assert.match(cargo, /#cell-loadedDate/)
-  assert.match(cargo, /measurements: measurementsByEquipment\.value\[e\.id\]/)
+  assert.match(cargo, /physicalEquipmentCargo/)
+  assert.doesNotMatch(cargo, /measurementsByEquipment/)
   assert.match(view, /originFclBento && originInstantFields.includes\(field.key\)/)
   assert.match(view, /originCutoffValue\(/)
   assert.match(view, /'Preparación y booking'/)
@@ -144,7 +145,7 @@ test('all origin modes share full-width phases and common summary position in re
   assert.doesNotMatch(view,/order-\[90\] 2xl:col-span-1/)
   assert.equal((view.match(/data-operational-cargo-card/g) || []).length, 1)
   assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)
-  assert.equal((view.match(/originInlineWeight && originCargoGroup\(group.title\)/g)||[]).length,2)
+  assert.equal((view.match(/originInlineWeight && !originFullEquipmentMeasurements && originCargoGroup\(group.title\)/g)||[]).length,2)
 })
 
 
