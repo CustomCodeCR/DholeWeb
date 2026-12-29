@@ -7,6 +7,11 @@ import { operationsStageState } from "../../src/modules/operations/utils/caseOve
 import { orderedRoutingStages, routingAssignmentPendingMessage, routingTransferReason } from '../../src/modules/operations/utils/routingContract'
 import { formatCaseLastUpdate } from '../../src/modules/operations/utils/caseLastUpdate'
 const selectedTab='APERTURAS'
+const summarySteps=[
+  {key:'origin',label:'Origen',location:'Alajuela, Costa Rica',state:'current',hint:'En ejecución',team:'Regional',progress:20},
+  {key:'transit',label:'Tránsito',location:'Costa Rica → Guatemala',state:'upcoming',hint:'Pendiente',team:'Regional',progress:0,transversal:true},
+  {key:'destination',label:'Destino',location:'Ciudad de Guatemala, Guatemala',state:'upcoming',hint:'Pendiente',team:'Regional',progress:0},
+]
 const routingViewAllowed=true,routingPlanAllowed=true,editing=false,originEditing=false,documentationEditing=false,generalEditing=false,transitFormOpen=false,commonDraft=null,legDirty=false,standardHubDraft=null
 const routingLabel=code=>code,summaryDepartmentLabel=code=>code,routingLocationLabel=id=>id
 const routingKinds=[{value:'NONE',label:'Sin operación'},{value:'ENTRY_TRANSFER',label:'HUB'},{value:'FINAL',label:'Final'}]
@@ -86,6 +91,9 @@ onMounted(async()=>{
   await click('Preparar ruta validada')
   await waitFor(()=>calls.some(x=>x[0]==='prepare')&&!routing.state.busy,'prepare receipt')
   expect(calls.find(x=>x[0]==='prepare')[1].entryHubServiceLineId==='service','exact reviewed proposal')
+  const timeline=[...document.querySelectorAll('[aria-label="Etapas del trámite"] li')]
+  expect(timeline.map(item=>item.querySelector('p')?.textContent).join(',')==='Origen,Tránsito,Destino','timeline order')
+  expect(timeline[0].textContent.includes('Alajuela, Costa Rica')&&timeline[2].textContent.includes('Ciudad de Guatemala'),'timeline locations')
   expect(document.documentElement.scrollWidth<=window.innerWidth+2,'horizontal overflow')
   document.body.dataset.result='passed'
  }catch(cause){document.body.dataset.result='failed:'+String(cause)}

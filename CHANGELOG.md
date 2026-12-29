@@ -1,3 +1,7 @@
+## [7.47.20] - 2026-12-29
+
+- Corrige las pestañas y el progreso del plan operativo. Elimina el resumen por etapas y tramos de la pestaña Resumen.
+
 ## [7.47.19] - 2026-12-29
 
 - Habilita la edición transversal de Status Cliente y actualiza su historial en tiempo real.
