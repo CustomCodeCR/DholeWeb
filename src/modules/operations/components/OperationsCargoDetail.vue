@@ -40,6 +40,7 @@ const props = defineProps<{
   mode: 'summary' | 'edit' | 'read'
   aperture?: boolean
   blocked?: boolean
+  beginEdit?: () => Promise<void>
   draft?: CargoSnapshot
   equipmentLabels?: readonly string[] | null
   managed?: boolean
@@ -112,6 +113,9 @@ const canEdit = computed(
     !!snapshot.value?.canEdit &&
     (props.mode === 'edit' || (!props.managed && props.mode === 'summary')) &&
     supported.value,
+)
+const canStartEditing = computed(
+  () => props.mode === 'read' && !!props.beginEdit && !!snapshot.value?.canEdit && supported.value,
 )
 const canConfirm = computed(
   () => !props.aperture && props.mode === 'edit' && !!snapshot.value?.canConfirm && !props.blocked,
@@ -480,6 +484,15 @@ onBeforeUnmount(() => {
   clearTimeout(timer)
   emit('busy', false)
 })
+
+async function openEquipment(equipmentId: string) {
+  if (canStartEditing.value && props.beginEdit) {
+    await props.beginEdit()
+    await nextTick()
+    if (!canEdit.value) return
+  }
+  openDetails(equipmentId)
+}
 
 function openDetails(equipmentId: string | null = null, add = false) {
   activeEquipmentId.value = equipmentId
@@ -1168,8 +1181,8 @@ function canReorder(id: string, direction: -1 | 1) {
             ><DhButton
               size="sm"
               variant="secondary"
-              :label="canEdit ? 'Editar equipo' : 'Consultar equipo'"
-              @click="openDetails(row.id)"
+              :label="canEdit || canStartEditing ? 'Editar equipo' : 'Consultar equipo'"
+              @click="openEquipment(row.id)"
           /></template>
         </DhDataTable>
         <DhPagination

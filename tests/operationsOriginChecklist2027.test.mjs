@@ -194,6 +194,6 @@ test('opening navigation and equipment rendering use operational state', () => {
   assert.match(view, /tab.code !== 'APERTURAS' \|\| !openingCompleted.value/)
   assert.match(view, /openingCompleted \? summaryDetail = 'validacion'/)
   assert.match(view, /:shipment="operationalShipment" :refresh-key="cargoRefreshKey"/)
-  assert.match(view, /:stage-id="selectedTab === 'COORDINACION_ORIGEN' \? selectedRoutingId : undefined"/)
+  assert.match(view, /:stage-id="selectedTab === 'COORDINACION_ORIGEN' \? selectedOriginStageId : undefined"/)
   assert.match(view, /aria-label="Checklist del equipo"[\s\S]*?label="Añadir tarea"/)
 })
