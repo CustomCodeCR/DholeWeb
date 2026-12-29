@@ -1,3 +1,7 @@
+## [7.47.14] - 2026-12-29
+
+- Coordina el parche que confirma el operativo efectivo de Origen.
+
 ## [7.47.13] - 2026-12-29
 
 - Restablece las actualizaciones de equipo, operativo y filtros en trámites tras una búsqueda.
