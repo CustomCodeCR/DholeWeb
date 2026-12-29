@@ -1,3 +1,7 @@
+## [7.47.17] - 2026-12-29
+
+- Muestra las etapas operativas autorizadas y distingue Tránsito transversal en el progreso del trámite.
+
 ## [7.47.16] - 2026-12-29
 
 - Restablece la apertura del asistente de tarifas y conserva el volumen operativo LCL en el código transformado.

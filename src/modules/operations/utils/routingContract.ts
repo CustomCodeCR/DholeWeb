@@ -38,7 +38,7 @@ export interface RoutingStage {
   teamId: string; assigneeId: string | null; state: string; version: number
   startedAtUtc: string | null; completedAtUtc: string | null
   assignmentPendingReason?: string | null
-  canEdit?: boolean; canAssign?: boolean; canCheck?: boolean; canTransfer?: boolean
+  canReadWorkspace?: boolean; canEdit?: boolean; canAssign?: boolean; canCheck?: boolean; canTransfer?: boolean
   assignmentOptions?: string[] | null; transferBlockers?: string[]; plan: RoutingPlanStage; checklist: RoutingCheck[]
 }
 export interface RoutingExecution {
