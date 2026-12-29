@@ -128,40 +128,68 @@ const measurementDraft = ref<CargoMeasurementOverrides>({})
 const canEditMeasurements = computed(
   () => supported.value && !isFull.value && canEdit.value && !props.draft,
 )
-const summaryFields = computed(() => ([
-  { key: 'physicalVolumeCbm', label: 'Volumen físico (CBM)', decimals: 3, physical: true },
-  { key: 'physicalWeightKg', label: 'Peso físico (kg)', decimals: 2, physical: true },
-  { key: 'chargeableVolumeCbm', label: 'Volumen cobrable (CBM)', decimals: 3, physical: false },
-  ...(snapshot.value?.modality === 'AIR'
-    ? [{ key: 'chargeableWeightKg', label: 'Peso cobrable (kg)', decimals: 2, physical: false } as const]
-    : []),
-] as const))
+const summaryFields = computed(
+  () =>
+    [
+      { key: 'physicalVolumeCbm', label: 'Volumen físico (CBM)', decimals: 3, physical: true },
+      { key: 'physicalWeightKg', label: 'Peso físico (kg)', decimals: 2, physical: true },
+      { key: 'chargeableVolumeCbm', label: 'Volumen cobrable (CBM)', decimals: 3, physical: false },
+      ...(snapshot.value?.modality === 'AIR'
+        ? [
+            {
+              key: 'chargeableWeightKg',
+              label: 'Peso cobrable (kg)',
+              decimals: 2,
+              physical: false,
+            } as const,
+          ]
+        : []),
+    ] as const,
+)
 watch(expanded, (open) => {
   if (open) measurementDraft.value = { ...snapshot.value?.measurements }
 })
-const billingInputs = (data: CargoSnapshot) => data.lines.map(({ line }) =>
-  [line.quantity, line.gross, line.volume, line.size, line.stackable])
+const billingInputs = (data: CargoSnapshot) =>
+  data.lines.map(({ line }) => [line.quantity, line.gross, line.volume, line.size, line.stackable])
 const recalculatedMeasurements = computed(() => {
   const draft = { ...measurementDraft.value }
   const base = modalBase.value ?? snapshot.value
   const original = base?.measurements
   if (base && snapshot.value) {
     const hasLines = snapshot.value.lines.length > 0
-    const changed = JSON.stringify(billingInputs(base)) !== JSON.stringify(billingInputs(snapshot.value)) ||
-      !hasLines && (draft.physicalVolumeCbm !== original?.physicalVolumeCbm || draft.physicalWeightKg !== original?.physicalWeightKg)
-    if (changed && draft.chargeableVolumeCbm === original?.chargeableVolumeCbm) draft.chargeableVolumeCbm = null
-    if (changed && snapshot.value.modality === 'AIR' && draft.chargeableWeightKg === original?.chargeableWeightKg) draft.chargeableWeightKg = null
+    const changed =
+      JSON.stringify(billingInputs(base)) !== JSON.stringify(billingInputs(snapshot.value)) ||
+      (!hasLines &&
+        (draft.physicalVolumeCbm !== original?.physicalVolumeCbm ||
+          draft.physicalWeightKg !== original?.physicalWeightKg))
+    if (changed && draft.chargeableVolumeCbm === original?.chargeableVolumeCbm)
+      draft.chargeableVolumeCbm = null
+    if (
+      changed &&
+      snapshot.value.modality === 'AIR' &&
+      draft.chargeableWeightKg === original?.chargeableWeightKg
+    )
+      draft.chargeableWeightKg = null
   }
   return draft
 })
-const summaryMeasures = computed(() => snapshot.value ? previewCargoMeasurements(snapshot.value, recalculatedMeasurements.value) : null)
+const summaryMeasures = computed(() =>
+  snapshot.value ? previewCargoMeasurements(snapshot.value, recalculatedMeasurements.value) : null,
+)
 function pendingMeasurements() {
   const draft = recalculatedMeasurements.value
   const original = (modalBase.value ?? snapshot.value)?.measurements
-  const fields = summaryFields.value.filter(field => !field.physical || !snapshot.value?.lines.length)
-  if (!canEditMeasurements.value || !fields.some(({ key }) => (draft[key] ?? null) !== (original?.[key] ?? null)))
+  const fields = summaryFields.value.filter(
+    (field) => !field.physical || !snapshot.value?.lines.length,
+  )
+  if (
+    !canEditMeasurements.value ||
+    !fields.some(({ key }) => (draft[key] ?? null) !== (original?.[key] ?? null))
+  )
     return props.appliedEdit?.measurements
-  return Object.fromEntries(fields.map(({ key }) => [key, draft[key] ?? null])) as CargoMeasurementOverrides
+  return Object.fromEntries(
+    fields.map(({ key }) => [key, draft[key] ?? null]),
+  ) as CargoMeasurementOverrides
 }
 function updateMeasurement(key: keyof CargoMeasurementOverrides, input: unknown) {
   const value = Number(input)
@@ -624,18 +652,32 @@ async function applyDetails() {
     }
   }
   const measurements = pendingMeasurements()
-  if (!measurements && !equipmentChanges.value && !pendingConfirmation.value && !props.appliedEdit &&
-      JSON.stringify(allLines.value) === JSON.stringify(modalBase.value.lines.map(row => row.line))) {
+  if (
+    !measurements &&
+    !equipmentChanges.value &&
+    !pendingConfirmation.value &&
+    !props.appliedEdit &&
+    JSON.stringify(allLines.value) === JSON.stringify(modalBase.value.lines.map((row) => row.line))
+  ) {
     closeDetails()
     return
   }
   const amounts = summaryMeasures.value
   const totals = snapshot.value.totals
-  const next = { ...snapshot.value, measurements: { ...snapshot.value.measurements, ...measurements },
-    totals: !isFull.value && amounts && totals ? { ...totals,
-      volumeCbm: amounts.physicalVolumeCbm, grossKg: amounts.physicalWeightKg,
-      chargeableVolumeCbm: amounts.chargeableVolumeCbm, chargeableKg: amounts.chargeableWeightKg,
-    } : totals }
+  const next = {
+    ...snapshot.value,
+    measurements: { ...snapshot.value.measurements, ...measurements },
+    totals:
+      !isFull.value && amounts && totals
+        ? {
+            ...totals,
+            volumeCbm: amounts.physicalVolumeCbm,
+            grossKg: amounts.physicalWeightKg,
+            chargeableVolumeCbm: amounts.chargeableVolumeCbm,
+            chargeableKg: amounts.chargeableWeightKg,
+          }
+        : totals,
+  }
   snapshot.value = next
   emit(
     'apply',
@@ -1208,28 +1250,57 @@ function canReorder(id: string, direction: -1 | 1) {
         >
           {{ error || editorError || 'El expediente cambió. Actualice los datos.' }}
         </p>
-        <section v-if="!isFull && summaryMeasures" class="mb-4 space-y-3 rounded-xl border border-[var(--dh-border)] p-4">
+        <section
+          v-if="!isFull && summaryMeasures"
+          class="mb-4 space-y-3 rounded-xl border border-[var(--dh-border)] p-4"
+        >
           <h3 class="text-sm font-semibold">Resumen de medidas</h3>
           <dl class="grid gap-3 sm:grid-cols-2">
             <div v-for="field in summaryFields" :key="field.key">
               <dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt>
-              <dd class="font-semibold">{{ format(summaryMeasures[field.key], field.decimals) }}</dd>
-              <DhInput v-if="canEditMeasurements && (!field.physical || !allLines.length)"
-                type="number" min="0.000001" max="1000000000" step="any"
-                :label="'Ajuste de ' + field.label.toLowerCase()" :disabled="!canMutate"
+              <dd class="font-semibold">
+                {{ format(summaryMeasures[field.key], field.decimals) }}
+              </dd>
+              <DhInput
+                v-if="canEditMeasurements && (!field.physical || !allLines.length)"
+                type="number"
+                min="0.000001"
+                max="1000000000"
+                step="any"
+                :label="'Ajuste de ' + field.label.toLowerCase()"
+                :disabled="!canMutate"
                 :model-value="recalculatedMeasurements[field.key] ?? ''"
-                @update:model-value="updateMeasurement(field.key, $event)" />
+                @update:model-value="updateMeasurement(field.key, $event)"
+              />
             </div>
             <div>
               <dt class="text-xs text-[var(--dh-text-muted)]">Bultos</dt>
-              <dd class="font-semibold">{{ format(allLines.length ? snapshot.totals?.packages : snapshot.legacyTotals.packageCount, 0) }}</dd>
+              <dd class="font-semibold">
+                {{
+                  format(
+                    allLines.length
+                      ? snapshot.totals?.packages
+                      : snapshot.legacyTotals.packageCount,
+                    0,
+                  )
+                }}
+              </dd>
             </div>
           </dl>
-          <DhSelect v-if="canEditMeasurements && !managed && (snapshot.teams?.length ?? 0) > 1"
-            :model-value="teamId" :options="snapshot.teams.map(team => ({ value: team.id, label: team.name }))"
-            label="Equipo responsable" @update:model-value="teamId = String($event || '') || null" />
-          <DhButton v-if="canEditMeasurements && !managed" label="Aplicar cambios"
-            :disabled="!canMutate || !pendingMeasurements()" :loading="saving" @click="save(allLines)" />
+          <DhSelect
+            v-if="canEditMeasurements && !managed && (snapshot.teams?.length ?? 0) > 1"
+            :model-value="teamId"
+            :options="snapshot.teams.map((team) => ({ value: team.id, label: team.name }))"
+            label="Equipo responsable"
+            @update:model-value="teamId = String($event || '') || null"
+          />
+          <DhButton
+            v-if="canEditMeasurements && !managed"
+            label="Aplicar cambios"
+            :disabled="!canMutate || !pendingMeasurements()"
+            :loading="saving"
+            @click="save(allLines)"
+          />
         </section>
         <div v-if="equipmentDraft && managed && isFull" class="grid gap-3 sm:grid-cols-3 mb-3">
           <template v-if="equipmentEditable">
@@ -1463,7 +1534,7 @@ function canReorder(id: string, direction: -1 | 1) {
                 {{
                   row.line.size
                     ? [row.line.size.length, row.line.size.width, row.line.size.height]
-                        .map(value => format(value))
+                        .map((value) => format(value))
                         .join(' × ') +
                       ' ' +
                       (row.line.size.unit || '')

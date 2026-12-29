@@ -268,30 +268,53 @@ function previewTotals(rows: CargoCalculatedLine[], modality: string, factor: nu
   }
 }
 // Mirror the Operations cargo billing projection while a modal draft is open.
-export function previewCargoMeasurements(snapshot: CargoSnapshot, overrides: CargoMeasurementOverrides) {
+export function previewCargoMeasurements(
+  snapshot: CargoSnapshot,
+  overrides: CargoMeasurementOverrides,
+) {
   const { lines, modality, airFactor, legacyTotals } = snapshot
   const raw = previewTotals(lines, modality, airFactor)
-  const legacy = (key: string) => Number(legacyTotals[key]) > 0 ? Number(legacyTotals[key]) : null
-  const physicalVolumeCbm = lines.length ? raw.volumeCbm : overrides.physicalVolumeCbm ?? legacy('volumeCbm')
-  const physicalWeightKg = lines.length ? raw.grossKg : overrides.physicalWeightKg ?? legacy('grossKg')
+  const legacy = (key: string) => (Number(legacyTotals[key]) > 0 ? Number(legacyTotals[key]) : null)
+  const physicalVolumeCbm = lines.length
+    ? raw.volumeCbm
+    : (overrides.physicalVolumeCbm ?? legacy('volumeCbm'))
+  const physicalWeightKg = lines.length
+    ? raw.grossKg
+    : (overrides.physicalWeightKg ?? legacy('grossKg'))
   const air = modality === 'AIR'
   let reservedExtra = 0
   if (!air && raw.volumeCbm != null) {
     for (const row of lines) {
       const size = row.line.size
-      const cm = size?.height && size.unit ? size.height * (metres[size.unit as keyof typeof metres] ?? 0) * 100 : 0
+      const cm =
+        size?.height && size.unit
+          ? size.height * (metres[size.unit as keyof typeof metres] ?? 0) * 100
+          : 0
       if (cm > 0 && (row.line.stackable === false || cm >= 177.8))
         reservedExtra += row.volumeCbm! * (Math.max(cm, 266) / cm - 1)
     }
   }
-  const volumetricKg = air && physicalVolumeCbm != null ? physicalVolumeCbm * 1e6 / airFactor : null
-  const chargeableWeightKg = overrides.chargeableWeightKg ?? (air
-    ? volumetricKg != null && physicalWeightKg != null ? Math.max(volumetricKg, physicalWeightKg) : null
-    : physicalWeightKg)
-  const weightVolume = chargeableWeightKg == null ? null : chargeableWeightKg / (modality === 'LTL' ? 330 : 500)
+  const volumetricKg =
+    air && physicalVolumeCbm != null ? (physicalVolumeCbm * 1e6) / airFactor : null
+  const chargeableWeightKg =
+    overrides.chargeableWeightKg ??
+    (air
+      ? volumetricKg != null && physicalWeightKg != null
+        ? Math.max(volumetricKg, physicalWeightKg)
+        : null
+      : physicalWeightKg)
+  const weightVolume =
+    chargeableWeightKg == null ? null : chargeableWeightKg / (modality === 'LTL' ? 330 : 500)
   const reservedVolume = physicalVolumeCbm == null ? null : physicalVolumeCbm + reservedExtra
-  const chargeableVolumeCbm = overrides.chargeableVolumeCbm ?? (air ? physicalVolumeCbm
-    : reservedVolume == null ? weightVolume : weightVolume == null ? reservedVolume : Math.max(reservedVolume, weightVolume))
+  const chargeableVolumeCbm =
+    overrides.chargeableVolumeCbm ??
+    (air
+      ? physicalVolumeCbm
+      : reservedVolume == null
+        ? weightVolume
+        : weightVolume == null
+          ? reservedVolume
+          : Math.max(reservedVolume, weightVolume))
   return { physicalVolumeCbm, physicalWeightKg, chargeableWeightKg, chargeableVolumeCbm }
 }
 
@@ -351,10 +374,7 @@ export function physicalEquipmentCargo(
 }
 
 // Recalculate a temporary snapshot without changing the persisted revision.
-export function previewCargoSnapshot(
-  base: CargoSnapshot,
-  lines: CargoLine[],
-): CargoSnapshot {
+export function previewCargoSnapshot(base: CargoSnapshot, lines: CargoLine[]): CargoSnapshot {
   const full = fullCargo(base.modality)
   const rows = lines.map((line) => previewCargo(line))
   const changed = JSON.stringify(base.lines.map((row) => row.line)) !== JSON.stringify(lines)
