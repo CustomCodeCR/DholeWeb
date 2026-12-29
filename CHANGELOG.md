@@ -1,3 +1,7 @@
+## [7.47.31] - 2026-12-29
+
+- Actualiza el checklist y la versión del trámite después del guardado. Muestra los requisitos terrestres pendientes y conserva la fecha de salida ante conflictos de edición.
+
 ## [7.47.30] - 2026-12-29
 
 - Conserva catálogos de ruta disponibles cuando falla una carga parcial y distingue los permisos de una lista vacía.
