@@ -216,6 +216,7 @@ export interface OperationsCaseWorkspace {
   assignmentTeams?: Record<string, { id: string; name: string }[]>
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
+  cargoHasLines?: boolean
   cargoTotals?: { grossKg: number | null; volumeCbm: number | null; packages: number | null } | null
   quoteDocumentStorageIds?: string[]
   people?: Record<string, string>
@@ -382,6 +383,8 @@ export interface OperationsItineraryAirline {
   airline?: string | null
 }
 export interface OperationsItineraryLeg {
+  flight?: string | null
+  airConnectionAirportName?: string | null
   airline?: OperationsItineraryAirline | null
   canEditAirline?: boolean
   sharedTransport?: SharedConsolidationTransport | null
@@ -403,6 +406,8 @@ export interface OperationsItineraryLeg {
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsDestinationSection {
+  flight?: string | null
+  airConnectionAirportName?: string | null
   airline?: OperationsItineraryAirline | null
   canEditAirline?: boolean
   sharedTransport?: SharedConsolidationTransport | null
@@ -437,6 +442,8 @@ export interface DestinationCommonSection {
 export interface DestinationCommonWorkspace {caseId:string; caseVersion:number; sections:DestinationCommonSection[]; costs:DestinationOption[]}
 export interface DestinationCommonOptions {caseId:string; stageId:string; scopeKey:string; options:Record<string,DestinationOption[]>; unavailable:string[]}
 export interface OperationsRouteOverviewLeg {
+  flight?: string | null
+  airConnectionAirportName?: string | null
   sharedTransport?: SharedConsolidationTransport | null
   id: string; sequence: number; transportCode: string; fromLabel: string; toLabel: string
   fromCountryCode: string; toCountryCode: string; status: string
