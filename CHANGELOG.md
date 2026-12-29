@@ -1,3 +1,7 @@
+## [7.47.19] - 2026-12-29
+
+- Habilita la edición transversal de Status Cliente y actualiza su historial en tiempo real.
+
 ## [7.47.18] - 2026-12-29
 
 - Unifica mercancías, contenedores y furgones de Origen en una tabla con detalle por equipo y guardado progresivo.

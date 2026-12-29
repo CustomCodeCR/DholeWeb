@@ -459,7 +459,21 @@ const customerStatusLeaveOpen = ref(false)
 let customerStatusLeaveDecision: ((allow: boolean) => void) | undefined
 let customerStatusGeneration = 0
 let customerStatusCase = ''
-const statusSnapshot = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value?.customerStatus : undefined)
+const statusSnapshot = ref<Awaited<ReturnType<typeof operationsApi.customerStatus>>>()
+async function refreshCustomerStatus(id: string) {
+  const generation = customerStatusGeneration, actor = auth.userId, session = auth.sessionId
+  const current = () => generation === customerStatusGeneration && caseId.value === id &&
+    auth.userId === actor && auth.sessionId === session
+  try {
+    const snapshot = await operationsApi.customerStatus(id)
+    if (current() && snapshot.caseId === id && snapshot.version >= customerStatusVersion.value &&
+        snapshot.version >= (statusSnapshot.value?.version ?? 0)) statusSnapshot.value = snapshot
+  } catch (cause) {
+    if (current() && cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0)) {
+      resetCustomerStatus()
+    }
+  }
+}
 watch(statusSnapshot, snapshot => {
   if (!snapshot || customerStatusDirty.value || customerStatusSaving.value ||
       (customerStatusCase === caseId.value && snapshot.version < customerStatusVersion.value)) return
@@ -469,12 +483,12 @@ watch(statusSnapshot, snapshot => {
   customerStatusVersion.value = snapshot.version
 })
 function updateCustomerStatusDraft(body: string) {
-  if (!statusSnapshot.value?.canEdit) return
+  if (!statusSnapshot.value) return
   customerStatusDraft.value = body
   customerStatusError.value = ''
 }
 async function persistCustomerStatus() {
-  if (!customerStatusCase || customerStatusCase !== caseId.value || !statusSnapshot.value?.canEdit ||
+  if (!customerStatusCase || customerStatusCase !== caseId.value || !statusSnapshot.value ||
       !customerStatusDirty.value || customerStatusSaving.value) return
   const id = customerStatusCase, body = customerStatusDraft.value, expectedVersion = customerStatusVersion.value
   const generation = customerStatusGeneration, actor = auth.userId, session = auth.sessionId
@@ -488,20 +502,20 @@ async function persistCustomerStatus() {
     customerStatusVersion.value = saved.version
     customerStatusSavedBody.value = body
   } catch {
-    if (current()) customerStatusError.value = 'No se pudo guardar. Conservamos el texto; revise si otro usuario modificó el status antes de reintentar.'
+    if (current()) {
+      customerStatusError.value = 'No se pudo guardar. Conservamos el texto; revise el historial antes de reintentar.'
+      void refreshCustomerStatus(id)
+    }
     return
   } finally {
     if (current()) customerStatusSaving.value = false
   }
   // Refresh confirmed history and case clock; a read failure is not a failed write.
   const readSequence = sequence
-  const [snapshot, detail] = await Promise.allSettled([
-    operationsApi.collaboration(id), operationsApi.caseDetail(id),
+  const [, detail] = await Promise.allSettled([
+    refreshCustomerStatus(id), operationsApi.caseDetail(id),
   ])
   if (!current() || sequence !== readSequence) return
-  if (snapshot.status === 'fulfilled' && snapshot.value.caseId === id &&
-      snapshot.value.customerStatus && snapshot.value.customerStatus.version >= customerStatusVersion.value &&
-      snapshot.value.customerStatus.version >= (statusSnapshot.value?.version ?? 0)) collaboration.value = snapshot.value
   if (detail.status === 'fulfilled' && record.value?.id === id && detail.value.version >= record.value.version &&
       Date.parse(detail.value.updatedAtUtc) > Date.parse(record.value.updatedAtUtc)) {
     record.value = { ...record.value, updatedAtUtc: detail.value.updatedAtUtc }
@@ -529,6 +543,7 @@ function resolveCustomerStatusLeave(allow: boolean) {
 function resetCustomerStatus() {
   resolveCustomerStatusLeave(false)
   ++customerStatusGeneration
+  statusSnapshot.value = undefined
   customerStatusCase = ''; customerStatusSaving.value = false
   customerStatusDraft.value = ''; customerStatusSavedBody.value = ''; customerStatusVersion.value = 0
   customerStatusError.value = ''; customerStatusHistoryOpen.value = false
@@ -5798,7 +5813,7 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
 
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
-    const optional: Promise<unknown>[] = []
+    const optional: Promise<unknown>[] = retain ? [] : [refreshCustomerStatus(detail.id)]
     if (!retain) { associatedTeamsSnapshot.value = null; caseEditContext.value = null }
     optional.push(operationsApi.caseEditContext(detail.id).then(x => {
       if (current === sequence && x.caseId === detail.id && x.version === detail.version) caseEditContext.value = x
@@ -6259,6 +6274,7 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
     caseEditContext.value = null; associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = []; associatedTeamsEditing.value = false; associatedTeamsBusy.value = false
     return load()
   }
+  if (!change?.commercialOnly && !change?.costOnly) void refreshCustomerStatus(caseId.value)
   if (change?.commercialOnly) {
     if (costBatchBusy.value || requestingReview.value) {
       costRealtimeVersion = Math.max(costRealtimeVersion, change.version ?? 0)
@@ -6698,7 +6714,7 @@ watch(() => route.query.commercialReview, value => {
       </template>
     </DhModal>
     <DhModal :open="customerStatusHistoryOpen" title="Historial de Status Cliente / Notas para el cliente" @close="customerStatusHistoryOpen = false">
-      <div v-for="entry in statusSnapshot?.history || []" :key="entry.id" class="border-t border-[var(--dh-border)] py-2"><p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(entry.actorUserId) }} · {{ dateLabel(entry.occurredAtUtc) }}</p><p class="whitespace-pre-wrap break-words text-sm">{{ historyBody(entry.afterJson) }}</p></div>
+      <div v-for="entry in statusSnapshot?.history || []" :key="entry.id" class="border-t border-[var(--dh-border)] py-2"><p class="text-xs text-[var(--dh-text-muted)]">{{ statusSnapshot?.people[entry.actorUserId ?? ''] || collabName(entry.actorUserId) }} · {{ dateLabel(entry.occurredAtUtc) }}</p><p class="whitespace-pre-wrap break-words text-sm">{{ historyBody(entry.afterJson) }}</p></div>
     </DhModal>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</div>
     <div v-if="serverChangedWhileEditing" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-400">
@@ -6877,6 +6893,20 @@ watch(() => route.query.commercialReview, value => {
         {{ operationsStageState(selectedRoutingStage.state).label }} · {{ selectedRoutingStage.plan.teamName }}
       </p>
       <p v-if="routing.state.readFailed" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ routing.state.error }}</p>
+      <Teleport v-if="statusSnapshot && (selectedTab === 'RESUMEN' || documentOnlyAccess || !['EDITABLE', 'READ_ONLY'].includes(level('RESUMEN')))"
+        :key="selectedTab === 'RESUMEN' ? 'summary' : 'workspace'"
+        :to="selectedTab === 'RESUMEN' ? '#operations-customer-status' : 'body'" :disabled="selectedTab !== 'RESUMEN'" defer>
+        <DhCard padding="sm" class="min-w-0 sm:col-span-2 xl:col-span-12">
+          <DhTextarea :model-value="customerStatusDraft" label="Status Cliente / Notas para el cliente" :rows="8" @update:model-value="updateCustomerStatusDraft" />
+          <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
+            <p role="status" class="mr-auto text-xs text-[var(--dh-text-muted)]">{{ customerStatusSaving ? 'Guardando…' : customerStatusDirty ? 'Cambios sin guardar' : 'Guardado' }}</p>
+            <DhButton size="sm" label="Guardar" :icon="Save" :loading="customerStatusSaving" :disabled="!customerStatusDirty || customerStatusSaving" @click="persistCustomerStatus" />
+          </div>
+          <p v-if="customerStatusError" role="alert" class="text-sm text-red-500">{{ customerStatusError }}</p>
+          <DhButton v-if="customerStatusDirty && !customerStatusSaving" size="sm" variant="ghost" label="Descartar cambios" @click="discardCustomerStatusDraft" />
+          <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
+        </DhCard>
+      </Teleport>
       <div v-show="routingWorkspaceAvailable" class="min-w-0" :class="showDepartmentChecklist ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
@@ -6957,16 +6987,7 @@ watch(() => route.query.commercialReview, value => {
               <div class="min-w-0 col-span-2 xl:col-span-1 xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Próximo hito</p><p class="break-words text-sm font-semibold">{{ summaryMilestone ? summaryMilestone.title : 'Sin hito registrado' }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">{{ summaryMilestone ? dateLabel(summaryMilestone.plannedAtUtc) : '' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Actualizado: {{ formatCaseLastUpdate(record.updatedAtUtc) }}</p></div>
             </div>
           </DhCard>
-        <DhCard v-if="statusSnapshot" padding="sm" class="min-w-0 sm:col-span-2 xl:col-span-12">
-          <DhTextarea :model-value="customerStatusDraft" label="Status Cliente / Notas para el cliente" :rows="8" :readonly="!statusSnapshot.canEdit" @update:model-value="updateCustomerStatusDraft" />
-          <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
-            <p role="status" class="mr-auto text-xs text-[var(--dh-text-muted)]">{{ customerStatusSaving ? 'Guardando…' : customerStatusDirty ? 'Cambios sin guardar' : 'Guardado' }}</p>
-            <DhButton v-if="statusSnapshot.canEdit" size="sm" label="Guardar" :icon="Save" :loading="customerStatusSaving" :disabled="!customerStatusDirty || customerStatusSaving" @click="persistCustomerStatus" />
-          </div>
-          <p v-if="customerStatusError" role="alert" class="text-sm text-red-500">{{ customerStatusError }}</p>
-          <DhButton v-if="customerStatusDirty && !customerStatusSaving" size="sm" variant="ghost" label="Descartar cambios" @click="discardCustomerStatusDraft" />
-          <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
-        </DhCard>
+        <div id="operations-customer-status" class="contents"></div>
           <DhCard v-if="auth.hasScope('operations.audit.read')" title="Historial del trámite" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
             <DhButton size="sm" variant="secondary" :icon="History" label="Consultar historial" @click="summaryDetail = 'historial'" />
           </DhCard>
