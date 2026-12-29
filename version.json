@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.28",
-  "ecosystemVersion": "7.47.28",
-  "releaseId": "DH-20261229-OPERATIONS-ITINERARY-CARGO-74728",
+  "version": "7.47.29",
+  "ecosystemVersion": "7.47.29",
+  "releaseId": "DH-20261229-CONFIG-GEOGRAPHIC-SYNC-74729",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261229-OPERATIONS-ITINERARY-CARGO-74728"
+  "businessReleaseId": "DH-20261229-CONFIG-GEOGRAPHIC-SYNC-74729"
 }
