@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('Transit keeps the existing operational cards', () => {
-  for (const title of ['Ruta y participantes', 'Itinerario y referencias de Origen', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
+  for (const title of ['Ruta y participantes', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
+  assert.ok(view.includes(`data-transit-reference-card :title="originItineraryTitle + ' · Origen'"`))
   assert.ok(view.includes('leg.actualTransit?.state'))
   assert.ok(view.includes('leg.arrivalDeviationDays == null'))
   assert.doesNotMatch(view, /setInterval\(/)
@@ -228,7 +229,7 @@ test('Transit identifies responsible department and keeps authorized arrival act
 
  test('destination road card uses the actual authorized owner rather than a fixed country list', () => {
   assert.ok(view.includes("leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN'"))
-  assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'"))
+  assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · ' + itineraryTitle(leg.transportCode)"))
 })
 
 test('arrival notice is optional in transit UI and stage blockers remain authoritative', () => {
