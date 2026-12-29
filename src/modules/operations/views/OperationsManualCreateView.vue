@@ -568,7 +568,8 @@ async function loadPricingCatalogs() {
         routeCatalogFailures.value[routeKey] = denied ? 'LOCATION_CATALOG_ACCESS_DENIED' : 'LOCATION_CATALOG_UNAVAILABLE'
       }
     }
-    for (const key of ['pricing-warehouses','warehouses','whs','fca-warehouses']) {
+    const warehouseGroups = ['pricing-warehouses','warehouses','whs','fca-warehouses']
+    for (const key of warehouseGroups) {
       try {
         const items = await CatalogItemsService.select({ catalogGroupSlug: key })
         if (!current()) return
