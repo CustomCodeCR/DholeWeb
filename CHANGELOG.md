@@ -1,3 +1,7 @@
+## [7.47.21] - 2026-12-29
+
+- Sincroniza la versión con la validación de Tránsito transversal del despliegue operativo.
+
 ## [7.47.20] - 2026-12-29
 
 - Corrige las pestañas y el progreso del plan operativo. Elimina el resumen por etapas y tramos de la pestaña Resumen.
