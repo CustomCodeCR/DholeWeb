@@ -22,6 +22,7 @@ import {
   consolidatedCargo,
   previewCargo,
   previewCargoSnapshot,
+  physicalEquipmentCargo,
   type CargoEdit,
   type CargoEquipmentFields,
   reorderCargoLine,
@@ -103,7 +104,7 @@ const formMeasures = ref<Record<MeasureField, { value: string; unit: string; isT
 const opts = (values: string[]) => values.map((value) => ({ value, label: value }))
 const isFull = computed(() => fullCargo(snapshot.value?.modality || ''))
 const showDimensions = computed(
-  () => !consolidatedCargo(props.shipment || snapshot.value?.modality || ''),
+  () => !isFull.value && !consolidatedCargo(props.shipment || snapshot.value?.modality || ''),
 )
 const supported = computed(() =>
   ['FCL', 'FTL', 'LCL', 'LTL', 'AIR'].includes(snapshot.value?.modality || ''),
@@ -169,61 +170,42 @@ const equipmentTableColumns = computed(() => [
   { key: 'volume', label: 'CBM' },
   { key: 'actions', label: 'Detalle' },
 ])
-const historicalMeasure = (
-  value: unknown,
-  unit: unknown,
-  baseUnit: string,
-  alternate: string,
-  factor: number,
-) =>
-  value != null && value !== '' && (unit === baseUnit || unit === alternate)
-    ? Number(value) * (unit === alternate ? factor : 1)
-    : null
 const equipmentRows = computed(() => {
   const counts = new Map<string, number>()
   for (const { line } of displayedSnapshot.value?.lines ?? []) {
     if (line.equipmentId) counts.set(line.equipmentId, (counts.get(line.equipmentId) ?? 0) + 1)
   }
-  return (displayedSnapshot.value?.equipment || []).map(({ equipment, totals }) => {
+  return (displayedSnapshot.value?.equipment || []).map(({ equipment, totals, physical }) => {
     const cargoCount = counts.get(equipment.id) ?? 0
-    const historical = equipment.historical
     return {
       ...equipment,
       cargoCount,
-      packages: cargoCount ? totals.packages : Number(historical?.packageCount) || null,
-      grossKg: cargoCount
-        ? totals.grossKg
-        : historicalMeasure(
-            historical?.weightValue,
-            historical?.weightUnit,
-            'KG',
-            'LB',
-            0.45359237,
-          ),
-      volumeCbm: cargoCount
-        ? totals.volumeCbm
-        : historicalMeasure(
-            historical?.volumeValue,
-            historical?.volumeUnit,
-            'CBM',
-            'CFT',
-            0.028316846592,
-          ),
+      ...(physical ?? physicalEquipmentCargo(equipment, totals, cargoCount > 0)),
     }
   })
 })
-const mixedEquipmentTotals = computed(() => {
-  const rows = equipmentRows.value
-  if (
-    !props.managed ||
-    props.stage !== 'COORDINACION_ORIGEN' ||
-    !rows.some((row) => row.cargoCount) ||
-    !rows.some((row) => !row.cargoCount && row.historical)
-  )
-    return null
-  const sum = (key: 'packages' | 'grossKg' | 'volumeCbm') =>
-    rows.every((row) => row[key] != null) ? rows.reduce((total, row) => total + row[key]!, 0) : null
-  return { packages: sum('packages'), grossKg: sum('grossKg'), volumeCbm: sum('volumeCbm') }
+const displayTotals = computed(() => {
+  const data = displayedSnapshot.value
+  if (!data) return null
+  const physical = data.physicalTotals
+  const detail = data.totals
+  const number = (value: unknown) =>
+    value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null
+  const grossKg = physical
+    ? physical.grossKg
+    : (detail?.grossKg ?? number(data.legacyTotals.grossKg))
+  const volumeCbm = physical
+    ? physical.volumeCbm
+    : (detail?.volumeCbm ?? number(data.legacyTotals.volumeCbm))
+  return {
+    packages: physical
+      ? physical.packages
+      : (detail?.packages ?? number(data.legacyTotals.packageCount)),
+    grossKg,
+    grossLb: grossKg == null ? null : grossKg / 0.45359237,
+    volumeCbm,
+    volumeCft: volumeCbm == null ? null : volumeCbm / 0.028316846592,
+  }
 })
 const equipmentPage = ref(1)
 const equipmentPageSize = ref(10)
@@ -239,17 +221,6 @@ const pagedEquipment = computed(() =>
     currentEquipmentPage.value * equipmentPageSize.value,
   ),
 )
-const equipmentMeasurements = ref<Record<string, string>>({})
-const measurementsByEquipment = ref<Record<string, Record<string, string>>>({})
-const measurementFields = [
-  { key: 'weightValue', label: 'Peso bruto', type: 'number' },
-  { key: 'weightUnit', label: 'Unidad de peso', options: opts(['KG', 'LB']) },
-  { key: 'volumeValue', label: 'Volumen', type: 'number' },
-  { key: 'volumeUnit', label: 'Unidad de volumen', options: opts(['CBM', 'CFT']) },
-  { key: 'packageCount', label: 'Cantidad de bultos', type: 'number' },
-  { key: 'packageType', label: 'Tipo de bulto' },
-  { key: 'cargoDescription', label: 'Descripción registrada' },
-] as const
 const flagOptions = [
   { value: '', label: 'Pendiente' },
   { value: 'true', label: 'Sí' },
@@ -497,12 +468,6 @@ async function openEquipment(equipmentId: string) {
 function openDetails(equipmentId: string | null = null, add = false) {
   activeEquipmentId.value = equipmentId
   equipmentDraft.value = null
-  equipmentMeasurements.value = {}
-  measurementsByEquipment.value = Object.fromEntries(
-    (props.appliedEdit?.equipment ?? [])
-      .filter((e) => e.measurements)
-      .map((e) => [e.id, e.measurements!]),
-  )
   equipmentChanges.value = !!props.appliedEdit?.equipment
   removingEquipment.value = false
   reassignTo.value = ''
@@ -544,12 +509,7 @@ function openDetails(equipmentId: string | null = null, add = false) {
       equipmentChanges.value = true
     } else {
       const e = snapshot.value.equipment.find((e) => e.equipment.id === equipmentId)
-      if (e) {
-        equipmentDraft.value = { ...e.equipment }
-        equipmentMeasurements.value = Object.fromEntries(
-          measurementFields.map(({ key }) => [key, String(e.equipment.historical?.[key] ?? '')]),
-        )
-      }
+      if (e) equipmentDraft.value = { ...e.equipment }
     }
   }
   expanded.value = true
@@ -620,29 +580,6 @@ async function applyDetails() {
     const edited = equipmentDraft.value
     const previous = snapshot.value.equipment.find((e) => e.equipment.id === edited.id)?.equipment
     equipmentChanges.value ||= JSON.stringify(edited) !== JSON.stringify(previous)
-    const newMeasurements = Object.fromEntries(
-      Object.entries(equipmentMeasurements.value).filter(
-        ([key, value]) => value !== String(previous?.historical?.[key] ?? ''),
-      ),
-    )
-    if (Object.keys(newMeasurements).length) {
-      equipmentChanges.value = true
-      measurementsByEquipment.value[edited.id] = {
-        ...measurementsByEquipment.value[edited.id],
-        ...newMeasurements,
-      }
-      // The API validates each changed measurement with its current unit.
-      for (const [amount, unit] of [
-        ['weightValue', 'weightUnit'],
-        ['volumeValue', 'volumeUnit'],
-      ] as const) {
-        if (amount in newMeasurements || unit in newMeasurements) {
-          measurementsByEquipment.value[edited.id]![amount] =
-            equipmentMeasurements.value[amount] ?? ''
-          measurementsByEquipment.value[edited.id]![unit] = equipmentMeasurements.value[unit] ?? ''
-        }
-      }
-    }
     const type =
       props.equipmentCatalog?.find((e) => e.value === edited.catalogId)?.label || edited.type
     snapshot.value = {
@@ -654,7 +591,7 @@ async function applyDetails() {
               equipment: {
                 ...edited,
                 type,
-                historical: { ...edited.historical, ...newMeasurements },
+                cargoReconciled: e.equipment.cargoReconciled,
               },
             }
           : e,
@@ -685,7 +622,7 @@ async function applyDetails() {
               vehiclePlate: e.vehiclePlate ?? null,
               imo: e.imo ?? null,
               overweight: e.overweight ?? null,
-              measurements: measurementsByEquipment.value[e.id],
+              trailerRegistration: e.trailerRegistration ?? null,
             })),
           }
         : {}),
@@ -787,10 +724,17 @@ function openEditor(line: CargoLine | null, equipmentId: string | null, duplicat
         stackable: null,
       }
   const e = editor.value
-  formQuantity.value = String(e.quantity)
+  formQuantity.value = line ? String(e.quantity) : ''
+  const historicalVolume =
+    !showDimensions.value && line && !line.volume ? previewCargo(line, true).volumeCbm : null
   formMeasures.value = {
     gross: seedMeasure(e.gross, 'KG', e.quantity),
-    volume: seedMeasure(e.volume, 'CBM', e.quantity),
+    volume: seedMeasure(
+      e.volume ??
+        (historicalVolume == null ? null : { value: historicalVolume, unit: 'CBM', isTotal: true }),
+      'CBM',
+      e.quantity,
+    ),
   }
   dim.value = e.size
     ? {
@@ -966,6 +910,36 @@ const confirmationIssues = computed(() => {
   if (!hasTeam.value) return ['Seleccione el equipo responsable.']
   return cargoConfirmationIssues(snapshot.value)
 })
+const reconcilableEquipment = computed(() => {
+  const unit = equipmentDraft.value
+  const history = unit?.historical
+  return unit &&
+    !unit.cargoReconciled &&
+    history &&
+    !allLines.value.some((line) => line.equipmentId === unit.id)
+    ? history
+    : null
+})
+function reconcileHistoricalCargo() {
+  const history = reconcilableEquipment.value
+  if (!history || !activeEquipmentId.value) return
+  openEditor(null, activeEquipmentId.value)
+  if (!editor.value) return
+  editor.value.commercialDescription = String(history.cargoDescription ?? '') || null
+  formQuantity.value = String(history.packageCount ?? '')
+  if (history.weightUnit === 'KG' || history.weightUnit === 'LB')
+    formMeasures.value.gross = {
+      value: String(history.weightValue ?? ''),
+      unit: history.weightUnit,
+      isTotal: true,
+    }
+  if (history.volumeUnit === 'CBM' || history.volumeUnit === 'CFT')
+    formMeasures.value.volume = {
+      value: String(history.volumeValue ?? ''),
+      unit: history.volumeUnit,
+      isTotal: true,
+    }
+}
 async function addLine(equipmentId: string | null) {
   if (editor.value) {
     await submitEditor()
@@ -1051,67 +1025,17 @@ function canReorder(id: string, direction: -1 | 1) {
       <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Bultos</dt>
-          <dd class="font-bold">
-            {{
-              format(
-                mixedEquipmentTotals
-                  ? mixedEquipmentTotals.packages
-                  : (displayedSnapshot.totals?.packages ??
-                      displayedSnapshot.legacyTotals.packageCount),
-              )
-            }}
-          </dd>
+          <dd class="font-bold">{{ format(displayTotals?.packages) }}</dd>
         </div>
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso bruto</dt>
-          <dd class="font-bold">
-            {{
-              format(
-                mixedEquipmentTotals
-                  ? mixedEquipmentTotals.grossKg
-                  : (displayedSnapshot.totals?.grossKg ?? displayedSnapshot.legacyTotals.grossKg),
-              )
-            }}
-            kg
-          </dd>
-          <dd v-if="displayedSnapshot.totals" class="text-xs">
-            {{
-              format(
-                mixedEquipmentTotals
-                  ? mixedEquipmentTotals.grossKg == null
-                    ? null
-                    : mixedEquipmentTotals.grossKg / 0.45359237
-                  : displayedSnapshot.totals.grossLb,
-              )
-            }}
-            lb
-          </dd>
+          <dd class="font-bold">{{ format(displayTotals?.grossKg) }} KG</dd>
+          <dd class="text-xs">{{ format(displayTotals?.grossLb) }} LB</dd>
         </div>
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Volumen</dt>
-          <dd class="font-bold">
-            {{
-              format(
-                mixedEquipmentTotals
-                  ? mixedEquipmentTotals.volumeCbm
-                  : (displayedSnapshot.totals?.volumeCbm ??
-                      displayedSnapshot.legacyTotals.volumeCbm),
-              )
-            }}
-            CBM
-          </dd>
-          <dd v-if="displayedSnapshot.totals" class="text-xs">
-            {{
-              format(
-                mixedEquipmentTotals
-                  ? mixedEquipmentTotals.volumeCbm == null
-                    ? null
-                    : mixedEquipmentTotals.volumeCbm / 0.028316846592
-                  : displayedSnapshot.totals.volumeCft,
-              )
-            }}
-            CFT
-          </dd>
+          <dd class="font-bold">{{ format(displayTotals?.volumeCbm) }} CBM</dd>
+          <dd class="text-xs">{{ format(displayTotals?.volumeCft) }} CFT</dd>
         </div>
         <div v-if="!isFull && displayedSnapshot.totals?.chargeableVolumeCbm != null">
           <dt class="text-xs text-[var(--dh-text-muted)]">Volumen cobrable</dt>
@@ -1289,7 +1213,7 @@ function canReorder(id: string, direction: -1 | 1) {
             />
             <DhInput
               v-model="equipmentDraft.number"
-              :label="snapshot.modality === 'FTL' ? 'Número de unidad' : 'Contenedor'"
+              :label="snapshot.modality === 'FTL' ? 'Número de furgón' : 'Contenedor'"
             />
             <DhInput
               :model-value="equipmentDraft.seal ?? null"
@@ -1302,11 +1226,18 @@ function canReorder(id: string, direction: -1 | 1) {
               label="Fecha real de cargue"
               type="date"
             />
+            <DhButton
+              v-if="snapshot.modality === 'FTL' && equipmentDraft.trailerRegistration == null"
+              size="sm"
+              variant="secondary"
+              label="Registrar matrícula distinta"
+              @click="equipmentDraft.trailerRegistration = ''"
+            />
             <DhInput
-              v-if="snapshot.modality === 'FTL'"
-              :model-value="equipmentDraft.vehiclePlate ?? null"
-              @update:model-value="equipmentDraft.vehiclePlate = String($event ?? '') || null"
-              label="Placa"
+              v-if="snapshot.modality === 'FTL' && equipmentDraft.trailerRegistration != null"
+              :model-value="equipmentDraft.trailerRegistration"
+              @update:model-value="equipmentDraft.trailerRegistration = String($event ?? '')"
+              label="Matrícula del furgón, si difiere del número de unidad"
             />
             <DhSelect
               :model-value="equipmentDraft.imo == null ? '' : String(equipmentDraft.imo)"
@@ -1327,27 +1258,6 @@ function canReorder(id: string, direction: -1 | 1) {
                   $event === '' || $event == null ? null : $event === 'true'
               "
             />
-            <template v-if="!allLines.some((line) => line.equipmentId === activeEquipmentId)">
-              <template v-for="field in measurementFields" :key="field.key">
-                <DhSelect
-                  v-if="'options' in field"
-                  :label="field.label"
-                  :options="field.options"
-                  :model-value="equipmentMeasurements[field.key] || null"
-                  @update:model-value="equipmentMeasurements[field.key] = String($event ?? '')"
-                />
-                <DhInput
-                  v-else
-                  :label="field.label"
-                  :type="'type' in field ? field.type : 'text'"
-                  :min="0"
-                  :step="field.key === 'packageCount' ? 1 : 'any'"
-                  :maxlength="field.key === 'cargoDescription' ? 4000 : 48"
-                  :model-value="equipmentMeasurements[field.key] || ''"
-                  @update:model-value="equipmentMeasurements[field.key] = String($event ?? '')"
-                />
-              </template>
-            </template>
           </template>
           <template v-else
             ><p>
@@ -1355,19 +1265,21 @@ function canReorder(id: string, direction: -1 | 1) {
             </p>
             <p>Marchamo: {{ equipmentDraft.seal || 'Pendiente' }}</p>
             <p>Cargue: {{ equipmentDraft.loadedDate || 'Pendiente' }}</p>
-            <p v-if="equipmentDraft.vehiclePlate">Placa: {{ equipmentDraft.vehiclePlate }}</p>
+            <p
+              v-if="
+                equipmentDraft.trailerRegistration &&
+                equipmentDraft.trailerRegistration !== equipmentDraft.number
+              "
+            >
+              Matrícula del furgón: {{ equipmentDraft.trailerRegistration }}
+            </p>
             <p>
               IMO: {{ flagText(equipmentDraft.imo) }} · Sobrepeso:
               {{ flagText(equipmentDraft.overweight) }}
             </p></template
           >
           <dl
-            v-if="
-              equipmentDraft.historical &&
-              Object.keys(equipmentDraft.historical).length &&
-              (!equipmentEditable ||
-                allLines.some((line) => line.equipmentId === activeEquipmentId))
-            "
+            v-if="equipmentDraft.historical && Object.keys(equipmentDraft.historical).length"
             class="sm:col-span-3 flex flex-wrap gap-3 text-xs text-[var(--dh-text-muted)]"
           >
             <dt class="font-semibold">Datos históricos del equipo</dt>
@@ -1380,8 +1292,30 @@ function canReorder(id: string, direction: -1 | 1) {
               {{ equipmentDraft.historical.volumeValue ?? '—' }}
               {{ equipmentDraft.historical.volumeUnit ?? '' }}
             </dd>
+            <dd>{{ equipmentDraft.historical.packageType ?? '' }}</dd>
             <dd>{{ equipmentDraft.historical.cargoDescription ?? '' }}</dd>
           </dl>
+          <p
+            v-if="equipmentDraft.vehiclePlate"
+            class="sm:col-span-3 text-xs text-[var(--dh-text-muted)]"
+          >
+            Placa histórica registrada: {{ equipmentDraft.vehiclePlate }}
+          </p>
+          <div
+            v-if="canEdit && reconcilableEquipment && Object.keys(reconcilableEquipment).length"
+            class="sm:col-span-3"
+          >
+            <DhButton
+              label="Conciliar como una mercancía"
+              size="sm"
+              variant="secondary"
+              @click="reconcileHistoricalCargo"
+            />
+            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">
+              Use esta opción si el equipo registraba una sola mercancía. Si llevaba varias,
+              agréguelas con sus valores reales.
+            </p>
+          </div>
           <div v-if="equipmentEditable && snapshot.equipment.length > 1" class="sm:col-span-3">
             <DhButton
               variant="secondary"

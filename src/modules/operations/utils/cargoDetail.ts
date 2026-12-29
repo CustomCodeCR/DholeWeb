@@ -67,10 +67,18 @@ export type CargoEquipmentFields = {
   overweight?: boolean | null
   historical?: Record<string, unknown> | null
   size?: string | null
+  cargoReconciled?: boolean
+  trailerRegistration?: string | null
+}
+export type PhysicalCargoTotals = {
+  packages: number | null
+  grossKg: number | null
+  volumeCbm: number | null
 }
 export type CargoEquipment = {
   equipment: CargoEquipmentFields
   totals: CargoTotals
+  physical?: PhysicalCargoTotals
 }
 export type CargoSnapshot = {
   version: number
@@ -79,6 +87,7 @@ export type CargoSnapshot = {
   lines: CargoCalculatedLine[]
   equipment: CargoEquipment[]
   totals: CargoTotals | null
+  physicalTotals?: PhysicalCargoTotals | null
   measurements?: CargoMeasurementOverrides | null
   totalsSource: 'LEGACY' | 'DETAIL'
   legacyTotals: Record<string, unknown>
@@ -96,9 +105,10 @@ export type CargoEdit = {
   lines: CargoLine[]
   confirm: boolean
   measurements?: CargoMeasurementOverrides
-  equipment?: (Omit<CargoEquipmentFields, 'position' | 'type' | 'historical' | 'size'> & {
-    measurements?: Record<string, string>
-  })[]
+  equipment?: Omit<
+    CargoEquipmentFields,
+    'position' | 'type' | 'historical' | 'size' | 'cargoReconciled'
+  >[]
 }
 export const fullCargo = (mode: string) => mode === 'FCL' || mode === 'FTL'
 export const consolidatedCargo = (mode: string) =>
@@ -263,7 +273,7 @@ export function openingCargoSnapshot(
   factor: number,
   version: number,
 ): CargoSnapshot {
-  const lines = draft.lines.map((line) => previewCargo(line))
+  const lines = draft.lines.map((line) => previewCargo(line, fullCargo(modality)))
   return {
     version,
     modality,
@@ -288,25 +298,70 @@ export function openingCargoSnapshot(
   }
 }
 
+export function physicalEquipmentCargo(
+  equipment: CargoEquipmentFields,
+  totals: CargoTotals,
+  hasLines: boolean,
+): PhysicalCargoTotals {
+  if (hasLines)
+    return { packages: totals.packages, grossKg: totals.grossKg, volumeCbm: totals.volumeCbm }
+  if (equipment.cargoReconciled) return { packages: 0, grossKg: null, volumeCbm: null }
+  const h = equipment.historical
+  const packages = h?.packageCount == null || h.packageCount === '' ? null : Number(h.packageCount)
+  const amount = (key: string, unitKey: string, factors: Record<string, number>) => {
+    const value = h?.[key],
+      unit = h?.[unitKey]
+    if (value == null || value === '' || typeof unit !== 'string' || !factors[unit]) return null
+    const n = Number(value)
+    return Number.isFinite(n) && n >= 0 && n <= 1e12 ? n * factors[unit]! : null
+  }
+  return {
+    packages: packages != null && Number.isSafeInteger(packages) && packages >= 0 ? packages : null,
+    grossKg: amount('weightValue', 'weightUnit', kgFactor),
+    volumeCbm: amount('volumeValue', 'volumeUnit', volumeFactor),
+  }
+}
+
 // Recalculate a temporary snapshot without changing the persisted revision.
 export function previewCargoSnapshot(
   base: CargoSnapshot,
   lines: CargoLine[],
   preferVolume = false,
 ): CargoSnapshot {
-  const rows = lines.map((line) => previewCargo(line, preferVolume))
+  const full = fullCargo(base.modality)
+  const rows = lines.map((line) => previewCargo(line, preferVolume || full))
   const changed = JSON.stringify(base.lines.map((row) => row.line)) !== JSON.stringify(lines)
+  const equipment = base.equipment.map((e) => {
+    const group = rows.filter((r) => r.line.equipmentId === e.equipment.id)
+    const alreadyDetailed = base.lines.some((r) => r.line.equipmentId === e.equipment.id)
+    const unit =
+      full && (alreadyDetailed || group.length > 0)
+        ? { ...e.equipment, cargoReconciled: true }
+        : e.equipment
+    const totals = previewTotals(group, base.modality, base.airFactor)
+    return {
+      equipment: unit,
+      totals,
+      physical: physicalEquipmentCargo(unit, totals, group.length > 0),
+    }
+  })
+  const physical = equipment.map((e) => e.physical)
+  const sum = (key: keyof PhysicalCargoTotals) =>
+    physical.length && physical.every((row) => row[key] != null)
+      ? physical.reduce((total, row) => total + row[key]!, 0)
+      : null
   return {
     ...base,
     lines: rows,
-    equipment: base.equipment.map((e) => ({
-      ...e,
-      totals: previewTotals(
-        rows.filter((r) => r.line.equipmentId === e.equipment.id),
-        base.modality,
-        base.airFactor,
-      ),
-    })),
+    equipment,
+    physicalTotals:
+      full &&
+      (base.physicalTotals ||
+        rows.length ||
+        base.lines.length ||
+        physical.some((row) => Object.values(row).some((value) => value != null)))
+        ? { packages: sum('packages'), grossKg: sum('grossKg'), volumeCbm: sum('volumeCbm') }
+        : null,
     totals: rows.length ? previewTotals(rows, base.modality, base.airFactor) : null,
     totalsSource: rows.length ? 'DETAIL' : 'LEGACY',
     confirmedAtUtc: changed ? null : base.confirmedAtUtc,
