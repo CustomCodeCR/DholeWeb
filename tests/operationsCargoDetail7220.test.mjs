@@ -12,6 +12,7 @@ import {
   upsertCargoLine,
   openingCargoSnapshot,
   openingCargoTopology,
+  previewCargoSnapshot,
 } from '../src/modules/operations/utils/cargoDetail.ts'
 
 const basic = (id = 'line', equipmentId = null) => ({
@@ -72,6 +73,50 @@ test('ENTREPISO confirms without dimensions and retains manual volume with parti
     }
     assert.ok(Math.abs(previewCargo(line).volumeCbm - 3.6) < 1e-10)
     assert.equal(line.volume.value, 10.35)
+  }
+})
+test('FTL and FCL calculate line totals by equipment and retire legacy amounts when reconciled', () => {
+  for (const modality of ['FTL', 'FCL']) {
+    const draft = openingCargoSnapshot(
+      { equipmentIds: ['one', 'two'], lines: [] },
+      modality,
+      6000,
+      9,
+    )
+    draft.equipment[0].equipment.historical = {
+      packageCount: 50,
+      weightValue: 700,
+      weightUnit: 'KG',
+    }
+    draft.equipment[1].equipment.historical = {
+      packageCount: 4,
+      weightValue: 20,
+      weightUnit: 'LB',
+      volumeValue: 10,
+      volumeUnit: 'CFT',
+    }
+    const line = {
+      ...basic('a', 'one'),
+      net: null,
+      gross: { value: 100, unit: 'LB', isTotal: true },
+      volume: { value: 20, unit: 'CFT', isTotal: true },
+      stackable: null,
+    }
+    const second = {
+      ...line,
+      id: 'b',
+      quantity: 2,
+      gross: { value: 5, unit: 'KG', isTotal: true },
+      volume: { value: 1, unit: 'CBM', isTotal: true },
+    }
+    const saved = previewCargoSnapshot(draft, [line, second])
+    assert.equal(saved.physicalTotals.packages, 9)
+    assert.ok(Math.abs(saved.physicalTotals.grossKg - (120 * 0.45359237 + 5)) < 1e-10)
+    assert.ok(Math.abs(saved.physicalTotals.volumeCbm - (30 * 0.028316846592 + 1)) < 1e-10)
+    assert.equal(draft.equipment[0].equipment.cargoReconciled, undefined)
+    const removed = previewCargoSnapshot(saved, [])
+    assert.deepEqual(removed.physicalTotals, { packages: 4, grossKg: null, volumeCbm: null })
+    assert.equal(removed.equipment[0].equipment.historical.weightValue, 700)
   }
 })
 test('full equipment relocation and scoped reordering preserve identity and quantity', () => {
@@ -281,9 +326,9 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await input(root, 'Peso bruto total', '20')
     assert.equal(get(root, 'input', 'Peso neto total'), undefined)
     await input(root, 'Volumen total', '2')
-    await input(root, 'Largo unitario (opcional)', '120')
+    assert.equal(get(root, 'input', 'Largo unitario (opcional)'), undefined)
     await submit(root)
-    assert.deepEqual(lines[0].size, { length: 120, width: null, height: null, unit: null })
+    assert.equal(lines[0].size, null)
     assert.equal(previewCargo(lines[0]).volumeCbm, 2)
     assert.equal(lines.length, 1)
     assert.equal(lines[0].equipmentId, 'one')
@@ -430,6 +475,9 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await click(managedRoot, 'Agregar mercancía')
     assert.equal(get(managedRoot, 'input', 'Equipo de transporte'), undefined)
     await input(managedRoot, 'Descripción comercial', 'Nueva carga')
+    assert.equal(get(managedRoot, 'input', 'Largo unitario (opcional)'), undefined)
+    assert.equal(get(managedRoot, 'input', 'Peso bruto'), undefined)
+    assert.equal(get(managedRoot, 'input', 'Cantidad de bultos').props.value, '')
     await input(managedRoot, 'Peso bruto total', '12503')
     assert.equal(get(managedRoot, 'input', 'Peso neto total'), undefined)
     await input(managedRoot, 'Volumen total', '35')

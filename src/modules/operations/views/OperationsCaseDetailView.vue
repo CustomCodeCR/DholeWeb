@@ -233,12 +233,13 @@ const openingData = computed<Record<string, unknown>>(() => {
             : raw.estimatedWeightValue ?? raw.quotedWeightKg ?? (record.value?.apertureType === 'AUTOMATIC' ? merged.weightValue : undefined)
           merged.estimatedWeightUnit = commercialWeight > 0 ? 'KG' : raw.estimatedWeightUnit ?? (merged.estimatedWeightValue != null ? 'KG' : undefined)
           const cargo = workspace.value?.cargoTotals
-          merged.actualWeightValue = cargo?.grossKg ?? raw.actualWeightValue
-          merged.actualWeightUnit = cargo?.grossKg != null ? 'KG' : raw.actualWeightUnit
-          merged.actualWeightKg = cargo?.grossKg ?? raw.actualWeightKg
-          if (cargo?.volumeCbm != null) {
+          const full = ['FTL', 'FCL'].includes(String(raw.shipmentType || record.value?.modalityCode || '').toUpperCase())
+          merged.actualWeightValue = cargo && full ? cargo.grossKg : cargo?.grossKg ?? raw.actualWeightValue
+          merged.actualWeightUnit = cargo?.grossKg != null ? 'KG' : cargo && full ? null : raw.actualWeightUnit
+          merged.actualWeightKg = cargo && full ? cargo.grossKg : cargo?.grossKg ?? raw.actualWeightKg
+          if (cargo && (full || cargo.volumeCbm != null)) {
             merged.volumeValue = cargo.volumeCbm
-            merged.volumeUnit = 'CBM'
+            merged.volumeUnit = cargo.volumeCbm != null ? 'CBM' : null
           }
           if (cargo) merged.packageCount = cargo.packages
           return merged
@@ -1880,7 +1881,7 @@ function originMaritimeGroupClass(title: string) {
 function originCargoGroup(title: string) {
   return originLayoutGroup(title).title === 'Información real de mercancía'
 }
-const originInlineWeight = computed(() => originMaritimeBento.value || originLtlBento.value || originAirBento.value)
+const originInlineWeight = computed(() => !originFullEquipmentMeasurements.value && (originMaritimeBento.value || originLtlBento.value || originAirBento.value))
 const originRouteFields = computed(() => [
   ...summaryRoutePoints(originRouteBase.value.transportType, {pol:openingField('pol',openingData.value),poe:openingField('poe',openingData.value),pod:openingField('pod',openingData.value)}),
   { label: 'Incoterm', value: openingField('incoterm', openingData.value) },
@@ -2839,7 +2840,7 @@ function weightKg(value: unknown, unit: unknown): number | null {
 }
 const estimatedWeightKg = computed(() => weightKg(openingData.value.estimatedWeightValue, openingData.value.estimatedWeightUnit))
 const confirmedWeightKg = computed(() => weightKg(openingData.value.actualWeightValue, openingData.value.actualWeightUnit))
-const originFullEquipmentMeasurements = computed(() => (record.value?.modalityCode === 'FCL' || originFtlProfile.value) && !!originDetailsDraft.value.equipment.length)
+const originFullEquipmentMeasurements = computed(() => ['FCL', 'FTL'].includes(operationalShipment.value))
 const originFtlEquipmentWeightKg = computed(() => {
   if (!originFullEquipmentMeasurements.value || originContainerMismatch.value) return null
   const weights = originDetailsDraft.value.equipment.map(unit => weightKg(unit.weightValue, unit.weightUnit))
@@ -4376,19 +4377,25 @@ async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo', forma
 }
 const roadDocumentDirty = computed(() => !!roadDocumentForm.value && JSON.stringify(roadDocumentForm.value) !== roadDocumentBase.value)
 const roadDocumentDisabled = computed(() => !roadDocumentSnapshot.value?.canEdit || roadDocumentBusy.value || roadDocumentStale.value)
-const roadDocumentColumns: DhTableColumn<RoadLineEdit>[] = [
+const roadOperationalLines = computed(() => roadDocumentSnapshot.value?.operationalCargoLines ?? null)
+const roadDocumentRows = computed(() => roadOperationalLines.value?.map(row => ({
+  id: row.id, packages: String(row.packages), description: row.description ?? '',
+  grossWeightKg: row.grossWeightKg == null ? '' : String(row.grossWeightKg),
+})) ?? roadDocumentForm.value?.lines ?? [])
+const roadDocumentColumns = computed<DhTableColumn<RoadLineEdit>[]>(() => [
   { key: 'packages', label: 'Bultos', width: '120px' },
   { key: 'description', label: 'Descripción' },
   { key: 'grossWeightKg', label: 'Peso bruto (kg)', width: '155px' },
-  { key: 'actions', label: 'Acciones', width: '100px' },
-]
+  ...(roadOperationalLines.value ? [] : [{ key: 'actions', label: 'Acciones', width: '100px' }]),
+])
 const roadDocumentNumber = computed(() => roadDocumentForm.value?.externalOrManualCp.trim() ||
   (roadDocumentForm.value?.issuer === 'Own' ? roadDocumentSnapshot.value?.gcf || '' : ''))
 const roadNumber = (value: string) => value.trim() === '' ? null : Number(value)
 const roadDocumentTotals = computed(() => {
-  const rows = roadDocumentForm.value?.lines ?? []
+  const rows = roadDocumentRows.value
   return { packages: rows.reduce((sum, l) => sum + (Number(l.packages) || 0), 0),
-    weight: rows.reduce((sum, l) => sum + (Number(l.grossWeightKg) || 0), 0),
+    weight: roadOperationalLines.value && (!rows.length || rows.some(l => !l.grossWeightKg)) ? null
+      : rows.reduce((sum, l) => sum + (Number(l.grossWeightKg) || 0), 0),
     freight: Number(roadDocumentForm.value?.internationalFreight || 0) + Number(roadDocumentForm.value?.insurance || 0) }
 })
 const roadEvidence = computed(() => [
@@ -4466,7 +4473,7 @@ async function saveRoadDocument() {
   const id = caseId.value, actor = auth.userId, seq = ++roadDocumentSequence
   const current = () => seq === roadDocumentSequence && id === caseId.value && actor === auth.userId
   const freight = roadNumber(form.internationalFreight), insurance = roadNumber(form.insurance)
-  const lines = form.lines.map(l => ({ packages: Number(l.packages), description: l.description.trim(), grossWeightKg: Number(l.grossWeightKg) }))
+  const lines = (roadOperationalLines.value ? [] : form.lines).map(l => ({ packages: Number(l.packages), description: l.description.trim(), grossWeightKg: Number(l.grossWeightKg) }))
   const amountValid = (v: number | null) => v === null || (Number.isFinite(v) && v >= 0 && v <= 1e9 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-5)
   if (!/^[A-Z]{3}$/.test(form.currency) || form.externalOrManualCp.length > 120 || !amountValid(freight) || !amountValid(insurance) ||
       lines.some(l => !Number.isInteger(l.packages) || l.packages < 1 || l.packages > 1e7 || !l.description || l.description.length > 1000 ||
@@ -4535,6 +4542,17 @@ function useRoadCommercial() {
   form.insurance = suggestion.insurance == null ? '' : String(suggestion.insurance)
 }
 const roadOriginFields = ['driver','passport','driverLicense','driverNationality','tractorPlate','trailerPlate','exitCustoms','entryCustoms','carrierCode']
+const roadTrailerReferences = computed(() => {
+  const units = openingData.value.equipmentUnits
+  if (!Array.isArray(units) || !units.length) return readable(openingData.value.trailerPlate)
+  return units.map((unit, index) => {
+    const registration = readable(unit?.trailerRegistration)
+    const number = readable(unit?.containerNumber)
+    const legacy = units.length === 1 && unit?.trailerRegistration == null ? readable(openingData.value.trailerPlate) : ''
+    const reference = [number, registration || legacy].filter((value, i, values) => value && values.indexOf(value) === i).join(' / ')
+    return units.length === 1 ? reference : `Equipo ${index + 1}: ${reference || 'pendiente'}`
+  }).join(' · ')
+})
 const roadHistoricalValues = computed(() => roadInheritedRows.value.filter(row => !row.value && roadDocumentForm.value?.reviewedFields[row.key]?.trim()))
 const roadBlockerOwner: Record<string, string> = {
   GCF_REQUIRED: 'Origen · GCF', DESTINATION_COUNTRY_REQUIRED: 'Aperturas / Origen',
@@ -4543,7 +4561,7 @@ const roadBlockerOwner: Record<string, string> = {
 }
 const roadCargoDiscrepancies = computed(() => {
   const source = roadCargoSource.value, totals = roadDocumentTotals.value
-  if (!roadDocumentForm.value?.lines.length) return []
+  if (roadOperationalLines.value || !roadDocumentForm.value?.lines.length || totals.weight == null) return []
   const issues: string[] = []
   if (source.packages.trim() && Number.isFinite(Number(source.packages)) && Number(source.packages) !== totals.packages)
     issues.push('Bultos del Packing List (' + totals.packages + ') no coinciden con el trámite (' + source.packages + ').')
@@ -4618,7 +4636,7 @@ async function analyzeRoadOcr() {
 type RoadOriginProposal = { caseId: string; caseVersion: number; actor: string | null | undefined; versionId: string; fileName: string; field: RoadOcrField; target: string }
 const roadOriginProposal = ref<RoadOriginProposal | null>(null)
 function originOcrTarget(field: RoadOcrField) {
-  return field.key === 'invoiceNumber' ? 'invoiceReference' : roadOriginFields.includes(field.key) ? field.key : ''
+  return field.key === 'invoiceNumber' ? 'invoiceReference' : roadOriginFields.includes(field.key) && !(originFtlProfile.value && field.key === 'trailerPlate') ? field.key : ''
 }
 function canHandoffRoadOcr(field: RoadOcrField) {
   const result = roadOcrResult.value, target = originOcrTarget(field)
@@ -4678,7 +4696,7 @@ function applyRoadOcrField(field: RoadOcrField) {
   roadDocumentForm.value.reviewedFields[field.key] = field.value
   recordRoadOcrSource()
 }
-const canApplyRoadOcrRows = computed(() => !!roadDocumentForm.value && !roadDocumentDisabled.value &&
+const canApplyRoadOcrRows = computed(() => !roadOperationalLines.value && !!roadDocumentForm.value && !roadDocumentDisabled.value &&
   roadDocumentForm.value.lines.length === 0 && !!roadOcrResult.value?.rows.length &&
   roadOcrResult.value.documentType === 'PACKING_LIST' &&
   (roadDocumentForm.value.ocrSourceVersionIds.includes(roadOcrResult.value.versionId) || roadDocumentForm.value.ocrSourceVersionIds.length < 30))
@@ -7662,7 +7680,7 @@ watch(() => route.query.commercialReview, value => {
               <DhButton label="Guardar cambios" :loading="documentationSaving" :disabled="!cargoEdit || cargoBusy || documentationVersion !== record.version" @click="saveDocumentationEdit" />
             </div>
 
-            <template v-if="selectedTab !== 'COORDINACION_ORIGEN' || !originEditing">
+            <template v-if="!originFullEquipmentMeasurements && (selectedTab !== 'COORDINACION_ORIGEN' || !originEditing)">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? originFtlEquipmentWeightKg : confirmedWeightKg) }}</p></div>
@@ -7674,7 +7692,7 @@ watch(() => route.query.commercialReview, value => {
 
             </template>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN' && originContainerRows.length" data-stage-equipment-card :data-transit-equipment-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-equipment-card="selectedTab === 'DESTINO' ? '' : undefined" :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN' && !originFullEquipmentMeasurements && originContainerRows.length" data-stage-equipment-card :data-transit-equipment-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-equipment-card="selectedTab === 'DESTINO' ? '' : undefined" :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
           <DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
             <template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template>
@@ -8246,7 +8264,7 @@ watch(() => route.query.commercialReview, value => {
                 </component>
               </template>
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
-              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'default', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[14] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+              <component v-if="!originInlineWeight && !originFullEquipmentMeasurements" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'default', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[14] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                   <template v-if="!originFtlWeightFromEquipment">
@@ -8310,7 +8328,7 @@ watch(() => route.query.commercialReview, value => {
                     <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ invoiceReferenceLabel }}</p></div></template>
                 </div>
               </component>
-              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'default', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[14] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component v-if="!originInlineWeight && !originFullEquipmentMeasurements" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'default', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[14] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 class="text-sm font-bold" :class="originBento ? 'sr-only' : ''">Peso de la mercancía</h3>
             <div class="grid gap-3 sm:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
@@ -8456,8 +8474,8 @@ watch(() => route.query.commercialReview, value => {
                     </DhDataTable>
                     <template v-if="roadOcrResult.rows.length">
                       <DhDataTable :sticky-actions="false" :columns="roadOcrRowColumns" :rows="roadOcrResult.rows" />
-                      <DhButton label="Usar líneas revisadas del Packing List" :disabled="!canApplyRoadOcrRows" @click="applyRoadOcrRows" />
-                      <p v-if="roadDocumentForm.lines.length" class="text-xs text-[var(--dh-text-muted)]">No se reemplazan ni duplican líneas existentes. Revísalas manualmente en Mercancías.</p>
+                      <DhButton v-if="!roadOperationalLines" label="Usar líneas revisadas del Packing List" :disabled="!canApplyRoadOcrRows" @click="applyRoadOcrRows" />
+                      <p v-if="!roadOperationalLines && roadDocumentForm.lines.length" class="text-xs text-[var(--dh-text-muted)]">No se reemplazan ni duplican líneas existentes. Revísalas manualmente en Mercancías.</p>
                     </template>
                   </template>
                 </div>
@@ -8510,21 +8528,21 @@ watch(() => route.query.commercialReview, value => {
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h4 class="text-sm font-semibold">Mercancías</h4>
-                  <DhButton :icon="Plus" label="Agregar línea" size="sm" variant="secondary" :disabled="roadDocumentDisabled || roadDocumentForm.lines.length >= 200" @click="addRoadDocumentLine" />
+                  <DhButton v-if="!roadOperationalLines" :icon="Plus" label="Agregar línea" size="sm" variant="secondary" :disabled="roadDocumentDisabled || roadDocumentForm.lines.length >= 200" @click="addRoadDocumentLine" />
                 </div>
-                <div v-if="roadCargoSource.packages || roadCargoSource.description || roadCargoSource.realWeightKg || roadCargoSource.estimatedWeightKg" class="text-xs text-[var(--dh-text-muted)]">
+                <div v-if="!roadOperationalLines && (roadCargoSource.packages || roadCargoSource.description || roadCargoSource.realWeightKg || roadCargoSource.estimatedWeightKg)" class="text-xs text-[var(--dh-text-muted)]">
                   Referencia del trámite: {{ roadCargoSource.packages || 'Bultos pendientes' }} bultos · {{ roadCargoSource.realWeightKg ? roadCargoSource.realWeightKg + ' kg reales' : roadCargoSource.estimatedWeightKg ? roadCargoSource.estimatedWeightKg + ' kg estimados' : 'Peso real pendiente' }}<span v-if="roadCargoSource.description"> · {{ roadCargoSource.description }}</span>.
                   El desglose documental se obtiene del Packing List; no se duplican ni se suman estos totales.
                 </div>
-                <DhDataTable :sticky-actions="false" :columns="roadDocumentColumns" :rows="roadDocumentForm.lines" empty-text="Agregue las mercancías de esta carga.">
-                  <template #cell-packages="{ row }"><DhInput v-model="row.packages" type="number" :min="1" :step="1" :disabled="roadDocumentDisabled" /></template>
-                  <template #cell-description="{ row }"><DhTextarea v-model="row.description" :rows="2" :disabled="roadDocumentDisabled" /></template>
-                  <template #cell-grossWeightKg="{ row }"><DhInput v-model="row.grossWeightKg" type="number" :min="0.001" :step="0.001" :disabled="roadDocumentDisabled" /></template>
+                <DhDataTable :sticky-actions="false" :columns="roadDocumentColumns" :rows="roadDocumentRows" :empty-text="roadOperationalLines ? 'Registre la carga en Datos de mercancía.' : 'Agregue las mercancías de esta carga.'">
+                  <template #cell-packages="{ row }"><span v-if="roadOperationalLines">{{ row.packages || 'Pendiente' }}</span><DhInput v-else v-model="row.packages" type="number" :min="1" :step="1" :disabled="roadDocumentDisabled" /></template>
+                  <template #cell-description="{ row }"><span v-if="roadOperationalLines">{{ row.description || 'Pendiente' }}</span><DhTextarea v-else v-model="row.description" :rows="2" :disabled="roadDocumentDisabled" /></template>
+                  <template #cell-grossWeightKg="{ row }"><span v-if="roadOperationalLines">{{ row.grossWeightKg || 'Pendiente' }}</span><DhInput v-else v-model="row.grossWeightKg" type="number" :min="0.001" :step="0.001" :disabled="roadDocumentDisabled" /></template>
                   <template #cell-actions="{ row }"><DhButton label="Quitar" size="sm" variant="secondary" :disabled="roadDocumentDisabled" @click="removeRoadDocumentLine(row.id)" /></template>
                 </DhDataTable>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Total de bultos</p><p class="text-xl font-black tabular-nums">{{ roadDocumentTotals.packages }}</p></div>
-                  <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Peso bruto total (kg)</p><p class="text-xl font-black tabular-nums">{{ roadDocumentTotals.weight.toFixed(3) }}</p></div>
+                  <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Peso bruto total (kg)</p><p class="text-xl font-black tabular-nums">{{ roadDocumentTotals.weight?.toFixed(3) ?? 'Pendiente' }}</p></div>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <div v-if="roadCommercialSuggestion" class="col-span-full space-y-2">
@@ -8784,9 +8802,9 @@ watch(() => route.query.commercialReview, value => {
               <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
             </div>
           </DhCard>
-          <DhCard v-if="roadDocumentApplicable && (selectedTab !== 'DESTINO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-road-card title="Conductor, equipo y aduanas previstas" class="min-w-0 order-[6] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
+          <DhCard v-if="roadDocumentApplicable && (selectedTab !== 'DESTINO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-road-card title="Conductor y aduanas previstas" class="min-w-0 order-[6] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
+              <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ (key === 'trailerPlate' && originFtlProfile ? roadTrailerReferences : readable(openingData[key])) || 'Por confirmar' }}</p></div>
             </div>
           </DhCard>
 
