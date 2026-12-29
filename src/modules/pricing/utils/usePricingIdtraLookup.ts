@@ -79,6 +79,19 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
 export function pricingIdtraLinkError(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code ?? '') : ''
   const labels: Record<string, string> = {
+    QUOTE_NOT_FOUND: 'No se encontró la cotización.',
+    QUOTE_NOT_ACCEPTED: 'La cotización debe estar aceptada y tener una opción comercial seleccionada.',
+    QUOTE_COMPANY_MISMATCH: 'La cotización pertenece a otro contexto operativo.',
+    QUOTE_CUSTOMER_MISMATCH: 'El cliente CRM de la cotización no coincide con el expediente.',
+    QUOTE_MODALITY_MISMATCH: 'La modalidad o el tipo de embarque de la cotización no coincide con el expediente.',
+    QUOTE_OPTION_NOT_SELECTED: 'La opción comercial de la cotización no fue seleccionada.',
+    IDTRA_NOT_FOUND: 'El expediente no existe en Operations.',
+    IDTRA_UNLINKED: 'El expediente existe y está disponible para vincular.',
+    IDTRA_BINDING_INCONSISTENT: 'La referencia operativa requiere revisión antes de vincular.',
+    IDTRA_PREVIOUSLY_UNLINKED: 'Este vínculo se desvinculó anteriormente.',
+    IDTRA_REFERENCE_NOT_REGISTERED: 'La referencia no está registrada en esta cotización.',
+    IDTRA_REFERENCE_AMBIGUOUS: 'La referencia figura en más de una cotización. Requiere revisión.',
+    IDTRA_REFERENCE_INVALID: 'Ingrese un consecutivo IDTRA válido.',
     QUOTE_IDTRA_REPLACEMENT_CONFLICT: 'La asociación actual cambió. Actualice la QUO y seleccione nuevamente el IDTRA.',
     OPERATIONS_CASE_VERSION_CONFLICT: 'El trámite se modificó durante la búsqueda. Busque nuevamente el IDTRA.',
     QUOTE_LINK_IN_PROGRESS: 'Hay una solicitud de vínculo en proceso. Espere su confirmación.',

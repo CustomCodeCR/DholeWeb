@@ -12,9 +12,10 @@ import { DhCard } from '@/shared/components/molecules'
 import { normalizeOperationsShipment, operationsTransportForShipment, operationsEquipmentCargoLines } from '@/modules/pricing/utils/pricingReviewEvidence'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft, OperationsMeasurementChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unresolvedIdtraSearch, pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
-import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
-import { historicalIdtra, unverifiedHistoricalIdtras, operationsLookupFailureLabel, confirmedRateIdtra, confirmedIdentities, registeredRateIdtras, idtraIdentity } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { reservePricingIdtra, usePricingIdtraLookup, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
+import { historicalIdtra, unverifiedHistoricalIdtras, operationsLookupFailureLabel, confirmedRateIdtra, distinctIdtras, registeredRateIdtras, idtraIdentity } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
+import type { PricingIdtraCandidate } from '@/modules/operations/services/operationsApi'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
@@ -508,12 +509,11 @@ const savedQuoteGroup = ref<GroupQuoteSnapshot | null>(null)
 const savedGroupRates = ref<RateDto[]>([])
 const linkedOperationsCases = ref<OperationsCaseRow[]>([])
 const operationsIdtra = computed(() => linkedOperationsCases.value[0] ?? null)
-const confirmedOperationsReferences = computed(() => editingRate.value ? confirmedIdentities(editingRate.value, linkedOperationsCases.value.length ? linkedOperationsCases.value.map(item => item.idtra) : [confirmedRateIdtra(editingRate.value)]) : [])
+const confirmedOperationsReferences = computed(() => editingRate.value ? distinctIdtras([confirmedRateIdtra(editingRate.value), ...linkedOperationsCases.value.map(item => item.idtra)]) : [])
 const confirmedWithoutVisibleCase = computed(() => unverifiedHistoricalIdtras(confirmedOperationsReferences.value.join(', '), linkedOperationsCases.value.map(item => item.idtra)))
 const historicalOperationsReferences = computed(() => editingRate.value ? unverifiedHistoricalIdtras(registeredRateIdtras(editingRate.value), confirmedOperationsReferences.value) : [])
 const linkedOperationsCountLabel = computed(() => confirmedOperationsReferences.value.length === 1 ? '1 IDTRA vinculado' : confirmedOperationsReferences.value.length + ' IDTRAs vinculados')
-const showAllLinkedIdtras = ref(false)
-const visibleLinkedIdtras = computed(() => showAllLinkedIdtras.value ? linkedOperationsCases.value : linkedOperationsCases.value.slice(0, 3))
+
 const commercialAction = ref<'accept' | 'reject' | null>(null)
 const groupedAcceptanceRateId = ref<string | null>(null)
 const manualIdtraSearch = ref('')
@@ -551,7 +551,7 @@ async function refreshOperationsIdtra() {
     for (let page = 1; ; page++) {
       const result = await operationsApi.cases(page, { q: identity.parent }, 50)
       if (generation !== operationsLookupGeneration) return
-      matches.push(...result.items.filter(row => row.sourceQuoteId === identity.parent && row.sourceQuoteOptionId === identity.option && (!editingRate.value || confirmedIdentities(editingRate.value, [row.idtra]).length > 0)))
+      matches.push(...result.items.filter(row => row.sourceQuoteId === identity.parent && row.sourceQuoteOptionId === identity.option))
       if (!result.items.length || page * 50 >= result.total) break
     }
     linkedOperationsCases.value = [...new Map(matches.map(row => [idtraIdentity(row.idtra), row])).values()]
@@ -580,7 +580,6 @@ watch(
     operationsLookupBusy = false
     operationsLookupDeferred = false
     operationsIdtraError.value = ''
-    showAllLinkedIdtras.value = false
     linkedOperationsCases.value = []
     operationsIdtraState.value = !parent || !option ? 'idle' : permitted ? 'loading' : 'restricted'
     onCleanup(() => {
@@ -2589,47 +2588,105 @@ const persistedIdtra = usePricingIdtraLookup(() => ({
   accountId: editingRate.value?.clientAccountId,
   modality: editingRate.value ? pricingIdtraMode(editingRate.value) : null,
   rateId: editingRate.value?.id,
-  allowed: !!editingRate.value?.quoNumber && !props.sellerRequestMode && !props.sellerEditRequestId &&
+  allowed: editingRate.value?.status === 'AcceptedByClient' && !!editingRate.value.quoNumber && !props.sellerRequestMode && !props.sellerEditRequestId &&
     !props.rateRequestId && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value &&
     (!savedQuoteGroup.value || savedQuoteGroup.value.selectedRateId === editingRate.value?.id),
 }))
 const { allowed: canManagePersistedIdtra, search: persistedIdtraSearch, candidates: persistedIdtraCandidates,
   selection: persistedIdtraSelection, chosen: persistedIdtraChosen, busy: persistedIdtraBusy, error: persistedIdtraError } = persistedIdtra
 const persistedIdtraSaving = ref(false)
-const persistedIdtraCurrent = ref<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>([])
+const persistedIdtraCurrent = ref<PricingIdtraCandidate[]>([])
+const persistedIdtraMessage = ref('')
+const persistedIdtraReadError = ref('')
+const verifiedDetached = ref(new Set<string>())
+const pendingIdtraReferences = computed(() => new Set([
+  ...historicalOperationsReferences.value.map(idtraIdentity).filter(id => !verifiedDetached.value.has(id) &&
+    !persistedIdtraCurrent.value.some(item => item.detached && idtraIdentity(item.idtra) === id)),
+  ...persistedIdtraCurrent.value.filter(item => item.linkPending).map(item => idtraIdentity(item.idtra)),
+]).size)
 let persistedIdtraGeneration = 0
 async function refreshPersistedIdtra() {
   const rate = editingRate.value
   const generation = ++persistedIdtraGeneration
   if (!rate?.clientAccountId || !canManagePersistedIdtra.value) { persistedIdtraCurrent.value = []; return }
   try {
-    const rows = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, pricingIdtraMode(rate), '', rate.id, true)
-    if (generation === persistedIdtraGeneration) persistedIdtraCurrent.value = rows
-  } catch {
-    if (generation === persistedIdtraGeneration) persistedIdtraCurrent.value = []
+    const rows = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, pricingIdtraMode(rate), '', rate.id, true, true)
+    if (generation === persistedIdtraGeneration) {
+      persistedIdtraCurrent.value = rows
+      persistedIdtraReadError.value = ''
+    }
+  } catch (error) {
+    if (generation === persistedIdtraGeneration) persistedIdtraReadError.value = operationsLookupFailureLabel(error)
   }
 }
-watch([() => editingRate.value?.id, canManagePersistedIdtra], () => { persistedIdtraCurrent.value = []; void refreshPersistedIdtra() })
+watch([() => editingRate.value?.id, canManagePersistedIdtra], () => {
+  persistedIdtraCurrent.value = []
+  verifiedDetached.value = new Set()
+  persistedIdtraMessage.value = ''
+  persistedIdtraReadError.value = ''
+  void refreshPersistedIdtra()
+})
 useRealtimeListRefresh({ prefixes: ['/api/operations', '/api/pricing'], refresh: refreshPersistedIdtra })
-async function savePersistedIdtra(unlink = false) {
+
+async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false, reconcile = false) {
   const rate = editingRate.value
-  const target = unlink ? null : persistedIdtraChosen.value
-  if (!rate || !canManagePersistedIdtra.value || persistedIdtraSaving.value || (!unlink && !target)) return
+  if (!rate || !canManagePersistedIdtra.value || persistedIdtraSaving.value) return
   if (unlink && !authStore.hasScope('operations.quo.unlink')) return
   persistedIdtraSaving.value = true
   persistedIdtraError.value = ''
+  persistedIdtraMessage.value = ''
   try {
-    await changePricingIdtra(rate.id, target ?? null)
+    const result = await operationsApi.changeAcceptedQuoteLink(target.id, rate.id, target.version, unlink, reconcile)
+    if (editingRate.value?.id !== rate.id) return
+    persistedIdtra.clear()
+    persistedIdtraMessage.value = result.requestId ? 'Solicitud registrada. Pendiente de confirmación.' : 'Vínculo verificado en Operations.'
+    await refreshPersistedIdtra()
+    for (let attempt = 0; result.requestId && attempt < 10; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      if (editingRate.value?.id !== rate.id) return
+      const request = await operationsApi.pricingQuoteLinkStatus(result.requestId, rate.id)
+      if (request.status === 'LINK_REJECTED') {
+        persistedIdtraMessage.value = ''
+        persistedIdtraError.value = pricingIdtraLinkError({ code: request.reason })
+        break
+      }
+      if (request.status === 'ACCEPTED' || request.status === 'UNLINK_CONFIRMED') {
+        if (unlink) verifiedDetached.value.add(idtraIdentity(target.idtra))
+        persistedIdtraMessage.value = unlink ? 'IDTRA desvinculado.' : 'Vínculo confirmado en Operations.'
+        break
+      }
+    }
     const updated = await PricingService.getRate(rate.id)
     if (editingRate.value?.id !== rate.id) return
     editingRate.value = updated
-    persistedIdtra.clear()
     await refreshPersistedIdtra()
     await refreshOperationsIdtra()
-    toastStore.success(unlink ? 'IDTRA desvinculado' : 'IDTRA vinculado', 'Pricing y Operations confirmaron el cambio.')
   } catch (error) {
-    toastStore.backendError(error, 'No se confirmó el cambio de IDTRA. Verifique el vínculo antes de reintentar.')
+    if (editingRate.value?.id === rate.id) persistedIdtraError.value = pricingIdtraLinkError(error)
   } finally { persistedIdtraSaving.value = false }
+}
+
+async function verifyPersistedIdtra(reference: string) {
+  const rate = editingRate.value
+  if (!rate?.clientAccountId || !canManagePersistedIdtra.value || persistedIdtraSaving.value) return
+  persistedIdtraError.value = ''
+  persistedIdtraMessage.value = ''
+  try {
+    const result = await operationsApi.verifyPricingIdtra(rate.clientAccountId, pricingIdtraMode(rate), reference, rate.id)
+    if (editingRate.value?.id !== rate.id) return
+    if (result.candidate && ['ACCEPTED', 'IDTRA_UNLINKED', 'IDTRA_REPAIRABLE'].includes(result.state)) {
+      if (result.state === 'ACCEPTED' && confirmedRateIdtra(rate).split(', ').some(id => idtraIdentity(id) === idtraIdentity(reference))) {
+        persistedIdtraMessage.value = 'Vínculo verificado en Operations.'
+        return
+      }
+      await savePersistedIdtra(result.candidate, false, true)
+      return
+    }
+    if (result.state === 'IDTRA_PREVIOUSLY_UNLINKED') verifiedDetached.value.add(idtraIdentity(reference))
+    persistedIdtraMessage.value = pricingIdtraLinkError({ code: result.state })
+  } catch (error) {
+    if (editingRate.value?.id === rate.id) persistedIdtraError.value = operationsLookupFailureLabel(error)
+  }
 }
 // Use the same canonical shipment code as the actual P3 logistics UI.
 const incotermRoute = computed(() => incotermRouteVisualization(
@@ -10188,21 +10245,6 @@ onMounted(async () => {
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Cliente y operación</p>
               <p class="mt-3 text-lg font-black">{{ form.clientName || 'Cliente sin definir' }}</p>
               <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">Ejecutivo: {{ form.executiveName || 'Sin asignar' }}</p>
-              <div v-if="canManagePersistedIdtra" data-testid="pricing-p9-operational-idtra" class="mt-3 space-y-2">
-                <p class="text-sm font-bold">IDTRA vinculado</p>
-                <div v-if="persistedIdtraCurrent.length" class="flex flex-wrap gap-2">
-                  <DhBadge v-for="item in persistedIdtraCurrent" :key="item.id" :label="item.idtra" variant="primary" />
-                  <DhButton v-if="persistedIdtraCurrent.length === 1 && authStore.hasScope('operations.quo.unlink')" size="sm" variant="secondary" label="Desvincular IDTRA" :disabled="persistedIdtraSaving || persistedIdtraBusy" @click="savePersistedIdtra(true)" />
-                </div>
-                <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin vínculo operativo confirmado</p>
-                <div class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhInput v-model="persistedIdtraSearch" label="Buscar IDTRA" placeholder="IDTRA13078 o 13078" :disabled="persistedIdtraSaving || persistedIdtraBusy" /></div>
-                  <DhButton size="sm" type="button" variant="secondary" label="Buscar" :loading="persistedIdtraBusy" :disabled="persistedIdtraSaving || persistedIdtraBusy || !persistedIdtraSearch.trim()" @click="persistedIdtra.lookup" />
-                </div>
-                <DhSelect v-if="persistedIdtraCandidates.length" v-model="persistedIdtraSelection" searchable label="IDTRA vinculado" :options="persistedIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" :disabled="persistedIdtraSaving" />
-                <DhButton v-if="persistedIdtraChosen" type="button" variant="secondary" label="Guardar vínculo" :loading="persistedIdtraSaving" :disabled="persistedIdtraSaving || persistedIdtraBusy || persistedIdtraCurrent.length > 1" @click="savePersistedIdtra(false)" />
-                <p v-if="persistedIdtraError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ persistedIdtraError }}</p>
-              </div>
               <div class="mt-4 space-y-3">
                 <div v-if="canSelectSaveIdtra && !canManagePersistedIdtra" data-testid="pricing-save-idtra-selector" class="space-y-2">
                   <div class="flex flex-wrap items-end gap-2">
@@ -10589,21 +10631,6 @@ onMounted(async () => {
               <p class="mt-1 text-sm font-bold">Ejecutivo: {{ editingRate.executiveName || 'Sin asignar' }}</p>
               <p class="mt-1 text-sm font-bold">{{ direction }} · {{ form.modality }} · {{ form.shipmentMode }}</p>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Incoterm {{ displayValue(selectedIncoterm) || editingRate.incotermName || editingRate.incotermCode || '—' }}</p>
-              <div v-if="canManagePersistedIdtra" data-testid="pricing-p9-operational-idtra" class="mt-3 space-y-2">
-                <p class="text-sm font-bold">IDTRA vinculado</p>
-                <div v-if="persistedIdtraCurrent.length" class="flex flex-wrap gap-2">
-                  <DhBadge v-for="item in persistedIdtraCurrent" :key="item.id" :label="item.idtra" variant="primary" />
-                  <DhButton v-if="persistedIdtraCurrent.length === 1 && authStore.hasScope('operations.quo.unlink')" size="sm" variant="secondary" label="Desvincular IDTRA" :disabled="persistedIdtraSaving || persistedIdtraBusy" @click="savePersistedIdtra(true)" />
-                </div>
-                <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin vínculo operativo confirmado</p>
-                <div class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhInput v-model="persistedIdtraSearch" label="Buscar IDTRA" placeholder="IDTRA13078 o 13078" :disabled="persistedIdtraSaving || persistedIdtraBusy" /></div>
-                  <DhButton size="sm" type="button" variant="secondary" label="Buscar" :loading="persistedIdtraBusy" :disabled="persistedIdtraSaving || persistedIdtraBusy || !persistedIdtraSearch.trim()" @click="persistedIdtra.lookup" />
-                </div>
-                <DhSelect v-if="persistedIdtraCandidates.length" v-model="persistedIdtraSelection" searchable label="IDTRA vinculado" :options="persistedIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" :disabled="persistedIdtraSaving" />
-                <DhButton v-if="persistedIdtraChosen" type="button" variant="secondary" label="Guardar vínculo" :loading="persistedIdtraSaving" :disabled="persistedIdtraSaving || persistedIdtraBusy || persistedIdtraCurrent.length > 1" @click="savePersistedIdtra(false)" />
-                <p v-if="persistedIdtraError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ persistedIdtraError }}</p>
-              </div>
             </div>
             <div class="crystal-soft p-5">
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Vigencia y cambio</p>
@@ -10614,49 +10641,61 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="grid min-w-0 items-start gap-4" :class="canLinkManualIdtra ? 'xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''">
-            <DhCard data-testid="pricing-screen9-operations-idtra-status" title="IDTRAs vinculados" subtitle="Expedientes confirmados por Operations para esta cotización." :icon="FolderPlus" padding="sm">
-              <template #actions>
-                <DhBadge :label="confirmedOperationsReferences.length ? linkedOperationsCountLabel : historicalOperationsReferences.length ? historicalOperationsReferences.length + ' IDTRA pendiente(s) de confirmación' : linkedOperationsCountLabel" :variant="confirmedOperationsReferences.length ? 'primary' : 'neutral'" />
-              </template>
-              <div v-if="confirmedOperationsReferences.length" class="space-y-2">
-                <div v-if="confirmedWithoutVisibleCase.length" class="flex flex-wrap gap-2">
-                  <DhBadge v-for="reference in confirmedWithoutVisibleCase" :key="reference" :label="reference" variant="primary" />
-                </div>
-                <div v-for="linkedCase in visibleLinkedIdtras" :key="linkedCase.id" class="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] p-3">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="break-words text-sm font-black text-[var(--dh-text)]">{{ linkedCase.idtra }}</span>
-                      <DhBadge :label="linkedCase.apertureType === 'MANUAL' ? 'Manual' : 'Automática'" variant="neutral" />
-                    </div>
-                    <p class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ departmentStatusLabel(linkedCase.departmentCode, linkedCase.departmentStatus, linkedCase.status, linkedCase.originStatusCode) }}<span v-if="linkedCase.teamName"> · {{ linkedCase.teamName }}</span></p>
-                  </div>
-                  <DhButton size="sm" variant="secondary" :icon="ExternalLink" label="Abrir expediente" :aria-label="'Abrir expediente ' + linkedCase.idtra" @click="router.push({ name: 'operations-case-detail', params: { id: linkedCase.id } })" />
-                </div>
-                <DhButton v-if="linkedOperationsCases.length > 3" size="sm" variant="ghost" :icon="ChevronDown" :aria-expanded="showAllLinkedIdtras"
-                  :label="showAllLinkedIdtras ? 'Mostrar menos' : 'Ver todos (' + linkedOperationsCases.length + ')'" @click="showAllLinkedIdtras = !showAllLinkedIdtras" />
+          <DhCard data-testid="pricing-screen9-operations-idtra-status" title="IDTRAs vinculados" :icon="FolderPlus" padding="sm">
+            <template #actions>
+              <DhBadge :label="(canManagePersistedIdtra && !persistedIdtraReadError ? persistedIdtraCurrent.filter(row => row.confirmed).length : confirmedOperationsReferences.length) + ' confirmados'" variant="primary" />
+              <DhBadge :label="pendingIdtraReferences + ' pendientes'" :variant="pendingIdtraReferences ? 'warning' : 'neutral'" />
+              <DhButton v-if="authStore.hasScope('operations.case.read') && !confirmedOperationsReferences.length" size="sm" variant="ghost" label="Ver trámites" @click="router.push({ name: 'operations-cases' })" />
+            </template>
+            <p v-if="editingRate.status !== 'AcceptedByClient' && !confirmedOperationsReferences.length && !pendingIdtraReferences" class="text-sm text-[var(--dh-text-muted)]">Se genera automáticamente al aceptar.</p>
+            <form v-if="canManagePersistedIdtra" class="mb-4 space-y-2" @submit.prevent="persistedIdtra.lookup">
+              <div class="flex flex-wrap items-end gap-2">
+                <div class="min-w-0 flex-1"><DhInput v-model="persistedIdtraSearch" label="Buscar IDTRA" placeholder="IDTRA12964, IDTRA999.12964 o 12964" /></div>
+                <DhButton size="sm" type="submit" variant="secondary" label="Buscar" :loading="persistedIdtraBusy" :disabled="persistedIdtraBusy || !persistedIdtraSearch.trim()" />
               </div>
-              <div v-else class="space-y-2">
-                <p class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ editingRate.status !== 'AcceptedByClient' ? (historicalOperationsReferences.length ? 'IDTRA registrado; pendiente de confirmación operativa' : 'Se genera automáticamente al aceptar')
-                  : operationsIdtraState === 'loading' ? 'Consultando Operations…'
-                  : operationsIdtraState === 'restricted' ? 'Consulta no disponible para su rol'
-                  : operationsIdtraState === 'error' ? 'No se pudo verificar en Operations: ' + operationsIdtraError
-                  : 'Apertura aún no confirmada por Operations' }}</p>
-                <p v-if="operationsIdtraState === 'missing' && editingRate.status === 'AcceptedByClient'" class="text-xs text-[var(--dh-text-muted)]">La aceptación comercial está registrada; la consulta no encontró un expediente coincidente visible. No vuelva a aceptar la cotización.</p>
-                <div v-if="authStore.hasScope('operations.case.read')" class="flex flex-wrap items-center gap-2">
-                  <DhButton variant="secondary" size="sm" label="Verificar IDTRA" :loading="operationsIdtraState === 'loading'" @click="refreshOperationsIdtra" />
-                  <DhButton variant="ghost" size="sm" label="Ver Trámites" @click="router.push({ name: 'operations-cases' })" />
+              <DhSelect v-if="persistedIdtraCandidates.length" v-model="persistedIdtraSelection" searchable label="Expediente" :options="persistedIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+              <DhButton v-if="persistedIdtraChosen" size="sm" type="button" label="Vincular expediente" :disabled="persistedIdtraSaving" @click="savePersistedIdtra(persistedIdtraChosen)" />
+            </form>
+            <p v-if="persistedIdtraError || persistedIdtraReadError" role="alert" class="mb-2 text-sm">{{ persistedIdtraError || persistedIdtraReadError }}</p>
+            <p v-if="!canManagePersistedIdtra && operationsIdtraState === 'error'" role="alert" class="mb-2 text-sm">{{ operationsIdtraError }}</p>
+            <p v-if="persistedIdtraMessage" role="status" class="mb-2 text-sm">{{ persistedIdtraMessage }}</p>
+            <ul v-if="canManagePersistedIdtra" class="divide-y divide-[var(--dh-border)]">
+              <li v-for="linkedCase in persistedIdtraCurrent.filter(row => !row.detached || row.linkPending)" :key="linkedCase.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p class="text-sm font-bold">{{ linkedCase.idtra }}</p>
+                  <p class="text-xs text-[var(--dh-text-muted)]">
+                    {{ linkedCase.apertureType === 'MANUAL' ? 'Manual' : 'Automática' }} ·
+                    {{ departmentStatusLabel(linkedCase.departmentCode, undefined, linkedCase.status) }}
+                    <span v-if="linkedCase.departmentCode"> · {{ linkedCase.departmentCode.replaceAll('_', ' ') }}</span>
+                  </p>
                 </div>
-              </div>
-              <div v-if="historicalOperationsReferences.length" class="mt-4 border-t border-[var(--dh-border)] pt-3">
-                <p class="text-xs font-semibold text-[var(--dh-text-muted)]">Referencias registradas en Pricing pendientes de conciliación (no se cuentan como vínculos confirmados)</p>
-                <div class="mt-2 flex flex-wrap gap-2">
-                  <DhBadge v-for="reference in historicalOperationsReferences" :key="reference" :label="reference" variant="neutral" />
+                <div class="flex flex-wrap items-center gap-2">
+                  <DhBadge :label="linkedCase.linkPending ? 'Cambio pendiente' : linkedCase.confirmed ? 'Confirmado' : 'Pendiente'" :variant="linkedCase.linkPending || !linkedCase.confirmed ? 'warning' : 'primary'" />
+                  <DhButton v-if="authStore.hasScope('operations.case.read')" size="sm" variant="secondary" :icon="ExternalLink" label="Abrir expediente" :aria-label="'Abrir expediente ' + linkedCase.idtra" @click="router.push({ name: 'operations-case-detail', params: { id: linkedCase.id } })" />
+                  <DhButton v-if="linkedCase.confirmed && authStore.hasScope('operations.quo.unlink')" size="sm" variant="secondary" label="Desvincular" :aria-label="'Desvincular ' + linkedCase.idtra" :disabled="persistedIdtraSaving || linkedCase.linkPending" @click="savePersistedIdtra(linkedCase, true)" />
                 </div>
-              </div>
-            </DhCard>
-
-          </div>
+              </li>
+            </ul>
+            <ul v-else class="divide-y divide-[var(--dh-border)]">
+              <li v-for="linkedCase in linkedOperationsCases" :key="linkedCase.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p class="text-sm font-bold">{{ linkedCase.idtra }}</p>
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{ linkedCase.apertureType === 'MANUAL' ? 'Manual' : 'Automática' }} · {{ departmentStatusLabel(linkedCase.departmentCode, linkedCase.departmentStatus, linkedCase.status, linkedCase.originStatusCode) }}</p>
+                </div>
+                <DhButton size="sm" variant="secondary" :icon="ExternalLink" label="Abrir expediente" :aria-label="'Abrir expediente ' + linkedCase.idtra" @click="router.push({ name: 'operations-case-detail', params: { id: linkedCase.id } })" />
+              </li>
+            </ul>
+            <div v-if="!canManagePersistedIdtra && confirmedWithoutVisibleCase.length" class="flex flex-wrap gap-2">
+              <DhBadge v-for="reference in confirmedWithoutVisibleCase" :key="reference" :label="reference" variant="primary" />
+            </div>
+            <ul v-if="historicalOperationsReferences.length" class="divide-y divide-[var(--dh-border)]">
+              <li v-for="reference in historicalOperationsReferences.filter(id => !verifiedDetached.has(idtraIdentity(id)) && !persistedIdtraCurrent.some(row => idtraIdentity(row.idtra) === idtraIdentity(id)))" :key="reference" class="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span class="text-sm">{{ reference }} · Referencia pendiente</span>
+                <DhButton v-if="canManagePersistedIdtra" size="sm" variant="secondary" label="Verificar IDTRA" :aria-label="'Verificar ' + reference" :disabled="persistedIdtraSaving" @click="verifyPersistedIdtra(reference)" />
+              </li>
+            </ul>
+            <DhButton v-if="canManagePersistedIdtra && persistedIdtraSearch.trim()" size="sm" variant="ghost" label="Verificar IDTRA" :disabled="persistedIdtraSaving" @click="verifyPersistedIdtra(persistedIdtraSearch)" />
+          </DhCard>
 
           <div class="crystal-soft p-5">
             <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Ruta, proveedor y servicios</p>

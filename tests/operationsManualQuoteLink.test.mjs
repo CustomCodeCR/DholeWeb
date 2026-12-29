@@ -20,8 +20,11 @@ test('manual opening uses optional explicit quote link and existing DH controls'
 
 test('existing case previews selected quote before requesting link', () => {
   assert.match(detail, /title="Agregar QUO al expediente"/)
+  assert.match(detail, /operationsQuoteApi\.search\(quoteSearch\.value\.trim\(\), detail\.accountId, detail\.pricingLinkMode/)
+  assert.doesNotMatch(detail, /rate\.shipmentMode\.toUpperCase\(\) === detail\.modalityCode/)
+
   assert.match(detail, /selectedQuoteCandidate\.idtraNumber/)
-  assert.match(detail, /operationsApi\.linkQuote\(detail\.id, quoteSelection\.value, detail\.version\)/)
+  assert.match(detail, /operationsApi\.linkQuote\(detail\.id, rateId, detail\.version\)/)
 })
 
 test('QUO search is the first optional step and does not require a client or modality', () => {
