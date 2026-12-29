@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.18",
-  "ecosystemVersion": "7.47.18",
-  "releaseId": "DH-20261229-EQUIPMENT-CHECKLIST-74718",
+  "version": "7.47.19",
+  "ecosystemVersion": "7.47.19",
+  "releaseId": "DH-20261229-CUSTOMER-STATUS-74719",
   "releaseStatus": "candidate-ci-production-pending",
-  "businessReleaseId": "DH-20261229-EQUIPMENT-CHECKLIST-74718"
+  "businessReleaseId": "DH-20261229-CUSTOMER-STATUS-74719"
 }
