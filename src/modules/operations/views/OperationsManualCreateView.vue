@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { routingReviewMessage } from '../utils/routingContract'
+import { CONFIG_SCOPES } from '@/core/auth/scopes'
 import OperationsAirlineSelect from '../components/OperationsAirlineSelect.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
@@ -392,7 +393,12 @@ const wizardSteps = [
 ]
 const activeStepMeta = computed(() => wizardSteps.find(x => x.id === activeStep.value) ?? wizardSteps[0]!)
 const catalogLoading = ref(false)
-const catalogIssue = ref('')
+const catalogSearchIssue = ref('')
+const routeCatalogKeys = ['pol', 'poe', 'pod'] as const
+type RouteCatalogKey = typeof routeCatalogKeys[number]
+const routeCatalogFailures = ref<Partial<Record<RouteCatalogKey, string>>>({})
+let catalogOwner = ''
+let catalogLoadSequence = 0
 const catalogs = ref<Record<string, CatalogItemSelectDto[]>>({})
 const selectedPol = ref('')
 const selectedPoe = ref('')
@@ -416,6 +422,23 @@ function selectedRouteType(key: 'pol' | 'poe' | 'pod', id: string): RouteTermina
 const polOptions = computed(() => locationChoices('pol'))
 const poeOptions = computed(() => locationChoices('poe'))
 const podOptions = computed(() => locationChoices('pod'))
+const catalogIssue = computed(() => {
+  if (catalogSearchIssue.value || catalogLoading.value) return catalogSearchIssue.value
+  const required = showPod.value ? routeCatalogKeys : ['pol', 'poe'] as const
+  const failed = required.filter(key => routeCatalogFailures.value[key])
+  if (failed.length > 0) {
+    const names = failed.map(key => key.toUpperCase()).join(', ')
+    const denied = failed.every(key => routeCatalogFailures.value[key] === 'LOCATION_CATALOG_ACCESS_DENIED')
+    return denied ? `Sin permiso para consultar los catálogos de ubicaciones (${names}).`
+      : `No se pudieron consultar todos los catálogos de ubicaciones (${names}); puede conservar las referencias manuales.`
+  }
+  const empty = required.filter(key => locationChoices(key).length === 0)
+  return empty.length ? `No hay ubicaciones de esta modalidad en ${empty.map(key => key.toUpperCase()).join(', ')}.` : ''
+})
+const reloadRouteCatalogs = () => {
+  if (catalogIssue.value && !catalogLoading.value) void loadPricingCatalogs()
+}
+
 async function searchGlobalLocation(event: KeyboardEvent, role: 'pol' | 'poe' | 'pod') {
   const input = event.target
   if (!(input instanceof HTMLInputElement) || input.type !== 'search' || !input.value.trim()) return
@@ -426,22 +449,22 @@ async function searchGlobalLocation(event: KeyboardEvent, role: 'pol' | 'poe' | 
   const countryCode = separator < 0 ? undefined : query.slice(separator + 1).trim()
   const terminalType = role === 'pod' ? 'SD' : routeTerminal.value
   const id = crypto.randomUUID()
-  catalogIssue.value = 'Consultando el catálogo global de ubicaciones.'
+  catalogSearchIssue.value = 'Consultando el catálogo global de ubicaciones.'
   try {
     const [place] = await operationsApi.resolveItineraryLocations([id], [{ id, role, label, countryCode, terminalType }])
     if (input.value.trim() !== query || terminalType !== (role === 'pod' ? 'SD' : routeTerminal.value)) {
-      catalogIssue.value = ''
+      catalogSearchIssue.value = ''
       return
     }
     if (!place || place.terminalType !== terminalType) {
-      catalogIssue.value = routingReviewMessage('LOCATION_REFERENCE_INVALID')
+      catalogSearchIssue.value = routingReviewMessage('LOCATION_REFERENCE_INVALID')
       return
     }
     const canonicalId = place.canonicalId || place.id
     const previous = currentCatalog(role).find(item => item.id === canonicalId)
     const code = place.geographicCode || previous?.code
     if (!code) {
-      catalogIssue.value = routingReviewMessage('LOCATION_REFERENCE_INVALID')
+      catalogSearchIssue.value = routingReviewMessage('LOCATION_REFERENCE_INVALID')
       return
     }
     const result = { id: canonicalId, value: previous?.value || place.label, label: place.label, code,
@@ -449,13 +472,13 @@ async function searchGlobalLocation(event: KeyboardEvent, role: 'pol' | 'poe' | 
         countryCode: place.countryCode, terminalType: place.terminalType, geographicCode: place.geographicCode,
       }) }
     catalogs.value[role] = [...currentCatalog(role).filter(item => item.id !== canonicalId), result]
-    catalogIssue.value = ''
+    catalogSearchIssue.value = ''
   } catch (cause) {
     if (input.value.trim() !== query) return
     const details = cause instanceof ApiError ? cause.data as { errors?: { reason?: string }[] } | undefined : undefined
     const reason = details?.errors?.[0]?.reason || (cause instanceof ApiError && [401, 403].includes(cause.status || 0)
       ? 'LOCATION_CATALOG_ACCESS_DENIED' : 'LOCATION_CATALOG_UNAVAILABLE')
-    catalogIssue.value = routingReviewMessage(reason)
+    catalogSearchIssue.value = routingReviewMessage(reason)
   }
 }
 const warehouseOptions = computed(() => {
@@ -513,28 +536,51 @@ function reconcileLocations() {
     ? form.value.warehouseId : selectedForLabel('warehouses', form.value.whsName)
 }
 async function loadPricingCatalogs() {
+  const identity = () => JSON.stringify([auth.userId, auth.sessionId, auth.hasScope(CONFIG_SCOPES.catalogSelects.select)])
+  const owner = identity()
+  if (catalogLoading.value && owner === catalogOwner) return
+  if (owner !== catalogOwner) {
+    catalogs.value = {}
+    routeCatalogFailures.value = {}
+    warehouseCatalogGroup.value = ''
+    catalogOwner = owner
+  }
+  const sequence = ++catalogLoadSequence
+  const current = () => sequence === catalogLoadSequence && identity() === owner
   catalogLoading.value = true
   try {
-    const names = ['pol','poe','pod','incoterms','container-types','land-equipment-sizes','countries','carriers','agents','pricing-services']
-    const result = await Promise.all(names.map(async key => {
-      try { return [key, await CatalogItemsService.select({ catalogGroupSlug: key })] as const }
-      catch { return [key, [] as CatalogItemSelectDto[]] as const }
-    }))
+    const names = [...routeCatalogKeys, 'incoterms','container-types','land-equipment-sizes','countries','carriers','agents','pricing-services'] as const
+    const results = await Promise.allSettled(names.map(key => CatalogItemsService.select({ catalogGroupSlug: key })))
+    if (!current()) return
+    for (const [index, key] of names.entries()) {
+      const result = results[index]!
+      const routeKey = routeCatalogKeys.find(role => role === key)
+      if (result.status === 'fulfilled') {
+        const received = new Set(result.value.map(item => item.id))
+        catalogs.value[key] = [...result.value, ...currentCatalog(key)
+          .filter(item => !received.has(item.id) && catalogMetadata(item).geographicCode)]
+        if (routeKey) delete routeCatalogFailures.value[routeKey]
+      } else if (routeKey) {
+        const cause = result.reason
+        const denied = !auth.hasScope(CONFIG_SCOPES.catalogSelects.select) ||
+          (cause instanceof ApiError && (cause.status === 401 || cause.status === 403))
+        if (denied) catalogs.value[key] = []
+        routeCatalogFailures.value[routeKey] = denied ? 'LOCATION_CATALOG_ACCESS_DENIED' : 'LOCATION_CATALOG_UNAVAILABLE'
+      }
+    }
     const warehouseGroups = ['pricing-warehouses','warehouses','whs','fca-warehouses']
-    let warehouseItems: CatalogItemSelectDto[] = []
-    warehouseCatalogGroup.value = ''
     for (const key of warehouseGroups) {
-      try { warehouseItems = await CatalogItemsService.select({ catalogGroupSlug: key }); if (warehouseItems.length) { warehouseCatalogGroup.value = key; break } } catch { /* legacy slug */ }
+      try {
+        const items = await CatalogItemsService.select({ catalogGroupSlug: key })
+        if (!current()) return
+        if (!items.length) continue
+        catalogs.value.warehouses = items
+        warehouseCatalogGroup.value = key
+        break
+      } catch { /* legacy slug */ }
     }
-    catalogs.value = {
-      ...Object.fromEntries(result.map(([key, items]) => [key, [...items,
-        ...currentCatalog(key).filter(item => catalogMetadata(item).geographicCode)]])),
-      warehouses: warehouseItems,
-    }
-    if (!polOptions.value.length || !poeOptions.value.length || !podOptions.value.length)
-      catalogIssue.value = 'No se pudieron consultar todos los catálogos de ubicaciones; puede conservar las referencias manuales.'
-    reconcileLocations()
-  } finally { catalogLoading.value = false }
+    if (current()) reconcileLocations()
+  } finally { if (sequence === catalogLoadSequence) catalogLoading.value = false }
 }
 function goToStep(target: number) {
   if (target < 1 || target > wizardSteps.length) return
@@ -2332,15 +2378,15 @@ onMounted(async () => {
             </div>
             <div class="grid gap-4" :class="showPod ? 'md:grid-cols-3' : 'md:grid-cols-2'">
               <div @keydown.enter="searchGlobalLocation($event, 'pol')">
-                <PricingLocationSearchSelect v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" :options="polOptions" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
+                <PricingLocationSearchSelect v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" :options="polOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
                                 <DhInput v-if="form.pol && !selectedPol" v-model="form.pol" label="Origen registrado / texto libre" />
               </div>
               <div @keydown.enter="searchGlobalLocation($event, 'poe')">
-                <PricingLocationSearchSelect v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" :options="poeOptions" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
+                <PricingLocationSearchSelect v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" :options="poeOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
                                 <DhInput v-if="form.poe && !selectedPoe" v-model="form.poe" label="POE registrado / texto libre"  />
               </div>
               <div v-if="showPod" @keydown.enter="searchGlobalLocation($event, 'pod')">
-                <PricingLocationSearchSelect v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" :options="podOptions" search-placeholder="Nombre o código, país · Enter para buscar" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
+                <PricingLocationSearchSelect v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" :options="podOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
                                 <DhInput v-if="form.pod && !selectedPod" v-model="form.pod" label="POD registrado / texto libre" />
               </div>
             </div>

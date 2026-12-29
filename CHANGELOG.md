@@ -1,3 +1,7 @@
+## [7.47.30] - 2026-12-29
+
+- Conserva catálogos de ruta disponibles cuando falla una carga parcial y distingue los permisos de una lista vacía.
+
 ## [7.47.28] - 2026-12-29
 
 - Muestra el itinerario según el transporte e integra el vuelo y el aeropuerto de conexión en el itinerario aéreo.
