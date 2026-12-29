@@ -1,3 +1,8 @@
+## [7.47.28] - 2026-12-29
+
+- Muestra el itinerario según el transporte e integra el vuelo y el aeropuerto de conexión en el itinerario aéreo.
+- Resume y guarda las medidas desde las líneas de mercancías en el flujo operativo existente.
+
 ## [7.47.27] - 2026-12-29
 
 - Distingue los estados de resolución de ubicaciones y permite consultar el catálogo global desde los selectores de apertura.
