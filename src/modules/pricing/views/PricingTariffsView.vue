@@ -35,8 +35,7 @@ const selectedMaster = computed(
 function canApplyTariffRate(rate: RateDto | null) {
   return Boolean(
     rate
-    && authStore.hasScope(PRICING_SCOPES.rates.create)
-    && ['ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'AcceptedByClient'].includes(rate.status),
+    && authStore.hasScope(PRICING_SCOPES.rates.create),
   )
 }
 
@@ -200,8 +199,8 @@ function applyTariff(rate: RateDto | null) {
     surface: 'solid',
     props: {
       rate,
-      onApplied: async () => {
-        await loadDerived()
+      onApplied: async (rateId: string) => {
+        await router.push({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })
       },
     },
   })

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.25",
-  "ecosystemVersion": "7.47.25",
-  "releaseId": "DH-20261229-OPERATIONS-EQUIPMENT-CARGO-74725",
+  "version": "7.47.26",
+  "ecosystemVersion": "7.47.26",
+  "releaseId": "DH-20261229-PRICING-RATE-DUPLICATION-74726",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261229-OPERATIONS-EQUIPMENT-CARGO-74725"
+  "businessReleaseId": "DH-20261229-PRICING-RATE-DUPLICATION-74726"
 }

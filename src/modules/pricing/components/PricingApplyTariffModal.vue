@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { BookOpen, FilePlus2, ShieldCheck, UserRoundPlus } from 'lucide-vue-next'
-import { DhButton } from '@/shared/components/atoms'
+import { DhButton, DhInput } from '@/shared/components/atoms'
 import { PricingService } from '@/core/services/pricingService'
+import { toDateInput } from '@/modules/pricing/utils/pricingFormat'
 import type { RateDto } from '@/core/interfaces/pricing'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
@@ -33,7 +34,12 @@ const modalStore = useModalStore()
 const toastStore = useToastStore()
 const selectedClientId = ref('')
 const selectedClient = ref<CrmClientOption | null>(null)
-const form = reactive({ submitted: false, saving: false })
+const form = reactive({
+  validFrom: toDateInput(props.rate.validFrom),
+  validTo: toDateInput(props.rate.validTo),
+  submitted: false,
+  saving: false,
+})
 const ownerName = computed(() => selectedClient.value?.isCastroFallasExecutive
   ? 'Castro Fallas'
   : selectedClient.value?.executiveName?.trim() ?? '')
@@ -45,6 +51,7 @@ function selectClient(client: CrmClientOption | null) {
 async function submit() {
   if (form.saving) return
   form.submitted = true
+  if (!form.validFrom || !form.validTo || form.validTo < form.validFrom) return
   if (!selectedClientId.value || !selectedClient.value
       || selectedClientId.value !== selectedClient.value.id) return
   if (
@@ -81,8 +88,8 @@ async function submit() {
     }
 
     const appliedRateId = await PricingService.duplicateRate(props.rate.id, {
-      validFrom: props.rate.validFrom.slice(0, 10),
-      validTo: props.rate.validTo.slice(0, 10),
+      validFrom: form.validFrom,
+      validTo: form.validTo,
       applyTariff: true,
       clientName: client.displayName,
       executiveName,
@@ -91,11 +98,7 @@ async function submit() {
       idtraNumber: null,
     })
 
-    const appliedRate = await PricingService.getRate(appliedRateId)
-    toastStore.success(
-      'QUO creada para el cliente',
-      `${appliedRate.quoNumber || appliedRate.rateCode} quedó abierta para ${client.displayName}. El tarifario ${props.rate.quoNumber || props.rate.rateCode} permanece disponible.`,
-    )
+    toastStore.success('QUO creada para el cliente', 'Se creó un borrador para ' + client.displayName + '.')
     modalStore.close()
     await props.onApplied?.(appliedRateId)
   } catch (error) {
@@ -115,7 +118,7 @@ async function submit() {
           <BookOpen class="h-3.5 w-3.5" /> Tarifario maestro
         </span>
         <span class="rounded-full border border-[var(--dh-border)] bg-[var(--dh-card-solid)] px-3 py-1 text-xs font-semibold text-[var(--dh-text-soft)]">
-          Nueva QUO · Abierta
+          Nueva QUO · Borrador
         </span>
       </div>
 
@@ -132,7 +135,7 @@ async function submit() {
         </div>
       </div>
       <p class="mt-4 border-t border-[var(--dh-border)] pt-3 text-xs leading-5 text-[var(--dh-text-soft)]">
-        Se copiarán los fletes, cargos, condiciones y vigencia de esta revisión. El maestro permanecerá disponible para otros clientes.
+        Se copiarán los fletes, cargos y condiciones de esta revisión. El maestro permanecerá disponible para otros clientes.
       </p>
     </section>
 
@@ -177,6 +180,13 @@ async function submit() {
       </div>
     </section>
 
+    <div class="grid gap-4 sm:grid-cols-2">
+      <DhInput v-model="form.validFrom" label="Válida desde" type="date" :disabled="form.saving"
+        :error="form.submitted && !form.validFrom ? 'Indique la fecha inicial.' : undefined" />
+      <DhInput v-model="form.validTo" label="Válida hasta" type="date" :disabled="form.saving"
+        :error="form.submitted && (!form.validTo || form.validTo < form.validFrom) ? 'Indique una fecha igual o posterior a la inicial.' : undefined" />
+    </div>
+
     <div class="border-t border-[var(--dh-border)] pt-5">
       <p class="mb-4 flex items-start gap-2 text-xs leading-5 text-[var(--dh-text-soft)]">
         <ShieldCheck class="mt-0.5 h-4 w-4 shrink-0 text-[var(--dh-primary)]" />
@@ -185,7 +195,7 @@ async function submit() {
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
         <DhButton type="button" label="Cancelar" variant="secondary" :disabled="form.saving" @click="modalStore.close()" />
         <DhButton type="submit" label="Crear QUO para cliente" :icon="UserRoundPlus"
-          :disabled="!selectedClientId || !selectedClient" :loading="form.saving" />
+          :disabled="form.saving || !selectedClientId || !selectedClient" :loading="form.saving" />
       </div>
     </div>
   </form>
