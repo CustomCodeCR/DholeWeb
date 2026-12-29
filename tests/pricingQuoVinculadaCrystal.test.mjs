@@ -13,9 +13,13 @@ test('active Crystal wizard has the accepted-other-QUO action on commercial scre
   assert.match(wizard, /canLinkAnotherQuote/)
 })
 
-test('FCL duplicate screen 8 exposes link for existing source QUO without saving draft', () => {
-  assert.match(duplicate, /duplicateReview: '1'/)
-  assert.match(duplicate, /duplicateFrom: props\.rate\.id/)
+test('FCL duplication persists the copy before opening its wizard', () => {
+  assert.match(duplicate, /const duplicatedRateId = await PricingService\.duplicateRate\(props\.rate\.id/)
+  assert.match(duplicate, /params: \{ rateId: duplicatedRateId \}/)
+  assert.doesNotMatch(duplicate, /duplicateFrom: props\.rate\.id/)
+})
+
+test('Legacy FCL review routes can still link the existing source quote', () => {
   assert.match(wizard, /router\.currentRoute\.value\.query/)
   assert.match(wizard, /linkedQuoteDuplicateSourceId/)
   assert.match(wizard, /<DhButton v-if="linkedQuoteDuplicateSourceId"/)

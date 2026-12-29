@@ -115,8 +115,7 @@ const canRegisterClientDecision = computed(() => {
 })
 const canApplyTariff = computed(() =>
   canDuplicate.value
-  && isMasterTariff.value
-  && ['ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'AcceptedByClient'].includes(current.value.status),
+  && isMasterTariff.value,
 )
 const groups = computed(() => {
   // Los Manejos de cotizaciones LTL antiguas pueden estar guardados como AgentCharge.
@@ -261,25 +260,7 @@ function duplicate() {
     size: 'lg',
     props: {
       rate: current.value,
-      onDuplicated: async (duplicatedRateId: string, mode: 'identical' | 'editable') => {
-        if (mode === 'identical') {
-          await props.onSaved?.()
-          return
-        }
-        const duplicatedRate = await PricingService.getRate(duplicatedRateId)
-        drawerStore.open({
-          title: 'Revisar tarifa duplicada',
-          component: PricingRateFormDrawer,
-          size: 'full',
-          props: {
-            rate: duplicatedRate,
-            onSaved: async () => {
-              await props.onSaved?.()
-            },
-          },
-        })
-        await props.onSaved?.()
-      },
+      onDuplicated: props.onSaved,
     },
   })
 }

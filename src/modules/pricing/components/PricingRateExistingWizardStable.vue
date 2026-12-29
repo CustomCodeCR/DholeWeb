@@ -447,10 +447,7 @@ const canApproveCurrentRate = computed(() =>
 const canApplyMasterTariff = computed(() =>
   isMasterTariff.value
   && authStore.hasScope(PRICING_SCOPES.rates.create)
-  && Boolean(
-    editingRate.value
-    && ['ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'AcceptedByClient'].includes(editingRate.value.status),
-  ),
+  && Boolean(editingRate.value),
 )
 const canOpenApprovedRate = computed(() =>
   canUpdateRateStatus.value && currentCommercialStatus.value === 'ApprovedByManagement',
@@ -3077,6 +3074,7 @@ function commercialStatusLabel(status: string) {
     Closed: 'Cerrada',
     Cancelled: 'Cancelada',
     Expired: 'Vencida',
+    Draft: 'Borrador',
     QUOVinculada: 'Cliente aceptó otra QUO',
   } as Record<string, string>)[status] ?? status
 }

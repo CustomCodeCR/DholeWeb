@@ -6266,6 +6266,7 @@ function commercialStatusLabel(status: string) {
     Closed: 'Cerrada',
     Cancelled: 'Cancelada',
     Expired: 'Vencida',
+    Draft: 'Borrador',
     QUOVinculada: 'Cliente aceptó otra QUO',
   } as Record<string, string>)[status] ?? status
 }

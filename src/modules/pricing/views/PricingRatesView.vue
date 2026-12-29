@@ -436,6 +436,7 @@ const canUpdate = computed(() => authStore.hasScope(PRICING_SCOPES.rates.update)
 const canDelete = computed(() => authStore.hasScope(PRICING_SCOPES.rates.delete))
 
 const requestedRateUpdateStatuses = new Set<RateStatus>([
+  'Draft',
   'PendingApproval',
   'ApprovedByManagement',
   'RejectedByManagement',
@@ -500,7 +501,6 @@ function isMasterTariff(rate: RateDto | null | undefined) {
 function canApplyTariffRate(rate: RateDto) {
   return canDuplicate.value
     && isMasterTariff(rate)
-    && ['ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'AcceptedByClient'].includes(rate.status)
 }
 
 const statusOptions: Array<{ label: string; value: CommercialRateStatusFilter }> = [
@@ -548,6 +548,7 @@ function statusLabel(status: string) {
   return (
     (
       {
+        Draft: 'Borrador',
         Open: 'Abierta',
         PendingApproval: 'Pendiente de aprobación',
         ApprovedByManagement: 'Aprobada por gerencia',
@@ -796,8 +797,8 @@ function applyTariff(rate: RateDto) {
     surface: 'solid',
     props: {
       rate,
-      onApplied: async () => {
-        await load()
+      onApplied: async (rateId: string) => {
+        await router.push({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })
       },
     },
   })
@@ -808,18 +809,7 @@ function duplicate(rate: RateDto) {
   modalStore.open({
     title: isMasterTariff(rate) ? 'Duplicar tarifario' : 'Duplicar tarifa',
     component: PricingDuplicateRateModal,
-    props: {
-      rate,
-      onDuplicated: async (duplicatedRateId: string, mode: 'identical' | 'editable') => {
-        await load()
-        if (mode === 'identical') return
-        await router.push({
-          name: 'pricing-rate-wizard',
-          params: { rateId: duplicatedRateId },
-          query: { mode: 'edit', duplicateReview: '1' },
-        })
-      },
-    },
+    props: { rate },
   })
 }
 

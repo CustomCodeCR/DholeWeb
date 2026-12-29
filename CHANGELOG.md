@@ -1,3 +1,7 @@
+## [7.47.26] - 2026-12-29
+
+- Permite duplicar tarifas y aplicar tarifarios con nueva vigencia y abre la copia al finalizar.
+
 ## [7.47.25] - 2026-12-29
 
 - Separa la información física de equipos y mercancías FTL/FCL y calcula sus totales a partir del detalle.
