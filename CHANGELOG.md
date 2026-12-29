@@ -1,3 +1,7 @@
+## [7.47.22] - 2026-12-29
+
+- Usa el tipo operativo para abrir cada etapa y conserva la edición de equipos en Datos de mercancía.
+
 ## [7.47.21] - 2026-12-29
 
 - Sincroniza la versión con la validación de Tránsito transversal del despliegue operativo.

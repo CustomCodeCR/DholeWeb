@@ -82,7 +82,7 @@ const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
 const toast = useToastStore()
 const hasGranularOperationsScope = (scope: string) => auth.hasScope(scope) || auth.hasRole('SuperAdmin')
-const canEditOriginPlanning = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
+const canEditOriginPlanning = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope('operations.origin.update') && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
 const canEditOriginProgress = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
 const canResolveDestinationProfiles = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.destinationProfilesResolve))
 const canResolveRouteLocations = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve))
@@ -576,6 +576,7 @@ const openingApprovalRevision = ref(0)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const selectedRoutingStage = ref<RoutingStage | null>(null)
 const selectedRoutingId = computed(() => selectedRoutingStage.value?.id)
+const selectedOriginStageId = computed(() => selectedRoutingStage.value?.kind === 'ORIGIN' ? selectedRoutingId.value : undefined)
 const stageChecklistGate = (stageId?: string | null) => collaboration.value?.caseId === caseId.value ? collaboration.value?.stageChecklistGates?.find(gate => gate.stageId === stageId) : undefined
 const stageCanAdvance = (stageId?: string | null) => stageChecklistGate(stageId)?.canAdvance === true && !collaborationBusy.value
 const departmentCanAdvance = (department: string) => {
@@ -2577,9 +2578,9 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
     if (changed && originEditing.value && originPlanningStale.value) return false
     if (changed && originEditing.value && cargoBusy.value) return false
     const persistedCargo = originEditing.value && cargoEdit.value && cargoEdit.value.expectedVersion !== detail.version
-      ? await operationsApi.cargoDetail(id, 'COORDINACION_ORIGEN', selectedRoutingId.value) : null
+      ? await operationsApi.cargoDetail(id, 'COORDINACION_ORIGEN', selectedOriginStageId.value) : null
     const persistedProgress = (changed || retry) && originStatusDirty.value
-      ? await operationsApi.caseOriginProgress(id, selectedRoutingId.value) : null
+      ? await operationsApi.caseOriginProgress(id, selectedOriginStageId.value) : null
     if (!active() || detail.version < (record.value?.version ?? 0) || cargoBusy.value ||
         originPlanningSaving.value && !retry || persistedCargo && persistedCargo.version !== detail.version) return false
     const savedStatus = persistedProgress?.progress?.statusCode || 'ORIGIN_COORDINATION'
@@ -2651,8 +2652,8 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
     originPartialSnapshot = true
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
-      operationsApi.caseOriginProfile(id, selectedRoutingId.value).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
-      operationsApi.caseOriginProgress(id, selectedRoutingId.value).then(x => { if (versionCurrent()) { const dirty = originStatusDirty.value; origin.value = x; if (!dirty) originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
+      operationsApi.caseOriginProfile(id, selectedOriginStageId.value).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
+      operationsApi.caseOriginProgress(id, selectedOriginStageId.value).then(x => { if (versionCurrent()) { const dirty = originStatusDirty.value; origin.value = x; if (!dirty) originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
       operationsApi.caseDocumentsV2(id).then(x => { if (versionCurrent() && x.caseId === id) { protectedDocuments.value = x; protectedDocumentsError.value = false } }).catch(() => { if (versionCurrent()) { protectedDocuments.value = null; protectedDocumentsError.value = true } }),
@@ -2775,7 +2776,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
       }
     }
     if (Object.keys(patch).length === (isGeneral ? 2 : 1)) return
-    const saved = await operationsApi.updateOriginPlanning(detail.id, patch, selectedRoutingId.value)
+    const saved = await operationsApi.updateOriginPlanning(detail.id, patch, selectedOriginStageId.value)
     if (caseId.value === detail.id && auth.userId === actor) {
       reviewRouteOpen.value = false
       if (record.value?.id === detail.id && record.value.version < saved.version)
@@ -3198,9 +3199,8 @@ const summaryStageRows = computed(() => {
     const rows = route.map(stage => {
       const label = stage.kind === 'HUB' ? 'Destino HUB' + (hubCount > 1 ? ' ' + ++hub : '') :
         stage.kind === 'DESTINATION' ? (stage.department === 'COORDINACION_ORIGEN' ? 'Destino Regional' : 'Destino final') :
-        stage.kind === 'TRANSVERSAL' || stage.kind === 'TRANSIT' ? 'Tránsito' :
-        stage.kind === 'ORIGIN' || stage.kind === 'REGIONAL' && stage.department === 'COORDINACION_ORIGEN'
-          ? 'Origen' : summaryDepartmentLabel(stage.department)
+        ['TRANSVERSAL', 'TRANSIT', 'REGIONAL'].includes(stage.kind) ? 'Tránsito' :
+        stage.kind === 'ORIGIN' ? 'Origen' : summaryDepartmentLabel(stage.department)
       return { ...stage, label }
     })
     if (transversal) {
@@ -5279,7 +5279,7 @@ async function confirmOriginDeparture() {
   originDepartureBusy.value = true; originDepartureError.value = ''
   originDepartureEventId.value ||= crypto.randomUUID()
   try {
-    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' }, selectedRoutingId.value)
+    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' }, selectedOriginStageId.value)
     if (caseId.value !== id || auth.userId !== actor) return
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
@@ -5645,7 +5645,8 @@ watch([caseId, () => auth.userId, () => auth.sessionId], (_next, previous) => {
 })
 watch(selectedNoteStage, () => restoreNoteDraft(), { flush:'sync' })
 function selectCaseTab(key: string) {
-  const stage = routing.stages.value.find(row => row.id === key)
+  const stage = routingTabStages.value.find(row => row.id === key ||
+    key === 'COORDINACION_ORIGEN' && row.kind === 'ORIGIN')
   const instanceChanged = (stage?.id || undefined) !== selectedRoutingId.value
   if (instanceChanged && (commonDraft.value || destinationDraft.value || transitFormOpen.value ||
     originEditing.value || legDirty.value || legSaving.value || standardHubDraft.value || documentUploadBusy.value ||
@@ -5934,9 +5935,9 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
       operationsApi.caseCostChecks(detail.id).then(x => { if (current === sequence && x.caseId === detail.id) costChecks.value = x })
         .catch(() => { if (current === sequence) { costChecks.value = null; costChecksError.value = true } }))
     if (canReadOrigin) optional.push(
-      operationsApi.caseOriginProgress(caseId.value, selectedRoutingId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => { if (current === sequence) origin.value = null }))
+      operationsApi.caseOriginProgress(caseId.value, selectedOriginStageId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => { if (current === sequence) origin.value = null }))
     if (canReadOrigin) optional.push(
-      operationsApi.caseOriginProfile(detail.id, selectedRoutingId.value)
+      operationsApi.caseOriginProfile(detail.id, selectedOriginStageId.value)
         .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
         .catch(() => { if (current === sequence) { originProfile.value = null; originProfileError.value = true } }))
     if (canReadOrigin) optional.push(
@@ -5998,7 +5999,7 @@ async function saveOriginStatus() {
   savingOrigin.value = true
   error.value = ''
   try {
-    await operationsApi.updateOriginStatus(record.value.id, originStatus.value, origin.value.progress?.version ?? 0, selectedRoutingId.value)
+    await operationsApi.updateOriginStatus(record.value.id, originStatus.value, origin.value.progress?.version ?? 0, selectedOriginStageId.value)
     await load(true)
     message.value = 'Estado de Coordinación Origen actualizado y auditado.'
   } catch (cause) {
@@ -6186,9 +6187,8 @@ const routingLocationLabel = (id: string) => routing.state.locations.find(item=>
 const activeRouting = computed(() => routing.state.execution && routing.state.execution.state !== 'PREPARED')
 const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA']
 function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
-  if (stage.kind === 'REGIONAL' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
   if (['TRANSIT', 'TRANSVERSAL', 'REGIONAL'].includes(stage.kind)) return 'TRANSITO'
-  if (stage.kind === 'ORIGIN' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
+  if (stage.kind === 'ORIGIN') return 'COORDINACION_ORIGEN'
   return 'DESTINO'
 }
 function routingStageTabLabel(stage: RoutingStage) {
@@ -6203,7 +6203,7 @@ function routingStageTabLabel(stage: RoutingStage) {
       stage.kind === 'TRANSIT' && matchesPoint('poe') ? 'POE' :
       stage.kind === 'DESTINATION' || stage.kind === 'REGIONAL' ? (matchesPoint('pod') ? 'POD' : matchesPoint('poe') ? 'POE' : '') : '')
   const stageType = stage.kind === 'HUB' ? 'HUB' :
-    stage.kind === 'ORIGIN' || stage.kind === 'REGIONAL' && routingWorkspaceTab(stage) === 'COORDINACION_ORIGEN' ? 'Origen' :
+    stage.kind === 'ORIGIN' ? 'Origen' :
       stage.kind === 'DESTINATION' ? 'Destino' : 'Tránsito'
   return [stageType,
     [role === stageType ? '' : role, stage.plan.locationLabel].filter(Boolean).join(' ') + (stage.plan.country ? ' (' + stage.plan.country + ')' : '')].join(' · ')
@@ -6231,7 +6231,7 @@ watch(() => routing.state.execution, execution => {
   if (!id) return
   const stage = execution?.stages.find(item => item.id === id)
   selectedRoutingStage.value = stage ?? null
-  if (!stage) selectedTab.value = 'RESUMEN'
+  selectedTab.value = stage ? routingWorkspaceTab(stage) : 'RESUMEN'
 })
 watch([caseId, selectedTab, selectedRoutingId], () => {
   checklistTeamChoice.value = ''
@@ -7642,7 +7642,8 @@ watch(() => route.query.commercialReview, value => {
               Cargue estimado · {{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}
             </p>
             <div v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && originClassificationDirty && originNeedsPlannedEquipment" ref="originCargoHost" />
-            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :shipment="operationalShipment" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :stage-id="selectedTab === 'COORDINACION_ORIGEN' ? selectedRoutingId : undefined" :equipment-catalog="selectedTab === 'COORDINACION_ORIGEN' && !originClassificationDirty ? originPlannedOptions : undefined" :applied="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoApplied : undefined" :applied-edit="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoEdit : undefined" :mode="(selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && !originClassificationDirty) || (selectedTab === 'DOCUMENTACION' && documentationEditing) ? 'edit' : 'read'" :blocked="selectedTab === 'COORDINACION_ORIGEN' ? originPlanningSaving || originPlanningStale : selectedTab === 'DOCUMENTACION' && (documentationSaving || documentationVersion !== record.version && documentationEditing)" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
+            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :shipment="operationalShipment" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :stage-id="selectedTab === 'COORDINACION_ORIGEN' ? selectedOriginStageId : undefined" :equipment-catalog="selectedTab === 'COORDINACION_ORIGEN' && !originClassificationDirty ? originPlannedOptions : undefined"
+              :begin-edit="selectedTab === 'COORDINACION_ORIGEN' && canEditOriginPlanning && !generalEditing ? startOriginEditing : selectedTab === 'DOCUMENTACION' && documentationCargoEditable ? startDocumentationEdit : undefined" :applied="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoApplied : undefined" :applied-edit="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoEdit : undefined" :mode="(selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && !originClassificationDirty) || (selectedTab === 'DOCUMENTACION' && documentationEditing) ? 'edit' : 'read'" :blocked="selectedTab === 'COORDINACION_ORIGEN' ? originPlanningSaving || originPlanningStale : selectedTab === 'DOCUMENTACION' && (documentationSaving || documentationVersion !== record.version && documentationEditing)" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
             <DhInput v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing"  :model-value="originDetailsDraft.values.tracking || ''" @update:model-value="originDetailsDraft.values.tracking = String($event || '')" label="Número de tracking" :maxlength="250" />
             <OperationsTrackingNumber v-else-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="false" :error="trackingError" />
             <p v-else><span class="text-xs text-[var(--dh-text-muted)]">Número de tracking</span> · {{ trackingPublished || 'Por confirmar' }}</p>
