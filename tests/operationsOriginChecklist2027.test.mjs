@@ -41,7 +41,7 @@ test('active checklist only uses exact assigned stage and gates handoff using au
 })
 
 test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
-  assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
+  assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value\)/)
   assert.match(view, /title="Transferencia operativa" class="order-\[99\]/)
   assert.match(view, /data-stage-route-card[^\n]*title="Ruta y participantes"[^\n]*order-\[0\]/)
 })

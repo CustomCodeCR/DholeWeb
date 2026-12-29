@@ -89,7 +89,7 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.ok(sidebarEnd > sidebarStart, 'the registry remains outside the shared controls')
   const sidebar = detail.slice(sidebarStart, sidebarEnd)
   assert.match(sidebar, /title="Transferencia operativa" class="order-\[99\]/)
-  assert.match(detail, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
+  assert.match(detail, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value\)/)
   assert.doesNotMatch(sidebar, /title="Transferencia a Tránsito"/)
   assert.match(detail, /data-unified-document-registry title="Documentación"/)
   assert.match(detail, /@click="finishOriginEditing"/)
