@@ -66,6 +66,7 @@ export type CargoEquipmentFields = {
   imo?: boolean | null
   overweight?: boolean | null
   historical?: Record<string, unknown> | null
+  size?: string | null
 }
 export type CargoEquipment = {
   equipment: CargoEquipmentFields
@@ -95,7 +96,7 @@ export type CargoEdit = {
   lines: CargoLine[]
   confirm: boolean
   measurements?: CargoMeasurementOverrides
-  equipment?: Omit<CargoEquipmentFields, 'position' | 'type'>[]
+  equipment?: (Omit<CargoEquipmentFields, 'position' | 'type' | 'historical' | 'size'> & { measurements?: Record<string, string> })[]
 }
 export const fullCargo = (mode: string) => mode === 'FCL' || mode === 'FTL'
 export const consolidatedCargo = (mode: string) =>
