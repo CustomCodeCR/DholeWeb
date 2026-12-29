@@ -10648,6 +10648,7 @@ onMounted(async () => {
               <DhButton v-if="authStore.hasScope('operations.case.read') && !confirmedOperationsReferences.length" size="sm" variant="ghost" label="Ver trámites" @click="router.push({ name: 'operations-cases' })" />
             </template>
             <p v-if="editingRate.status !== 'AcceptedByClient' && !confirmedOperationsReferences.length && !pendingIdtraReferences" class="text-sm text-[var(--dh-text-muted)]">Se genera automáticamente al aceptar.</p>
+            <p v-if="editingRate.status === 'AcceptedByClient' && !confirmedOperationsReferences.length && !persistedIdtraCurrent.some(row => row.confirmed) && !pendingIdtraReferences && operationsIdtraState !== 'loading'" class="text-sm text-[var(--dh-text-muted)]">Apertura aún no confirmada por Operations.</p>
             <form v-if="canManagePersistedIdtra" class="mb-4 space-y-2" @submit.prevent="persistedIdtra.lookup">
               <div class="flex flex-wrap items-end gap-2">
                 <div class="min-w-0 flex-1"><DhInput v-model="persistedIdtraSearch" label="Buscar IDTRA" placeholder="IDTRA12964, IDTRA999.12964 o 12964" /></div>
