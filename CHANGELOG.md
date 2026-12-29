@@ -1,3 +1,7 @@
+## [7.47.16] - 2026-12-29
+
+- Restablece la apertura del asistente de tarifas y conserva el volumen operativo LCL en el código transformado.
+
 ## [7.47.15] - 2026-12-29
 
 - Coordina la verificación de la identidad del operativo de Origen.

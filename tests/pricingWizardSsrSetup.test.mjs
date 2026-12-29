@@ -13,44 +13,93 @@ import { createServer } from 'vite'
 // Unlike text-only checks, SSR executes <script setup> through all Vite plugins.
 // This catches TDZ failures that compile and bundle successfully, but make the
 // production "Crear tarifa" view unusable on its very first render.
-test('Crear tarifa: transformed wizard setup must render on a clean session', { timeout: 180_000 }, async () => {
-  // AuthStore expects browser storage even though SSR ignores onMounted.
-  const memory = new Map()
-  const storage = {
-    getItem: (key) => memory.get(key) ?? null,
-    setItem: (key, value) => { memory.set(key, String(value)) },
-    removeItem: (key) => { memory.delete(key) },
-    clear: () => { memory.clear() },
-    key: (index) => [...memory.keys()][index] ?? null,
-    get length() { return memory.size },
-  }
-  globalThis.localStorage = storage
-  globalThis.sessionStorage = storage
-  const server = await createServer({
-    configFile: new URL('../vite.config.ts', import.meta.url).pathname,
-    server: { middlewareMode: true, hmr: false },
-    appType: 'custom',
-    logLevel: 'warn',
-  })
-  try {
-    const { default: Wizard } = await server.ssrLoadModule('/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')
-    assert.ok(Wizard?.setup, 'Vue wizard must have a setup function')
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/pricing', component: { render: () => null } }],
+test(
+  'Crear tarifa: transformed wizard mounts and resolves LCL billing volume',
+  { timeout: 180_000 },
+  async () => {
+    // AuthStore expects browser storage even though SSR ignores onMounted.
+    const memory = new Map()
+    const storage = {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => {
+        memory.set(key, String(value))
+      },
+      removeItem: (key) => {
+        memory.delete(key)
+      },
+      clear: () => {
+        memory.clear()
+      },
+      key: (index) => [...memory.keys()][index] ?? null,
+      get length() {
+        return memory.size
+      },
+    }
+    globalThis.localStorage = storage
+    globalThis.sessionStorage = storage
+    const server = await createServer({
+      configFile: new URL('../vite.config.ts', import.meta.url).pathname,
+      server: { middlewareMode: true, hmr: false },
+      appType: 'custom',
+      logLevel: 'warn',
     })
-    await router.push('/pricing')
-    await router.isReady()
-    const app = createSSRApp({ render: () => h(Wizard, { rateId: null, viewOnly: false }) })
-    app.use(createPinia())
-    app.use(router)
-    app.use(createI18n({ legacy: false, locale: 'es', messages: { es: {} } }))
-    const markup = await renderToString(app)
-    assert.match(markup, /Crear tarifa|pricing-crystal-shell/, 'Wizard needs to produce real HTML, not an error boundary')
-  } finally {
-    await server.close()
-  }
-})
+    try {
+      const { default: Wizard } = await server.ssrLoadModule(
+        '/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue',
+      )
+      assert.ok(Wizard?.setup, 'Vue wizard must have a setup function')
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/pricing', component: { render: () => null } }],
+      })
+      await router.push('/pricing')
+      await router.isReady()
+      for (const reservedExtraCbm of [null, 0.5]) {
+        const operationsProps =
+          reservedExtraCbm == null
+            ? {}
+            : {
+                operationsReviewId: 'review-id',
+                operationsMeasurementDraft: [
+                  { key: 'physicalVolumeCbm', value: 2, manual: false, reservedExtraCbm },
+                ],
+              }
+        const BillingWizard = {
+          ...Wizard,
+          setup(props, context) {
+            const state = Wizard.setup(props, context)
+            Object.assign(state.form, { modality: 'Maritime', shipmentMode: 'LCL' })
+            state.cargoMeasurements.value = { physicalVolumeCbm: 2 }
+            assert.equal(
+              state.effectiveCargoMeasurements.value.chargeableVolumeCbm,
+              2 + (reservedExtraCbm ?? 0),
+            )
+            state.cargoMeasurements.value.physicalVolumeCbm = 3
+            assert.equal(
+              state.effectiveCargoMeasurements.value.chargeableVolumeCbm,
+              3 + (reservedExtraCbm ?? 0),
+            )
+            return state
+          },
+        }
+        const app = createSSRApp({
+          render: () => h(BillingWizard, { rateId: null, viewOnly: false, ...operationsProps }),
+        })
+        app.use(createPinia())
+        app.use(router)
+        app.use(createI18n({ legacy: false, locale: 'es', messages: { es: {} } }))
+        const markup = await renderToString(app)
+        assert.match(
+          markup,
+          /Crear tarifa|pricing-crystal-shell/,
+          'Wizard needs to produce real HTML, not an error boundary',
+        )
+      }
+    } finally {
+      await server.close()
+    }
+  },
+)
 
 test('Operations fcdd0d97: two manual FCL freights retain their own amounts and use catalog Value', () => {
   const plugin = readFileSync(new URL('../build/pricingFclMultiCarrierCosts20261015.ts', import.meta.url), 'utf8')

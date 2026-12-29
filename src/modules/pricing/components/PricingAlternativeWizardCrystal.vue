@@ -2669,13 +2669,15 @@ const marketPricingContext = computed(() => {
   }
 })
 
+// Keep this shared measurement outside the consolidated-cargo Vite replacement.
+const operationsLclVolume = computed(() => shipmentModeForApi.value === 'Lcl' && form.modality !== 'Air'
+  ? props.operationsMeasurementDraft.find(change => change.reservedExtraCbm != null) : undefined)
+
 const lclDimensionalCbm = computed(() => {
   const pallets = Math.max(0, number(form.cargoPallets))
   const volume = number(form.cargoLengthCm) * number(form.cargoWidthCm) * number(form.cargoHeightCm) * pallets
   return Math.max(0, volume / 1_000_000)
 })
-const operationsLclVolume = computed(() => shipmentModeForApi.value === 'Lcl' && form.modality !== 'Air'
-  ? props.operationsMeasurementDraft.find(change => change.reservedExtraCbm != null) : undefined)
 const consolidatedKgPerCbm = computed(() => shipmentModeForApi.value === 'Ltl' ? 330
   : operationsLclVolume.value ? editingRate.value?.kgPerCbm || 500 : 500)
 const lclWeightCbm = computed(() =>
