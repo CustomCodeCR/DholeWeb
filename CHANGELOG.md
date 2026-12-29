@@ -1,3 +1,7 @@
+## [7.47.27] - 2026-12-29
+
+- Distingue los estados de resolución de ubicaciones y permite consultar el catálogo global desde los selectores de apertura.
+
 ## [7.47.26] - 2026-12-29
 
 - Permite duplicar tarifas y aplicar tarifarios con nueva vigencia y abre la copia al finalizar.
