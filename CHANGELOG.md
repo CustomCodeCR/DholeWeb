@@ -1,3 +1,7 @@
+## [7.47.24] - 2026-12-29
+
+- Sincroniza el metadato de Web con la recuperación puntual de IDTRA13121.
+
 ## [7.47.23] - 2026-12-29
 
 - Separa el contexto de seguimiento de Tránsito de las etapas, los checklists y los permisos de Origen y Destino.
