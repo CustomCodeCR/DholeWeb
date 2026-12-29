@@ -216,7 +216,7 @@ export interface OperationsCaseWorkspace {
   assignmentTeams?: Record<string, { id: string; name: string }[]>
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
-  cargoTotals?: { grossKg: number | null; volumeCbm: number | null; packages: number } | null
+  cargoTotals?: { grossKg: number | null; volumeCbm: number | null; packages: number | null } | null
   quoteDocumentStorageIds?: string[]
   people?: Record<string, string>
   stages: Array<{
@@ -771,6 +771,7 @@ export interface RoadOcrResult {
 export interface RoadDocumentDraftSnapshot {
   caseId: string; caseVersion: number; draftVersion: number; canEdit: boolean; gcf: string; cpNumber: string
   draft: RoadDocumentDraftPayload
+  operationalCargoLines?: { id: string; packages: number; description: string | null; grossWeightKg: number | null }[] | null
   inheritedFields?: Record<string, { value: string; source: string }>
   commercialSuggestion?: { currency: string; internationalFreight: number; insurance: number | null; commercialRevision: number } | null
   documents: { commercialInvoiceVerified: boolean; packingListVerified: boolean; loadingOrderVerified: boolean; complete: boolean }

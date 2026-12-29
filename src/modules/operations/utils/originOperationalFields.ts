@@ -72,9 +72,9 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
     { title: 'Guías aéreas', fields: [f('hawb', 'Número HAWB'), f('mawb', 'Número MAWB'), ...(gcf ? [f('gcf', 'GCF')] : [])] },
   ]
   if (mode === 'FTL') return [
-    { title: 'Conductor, equipo y aduanas previstas', fields: [
+    { title: 'Conductor y aduanas previstas', fields: [
       f('driver', 'Conductor'), f('passport', 'Pasaporte'), f('driverLicense', 'Licencia'), f('driverNationality', 'Nacionalidad'),
-      f('tractorPlate', 'Placa del cabezal'), f('trailerPlate', 'Placa del furgón'),
+      f('tractorPlate', 'Placa del cabezal'),
       f('exitCustoms', 'Aduana prevista de salida'), f('entryCustoms', 'Aduana prevista de ingreso'), f('carrierCode', 'Código de transportista'),
     ] },
     { title: 'Preparación y reserva terrestre', fields: [
@@ -83,13 +83,13 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
     ] },
     { title: 'Recolección y cargue', fields: [
       f('plannedPickupDate', 'Fecha programada de recolección', 'date'), f('actualPickupDate', 'Fecha real de recolección', 'date'),
-      f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date'), f('actualLoadingDate', 'Fecha real de cargue', 'date'),
+      f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date'),
     ] },
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking')] },
     { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
   ]
   if (mode === 'LTL') return [
-    { title: 'Conductor, equipo y aduanas previstas', fields: [
+    { title: 'Conductor y aduanas previstas', fields: [
       f('driver', 'Conductor'), f('passport', 'Pasaporte'), f('driverLicense', 'Licencia'), f('driverNationality', 'Nacionalidad'),
       f('tractorPlate', 'Placa del cabezal'), f('trailerPlate', 'Placa del furgón'),
       f('exitCustoms', 'Aduana prevista de salida'), f('entryCustoms', 'Aduana prevista de ingreso'), f('carrierCode', 'Código de transportista'),
@@ -378,7 +378,7 @@ export function originLayoutGroup(group: string) {
     'Consolidación LCL': 'order-[83] 2xl:col-span-2', 'Consolidación LTL': 'order-[83] 2xl:col-span-2',
     'Preparación y reserva terrestre': 'order-[10] 2xl:col-span-2', 'Preparación y reserva aérea': 'order-[10] 2xl:col-span-2',
     'Preparación y reserva': 'order-[10] 2xl:col-span-2', 'Preparación LCL': 'order-[10] 2xl:col-span-2',
-    'Conductor, equipo y aduanas previstas': 'order-[16] 2xl:col-span-2',
+    'Conductor y aduanas previstas': 'order-[16] 2xl:col-span-2',
     'Vuelo y conexiones': 'order-[61] 2xl:col-span-2', 'Buque y viaje': 'order-[61] 2xl:col-span-2',
     'Control de cutoffs': 'order-[50] 2xl:col-span-2', 'Cutoffs y entrega a terminal aérea': 'order-[50] 2xl:col-span-2',
     'Coordinación de bodega': 'order-[12] 2xl:col-span-2', 'USA · Recepción en bodega': 'order-[13] 2xl:col-span-2',
