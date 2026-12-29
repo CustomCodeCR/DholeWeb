@@ -1,3 +1,7 @@
+## [7.47.15] - 2026-12-29
+
+- Coordina la verificación de la identidad del operativo de Origen.
+
 ## [7.47.14] - 2026-12-29
 
 - Coordina el parche que confirma el operativo efectivo de Origen.
