@@ -86,6 +86,7 @@ export function routingTransferReason(code: string, title?: string): string {
   if (code === 'OPERATIONS_COMMERCIAL_REVIEW_REQUIRED') return 'Completa la revisión comercial antes de transferir.'
   if (code === 'OPERATIONS_MANAGEMENT_VALIDATION_PENDING') return 'La etapa tiene una validación de gerencia pendiente.'
   if (code === 'TEAM_NOT_ASSIGNED') return 'Asignar equipo responsable'
+  if (code === 'SERVICE_LOCATION_UNRESOLVED' || code === 'ONWARD_SCOPE_UNRESOLVED') return routingReviewMessage(code)
   return title || 'Revisa los requisitos pendientes de la etapa.'
 }
 
@@ -95,6 +96,7 @@ const routingReviewLabel: Record<string, string> = {
   INCOTERM_UNRESOLVED: 'Selecciona un Incoterm.',
   INCOTERM_TRANSPORT_CONFLICT: 'El Incoterm no corresponde al transporte seleccionado.',
   OPERATION_TYPE_UNRESOLVED: 'Selecciona el sentido de operación.',
+  SERVICE_LOCATION_UNRESOLVED: 'Confirma la ubicación que corresponde al servicio contratado.',
   ONWARD_SCOPE_UNRESOLVED: 'Verifica la ubicación final y el itinerario o el servicio que respalda el tramo después del POE.',
   ONWARD_PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos verificados después del POE.',
   PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos del itinerario.',

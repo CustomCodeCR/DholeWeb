@@ -2536,6 +2536,9 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
       access.value = tabs.tabs
     }
     if (originEditing.value && !originSavePermission.value) {
+      record.value = detail
+      workspace.value = work
+      collaboration.value = null
       error.value = 'Cambió su acceso a la etapa. Se conservaron sus cambios locales.'
       return false
     }
@@ -6245,7 +6248,7 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
     const id = caseId.value
     return Promise.all([refreshCommercialProjection(id), refreshCostProjection([], undefined, false)]).then(() => {})
   }
-  if ((change?.costOnly || reason === 'recovery' && selectedTab.value === 'QUO' && quoSection.value === 'costs') &&
+  if (change?.costOnly &&
       auth.hasScope('operations.cost.read')) {
     const version = change?.version ?? 0
     if (version && version <= (costChecks.value?.version ?? 0)) return

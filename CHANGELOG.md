@@ -2,6 +2,34 @@
 
 - Muestra las etapas operativas autorizadas y distingue Tránsito transversal en el progreso del trámite.
 
+## [7.47.16] - 2026-12-29
+
+- Restablece la apertura del asistente de tarifas y conserva el volumen operativo LCL en el código transformado.
+
+## [7.47.15] - 2026-12-29
+
+- Coordina la verificación de la identidad del operativo de Origen.
+
+## [7.47.14] - 2026-12-29
+
+- Coordina el parche que confirma el operativo efectivo de Origen.
+
+## [7.47.13] - 2026-12-29
+
+- Restablece las actualizaciones de equipo, operativo y filtros en trámites tras una búsqueda.
+
+## [7.47.12] - 2026-12-28
+
+- Coordina la sincronización de responsables y permisos con la recuperación operativa 1.45.12.
+
+## [7.47.11] - 2026-12-28
+
+- Sincroniza el equipo actual y el acceso a las etapas al actualizar un expediente operativo.
+
+## [7.47.10] - 2026-12-28
+
+- Muestra como informativos los avisos de servicios y tramos que Operations aplaza después de la aprobación inicial.
+
 ## [7.47.9] - 2026-12-28
 
 - Usa la elegibilidad de Operations y muestra debajo de la aprobación los requisitos concretos y el estado de la solicitud.
