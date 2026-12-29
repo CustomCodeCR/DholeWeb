@@ -562,9 +562,10 @@ async function loadPricingCatalogs() {
         if (routeKey) delete routeCatalogFailures.value[routeKey]
       } else if (routeKey) {
         const cause = result.reason
-        routeCatalogFailures.value[routeKey] = !auth.hasScope(CONFIG_SCOPES.catalogSelects.select) ||
+        const denied = !auth.hasScope(CONFIG_SCOPES.catalogSelects.select) ||
           (cause instanceof ApiError && (cause.status === 401 || cause.status === 403))
-          ? 'LOCATION_CATALOG_ACCESS_DENIED' : 'LOCATION_CATALOG_UNAVAILABLE'
+        if (denied) catalogs.value[key] = []
+        routeCatalogFailures.value[routeKey] = denied ? 'LOCATION_CATALOG_ACCESS_DENIED' : 'LOCATION_CATALOG_UNAVAILABLE'
       }
     }
     for (const key of ['pricing-warehouses','warehouses','whs','fca-warehouses']) {
