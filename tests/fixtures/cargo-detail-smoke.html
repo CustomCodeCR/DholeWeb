@@ -77,7 +77,8 @@
       const detail=document.querySelector('[role="dialog"]')
       assert(detail?.querySelectorAll('main > details').length===1,'Wrong equipment groups')
       assert(detail.textContent.includes('Carga de prueba one')&&detail.textContent.includes('1234567890123'),'Cargo lines not rendered')
-      if(modality==='AIR') assert(!/Peso (cobrable|volumétrico)/.test(card.textContent),'Air operational chargeable weight must be hidden')
+      assert(/Peso cobrable/.test(card.textContent)===(modality==='AIR'),'Only AIR must show chargeable weight')
+      if(!full) assert(/Peso cobrable/.test(detail.textContent)===(modality==='AIR'),'Modal chargeable weight must follow the cargo modality')
       assert(card.classList.contains('dh-glass'),'DH glass card missing')
       // Apply the same root variables after mounting as the theme store does.
       document.documentElement.classList.toggle('dark',dark)
