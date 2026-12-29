@@ -145,7 +145,7 @@ test('all origin modes share full-width phases and common summary position in re
   assert.doesNotMatch(view,/order-\[90\] 2xl:col-span-1/)
   assert.equal((view.match(/data-operational-cargo-card/g) || []).length, 1)
   assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)
-  assert.equal((view.match(/originInlineWeight && !originFullEquipmentMeasurements && originCargoGroup\(group.title\)/g)||[]).length,2)
+  assert.equal((view.match(/originInlineWeight && originCargoGroup\(group.title\)/g)||[]).length,2)
 })
 
 
