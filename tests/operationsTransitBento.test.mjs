@@ -228,7 +228,7 @@ test('Transit identifies responsible department and keeps authorized arrival act
 
  test('destination road card uses the actual authorized owner rather than a fixed country list', () => {
   assert.ok(view.includes("leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN'"))
-  assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'"))
+  assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · ' + itineraryTitle(leg.transportCode)"))
 })
 
 test('arrival notice is optional in transit UI and stage blockers remain authoritative', () => {
