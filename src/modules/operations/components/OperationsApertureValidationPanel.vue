@@ -26,6 +26,9 @@ const approval = computed(() => pair.value?.approval)
 const missingFields = computed(() => approval.value?.missingFields ?? completeness.value?.missingFields ?? [])
 const openingRoutingMessage = (reason: string) => routingReviewMessage(reason, reason)
 const loadingApproval = ref(false)
+const catalogUnavailable = computed(() => approval.value?.reviewReasons?.some(
+  reason => reason.split(':')[0] === 'LOCATION_CATALOG_UNAVAILABLE',
+))
 const busy = ref(false)
 const readyToApprove = computed(() => approval.value?.canApprove === true && !busy.value && !loadingApproval.value)
 const checklistTitles: Record<string, string> = {
@@ -44,8 +47,8 @@ const approvalMessages = computed(() => {
   const current = approval.value
   const messages = []
   if (busy.value) messages.push('Hay una decisión o asignación de Aperturas en curso.')
-  if (loadingApproval.value) messages.push('Consultando los requisitos de aprobación.')
-  if (!current) return loadingApproval.value ? messages : [...messages, 'El endpoint de validación no devolvió la elegibilidad para este revisor.']
+  if (loadingApproval.value) return [...messages, 'Consultando el catálogo de ubicaciones y los requisitos de aprobación.']
+  if (!current) return [...messages, 'No se pudo consultar la elegibilidad para este revisor.']
   messages.push(...current.missingFields.map(openingFieldLabel), ...current.pendingCodes.map(checklistReason),
     ...(current.reviewReasons || []).map(openingRoutingMessage))
   if (current.blocker && !['APERTURE_MISSING_REQUIRED_FIELDS', 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE'].includes(current.blocker) &&
@@ -177,7 +180,8 @@ function label(status: string) { return operationsLabel(status) }
       <span class="dh-timeline-number">01</span><h2 class="text-base font-bold">Revisión de datos y servicios</h2>
     </div>
     <p v-if="error" role="alert" class="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</p>
-    <DhButton v-if="error && !pair" size="sm" label="Reintentar consulta" :loading="loadingApproval" @click="load" />
+    <DhButton v-if="(error && !pair) || catalogUnavailable" size="sm" label="Reintentar consulta" :loading="loadingApproval" @click="load" />
+    <p v-if="loadingApproval && !pair" role="status" class="text-sm text-[var(--dh-text-muted)]">Consultando el catálogo de ubicaciones y los requisitos de aprobación.</p>
     <div v-if="pair" class="contents">
       <DhCard v-if="completeness" padding="sm" class="min-w-0 space-y-2" aria-live="polite">
         <p class="text-sm font-bold">Estados individuales de validación</p>
@@ -199,7 +203,7 @@ function label(status: string) { return operationsLabel(status) }
       </div>
       <DhCard padding="sm" class="min-w-0">
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura lista para transferir.</p>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ approval?.receiver?.teamName || 'Pendiente de definición' }}</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Equipo previsto para recibir · {{ loadingApproval ? 'Calculando' : approval?.receiver?.teamName || 'Pendiente de definición' }}</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>

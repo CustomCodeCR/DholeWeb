@@ -941,10 +941,10 @@ export const operationsApi = {
     request<{caseId:string;caseVersion:number;stageVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}/start`,'POST',input),
   completeLegacyDestination: (id:string,stageId:string,input:{expectedCaseVersion:number;expectedStageVersion:number}) =>
     request<{caseId:string;caseVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/legacy/complete`,'POST',input),
-  resolveItineraryLocations: (ids: string[], anchors: { id: string; role: string; label: string; countryCode?: string | null }[] = []) => {
+  resolveItineraryLocations: (ids: string[], anchors: { id: string; role: string; label: string; countryCode?: string | null; terminalType?: string }[] = []) => {
     const path = '/api/config/operations/route-locations/resolve'
     assertOperationsScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve, path)
-    return request<{ id: string; label: string; countryCode: string; terminalType: string; canonicalId?: string | null }[]>(path, 'POST', { ids, anchors })
+    return request<{ id: string; label: string; countryCode: string; terminalType: string; canonicalId?: string | null; geographicCode?: string | null }[]>(path, 'POST', { ids, anchors })
   },
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
   prepareWorkflow: (id: string, input: { expectedCaseVersion: number; transfers?: { countryCode: string; serviceLineId: string }[] }) =>
