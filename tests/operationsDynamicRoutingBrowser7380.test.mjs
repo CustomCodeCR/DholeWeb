@@ -17,7 +17,10 @@ test('real routing panel: repeated HUBs, transfer, command versions, stale previ
   const executionFrom=view.indexOf('<div v-if="selectedRoutingStage"')
   const executionEnd=view.indexOf('<DhCard v-if="internalLogVisible"',executionFrom)
   assert.ok(navigationEnd>to && executionFrom>navigationEnd && executionEnd>executionFrom)
-  const panel=view.slice(from,navigationEnd)+view.slice(executionFrom,executionEnd)
+  const summaryStart=view.indexOf('<h2 class="mb-2 text-xs font-bold uppercase')
+  const timelineEnd=view.indexOf('</ol>',summaryStart)+5
+  assert.match(view.slice(summaryStart,timelineEnd),/Progreso del trámite/)
+  const panel=view.slice(from,navigationEnd)+view.slice(executionFrom,executionEnd)+view.slice(summaryStart,timelineEnd)
   const filename = `routing7380-generated-${process.pid}`
   const base = `tests/fixtures/${filename}`
   const fixtureScript=readFileSync('tests/fixtures/routing7380-script.txt','utf8')
