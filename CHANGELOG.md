@@ -1,3 +1,7 @@
+## [7.47.17] - 2026-12-29
+
+- Muestra las etapas operativas autorizadas y distingue Tránsito transversal en el progreso del trámite.
+
 ## [7.47.9] - 2026-12-28
 
 - Usa la elegibilidad de Operations y muestra debajo de la aprobación los requisitos concretos y el estado de la solicitud.

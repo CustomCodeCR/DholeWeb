@@ -3153,16 +3153,26 @@ const summaryStageRows = computed(() => {
   const route = workspace.value?.summaryStages
   if (route?.length) {
     const legs = summaryItinerary.value
+    const transversal = route.find(stage => stage.kind === 'TRANSVERSAL')
     const transit = route.filter(stage => stage.kind === 'TRANSIT')
     const active = (state: string) => ['READY', 'IN_PROGRESS'].includes(state)
     let hub = 0
     const hubCount = route.filter(stage => stage.kind === 'HUB').length
     const rows = route.map(stage => {
       const label = stage.kind === 'HUB' ? 'Destino HUB' + (hubCount > 1 ? ' ' + ++hub : '') :
-        stage.kind === 'DESTINATION' ? 'Destino final' :
+        stage.kind === 'DESTINATION' ? (stage.department === 'COORDINACION_ORIGEN' ? 'Destino Regional' : 'Destino final') :
+        stage.kind === 'TRANSVERSAL' ? 'Tránsito transversal' :
         stage.kind === 'ORIGIN' ? 'Origen' : summaryDepartmentLabel(stage.department)
       return { ...stage, label }
     })
+    if (transversal) {
+      const index = rows.findIndex(row => row.id === transversal.id)
+      rows.splice(index, 1)
+      const origin = rows.findIndex(row => row.kind === 'ORIGIN')
+      rows.splice(origin + 1, 0, { ...transversal, label: 'Tránsito transversal',
+        location: legs.length ? [legs[0]?.fromLabel, legs.at(-1)?.toLabel].filter(Boolean).join(' → ') : transversal.location })
+      return rows
+    }
     if (!transit.length && !legs.length) return rows
     const first = transit[0]
     const allArrived = legs.length > 0 && legs.every(leg => leg.status === 'COMPLETED')
@@ -3191,6 +3201,7 @@ const summaryStageRows = computed(() => {
 })
 const summarySteps = computed(() => summaryStageRows.value.map(stage => ({
   key: stage.id, label: stage.label, location: stage.location,
+  transversal: stage.label === 'Tránsito transversal',
   state: stage.status === 'COMPLETED' ? 'completed' : ['READY', 'IN_PROGRESS', 'CHANGES_REQUIRED'].includes(stage.status) ? 'current' : 'upcoming',
   hint: operationsStageState(stage.status).label, team: stage.teamName,
   progress: stage.status === 'COMPLETED' ? 100 : null,
@@ -3484,7 +3495,8 @@ const authorizedDestinations = computed(() => destinationSections(itineraryCurre
 const destinationEstimateLeg = (legId: string | null) => authorizedDestinations.value.find(section => section.legId === legId)
 const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const hubRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => !!leg.ownerDepartment && leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
-const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'TRANSITO'))
+const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg =>
+  selectedRoutingStage.value?.kind === 'TRANSVERSAL' || leg.ownerDepartment === 'TRANSITO'))
 const transitRouteOverview = computed(() => itineraryCurrent.value?.routeOverview ?? [])
 const sharedItineraryLegs = computed(() => {
   const current = itineraryCurrent.value
@@ -5618,7 +5630,7 @@ function selectCaseTab(key: string) {
   if (stage) routing.state.stageId = stage.id
   selectedTab.value = tab.code
   costWorkspaceStageId.value = undefined
-  if (instanceChanged && stage) {
+  if (instanceChanged && stage && stage.canReadWorkspace !== false) {
     if (tab.code === 'DESTINO') void loadDestinationCommon()
     else void load(true)
   }
@@ -6127,11 +6139,12 @@ const activeRouting = computed(() => routing.state.execution && routing.state.ex
 const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA']
 function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
   if (stage.kind === 'REGIONAL' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
-  if (stage.kind === 'TRANSIT' || stage.kind === 'REGIONAL') return 'TRANSITO'
+  if (['TRANSIT', 'TRANSVERSAL', 'REGIONAL'].includes(stage.kind)) return 'TRANSITO'
   if (stage.kind === 'ORIGIN' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
   return 'DESTINO'
 }
 function routingStageTabLabel(stage: RoutingStage) {
+  if (stage.kind === 'TRANSVERSAL') return 'Tránsito transversal'
   const matchesPoint = (point: string) => {
     const label = String(openingData.value[point] || '').trim().toLowerCase()
     return (stage.plan.locationId && openingData.value[point + 'CatalogId'] === stage.plan.locationId) ||
@@ -6147,7 +6160,15 @@ function routingStageTabLabel(stage: RoutingStage) {
   return [stageType,
     [role === stageType ? '' : role, stage.plan.locationLabel].filter(Boolean).join(' ') + (stage.plan.country ? ' (' + stage.plan.country + ')' : '')].join(' · ')
 }
-const routingTabStages = computed(() => routing.stages.value.filter(stage => !['SKIPPED', 'SUPERSEDED'].includes(stage.state)))
+const routingTabStages = computed(() => {
+  const stages = routing.stages.value.filter(stage => !['SKIPPED', 'SUPERSEDED'].includes(stage.state))
+  const transversal = stages.find(stage => stage.kind === 'TRANSVERSAL')
+  if (transversal) {
+    stages.splice(stages.indexOf(transversal), 1)
+    stages.splice(stages.findIndex(stage => stage.kind === 'ORIGIN') + 1, 0, transversal)
+  }
+  return stages
+})
 const routingTabDetails = computed(() => new Map(routingTabStages.value.map(stage =>
   [stage.id, [stage.plan.teamName, operationsStageState(stage.state).label].filter(Boolean).join(' · ')])))
 const routingTabItems = computed(() => routingTabStages.value.map(stage => ({
@@ -6183,7 +6204,7 @@ const operationalTimelineSteps = computed(() => {
   }))
 })
 const routingWorkspaceAvailable = computed(() =>
-  !!selectedRoutingId.value || (!activeRouting.value && !routing.state.readFailed && !routing.state.loading) ||
+  (!!selectedRoutingId.value && selectedRoutingStage.value?.canReadWorkspace !== false) || (!activeRouting.value && !routing.state.readFailed && !routing.state.loading) ||
   !routingOperationalTabs.includes(selectedTab.value))
 
 
@@ -6830,6 +6851,9 @@ watch(() => route.query.commercialReview, value => {
         </template>
       </DhTabs>
 
+      <p v-if="selectedRoutingStage?.canReadWorkspace === false" class="text-sm text-[var(--dh-text-muted)]">
+        {{ operationsStageState(selectedRoutingStage.state).label }} · {{ selectedRoutingStage.plan.teamName }}
+      </p>
       <p v-if="routing.state.readFailed" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ routing.state.error }}</p>
       <div v-show="routingWorkspaceAvailable" class="min-w-0" :class="showDepartmentChecklist ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
@@ -6859,9 +6883,9 @@ watch(() => route.query.commercialReview, value => {
           <p v-if="!summarySteps.length" class="text-sm text-[var(--dh-text-muted)]">Sin etapas operativas visibles.</p>
           <ol v-else class="grid min-w-0 grid-cols-2 gap-3 sm:flex sm:gap-0 sm:overflow-x-auto" aria-label="Etapas del trámite">
             <li v-for="(step,index) in summarySteps" :key="step.key" :aria-current="step.state === 'current' ? 'step' : undefined" class="relative min-w-0 text-center sm:min-w-36 sm:flex-1 sm:px-2">
-              <span v-if="index < summarySteps.length - 1" aria-hidden="true" class="absolute left-1/2 top-4 hidden h-0.5 w-full bg-[var(--dh-border)] sm:block" :class="step.state === 'completed' ? '!bg-[var(--dh-primary)]' : ''" />
-              <span class="relative mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold" :class="step.state === 'current' || step.state === 'completed' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-white' : 'border-[var(--dh-border)] bg-[var(--dh-card)] text-[var(--dh-text-muted)]'">
-                <Check v-if="step.state === 'completed'" class="h-4 w-4" aria-hidden="true" /><span v-else>{{ index + 1 }}</span>
+              <span v-if="!step.transversal && index < summarySteps.length - 1" aria-hidden="true" class="absolute left-1/2 top-4 hidden h-0.5 w-full bg-[var(--dh-border)] sm:block" :class="step.state === 'completed' ? '!bg-[var(--dh-primary)]' : ''" />
+              <span class="relative mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold" :class="step.state === 'current' || step.state === 'completed' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-white' : step.transversal ? 'border-dashed border-[var(--dh-primary)] bg-[var(--dh-card)] text-[var(--dh-primary)]' : 'border-[var(--dh-border)] bg-[var(--dh-card)] text-[var(--dh-text-muted)]'">
+                <Check v-if="step.state === 'completed'" class="h-4 w-4" aria-hidden="true" /><span v-else-if="step.transversal" aria-hidden="true">↔</span><span v-else>{{ summarySteps.slice(0, index + 1).filter(item => !item.transversal).length }}</span>
               </span>
               <p class="mt-2 break-words text-xs font-bold sm:text-sm" :class="step.state === 'current' ? 'text-[var(--dh-primary)]' : 'text-[var(--dh-text)]'">{{ step.label }}</p>
               <p class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.hint }}</p>
