@@ -8223,7 +8223,8 @@ watch(() => route.query.commercialReview, value => {
                   <DhSelect v-if="field.type === 'catalog'" :label="field.label" :model-value="originDetailsDraft.values[field.key] ?? ''"
                     :options="originSelectOptions(field)" searchable :disabled="originCatalogFieldBusy(field)"
                     @update:model-value="originDetailsDraft.values[field.key] = String($event ?? '')" />
-                  <DhInput v-else :label="field.label" v-model="originDetailsDraft.values[field.key]" />
+                  <DhInput v-else :label="field.label" :model-value="originDetailsDraft.values[field.key] ?? ''"
+                    @update:model-value="originDetailsDraft.values[field.key] = $event" />
                   <DhButton v-if="field.key === 'airConnectionAirport' && originDetailsDraft.values[field.key]"
                     size="sm" variant="ghost" label="Quitar aeropuerto" @click="originDetailsDraft.values[field.key] = ''" />
                   <p v-if="originCatalogFieldError(field)" role="status" class="text-xs">{{ originCatalogFieldError(field) }}</p>
