@@ -77,7 +77,8 @@ test('destination is locked without its own case-scoped server ACL; never inheri
   const start = detail.indexOf('data-operations-destination-bento')
   const destination = detail.slice(start, detail.indexOf('<div v-else :class="selectedTab', start))
   assert.match(detail, /selectedTab\.value === 'DESTINO' && hasAuthorizedDestination\.value && destinationStageHeaders\.value\.length/)
-  assert.match(destination, /v-if="hasAuthorizedDestination"/)
+  assert.match(acl, /selectedRoutingStage.value\?\.canReadWorkspace !== false/)
+  assert.match(destination, /v-if="canReadDestinationWorkspace"/)
   assert.match(destination, /v-for="section in authorizedDestinations"/)
   assert.match(detail, /stage\.canEdit \? 'Editable según permisos' : 'Solo lectura'/)
   // The preview has no mutations; both edit and completion use server capabilities.
@@ -89,7 +90,7 @@ test('destination is locked without its own case-scoped server ACL; never inheri
   assert.match(destination, /<DhButton v-else-if="canResolveDestinationProfiles && section\.canComplete[^"]*"[^>]*@click="editDestinationDraft\(section\)"[^>]*\/>/)
   assert.match(destination, /<DhCard v-if="canResolveDestinationProfiles && \(destinationDraft\?\.legId === section\.legId \|\| \(!destinationCommonForLeg\(section\.legId\) && section\.canComplete && !section\.destinationCompleted\)\)"/)
   assert.match(destination, /<DhButton :label="isPanamaEntry\(section\) \? 'Validar gestión local y habilitar salida terrestre' : 'Completar operación de destino'"[^>]*!destinationCanAdvance\(section\)[^>]*@click="openDestination\(section\)"/)
-  const authorizedCards = destination.slice(destination.indexOf('v-if="hasAuthorizedDestination"'))
+  const authorizedCards = destination.slice(destination.indexOf('v-if="canReadDestinationWorkspace"'))
   assert.match(authorizedCards, /data-panama-road-card/)
   assert.match(authorizedCards, /v-if="leg.canConfirmActuals"/)
   assert.match(authorizedCards, /v-if="leg.canEditEstimates && !legDraft"/)
