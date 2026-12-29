@@ -5474,7 +5474,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       if (documents.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null; await refreshDocumentProjection(true) }
+    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
@@ -5485,7 +5485,10 @@ async function uploadCaseDocuments() {
       : 'No se pudo completar la carga. Revise el expediente documental antes de reintentar.')
       + (diagnostic ? ' (' + diagnostic + ')' : '')
   } finally {
-    if (current()) documentUploadBusy.value = false
+    if (current()) {
+      documentUploadBusy.value = false
+      if (registered) await refreshDocumentProjection(true)
+    }
   }
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
@@ -5584,7 +5587,9 @@ async function refreshDocumentProjection(refreshCase = false) {
     operationsApi.collaboration(id).then(snapshot => {
       if (current() && snapshot.caseId === id) collaboration.value = snapshot
     }).catch(() => {}),
-    ...(refreshCase ? [refreshDocumentationDraft()] : []),
+    ...(refreshCase ? [refreshDocumentationDraft().catch(cause => {
+      if (current()) error.value = cause instanceof Error ? cause.message : 'No se pudo actualizar la versión del trámite.'
+    })] : []),
   ])
   if (refreshCase && current() && routingViewAllowed.value) await routing.refresh()
 }
