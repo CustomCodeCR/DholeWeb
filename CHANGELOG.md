@@ -1,3 +1,7 @@
+## [7.47.29] - 2026-12-29
+
+- Sincroniza los metadatos de versión con DholeSystem para el hotfix de Config.
+
 ## [7.47.28] - 2026-12-29
 
 - Muestra el itinerario según el transporte e integra el vuelo y el aeropuerto de conexión en el itinerario aéreo.
