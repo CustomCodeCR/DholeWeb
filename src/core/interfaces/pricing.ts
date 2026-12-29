@@ -49,6 +49,7 @@ export type ChargeBasis =
 export type ImportSourceType = 'Email' | 'Pdf' | 'Excel' | 'Csv' | 'Image' | 'Manual' | 'AgentExtraction'
 export type ImportStatus = 'Pending' | 'PreAuthorized' | 'Approved' | 'Rejected' | 'Created' | 'Expired'
 export type RateStatus =
+  | 'Draft'
   | 'PendingApproval'
   | 'ApprovedByManagement'
   | 'RejectedByManagement'

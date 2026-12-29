@@ -14,7 +14,8 @@ test('Tarifario must select a real CRM account or lead, never free-type a client
   assert.match(modal, /:inline-results="true"/)
   assert.match(modal, /aria-live="polite"/)
   assert.match(modal, /ownerName \|\| 'Seleccioná un cliente/)
-  assert.doesNotMatch(modal, /<DhInput/)
+  assert.match(modal, /<DhInput v-model="form.validFrom"[^>]*type="date"/)
+  assert.match(modal, /<DhInput v-model="form.validTo"[^>]*type="date"/)
   assert.match(modal, /Ejecutivo comercial · CRM/)
 })
 
