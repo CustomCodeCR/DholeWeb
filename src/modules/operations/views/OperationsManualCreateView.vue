@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { routingReviewMessage } from '../utils/routingContract'
 import OperationsAirlineSelect from '../components/OperationsAirlineSelect.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
@@ -415,6 +416,48 @@ function selectedRouteType(key: 'pol' | 'poe' | 'pod', id: string): RouteTermina
 const polOptions = computed(() => locationChoices('pol'))
 const poeOptions = computed(() => locationChoices('poe'))
 const podOptions = computed(() => locationChoices('pod'))
+async function searchGlobalLocation(event: KeyboardEvent, role: 'pol' | 'poe' | 'pod') {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement) || input.type !== 'search' || !input.value.trim()) return
+  event.preventDefault()
+  const query = input.value.trim()
+  const separator = query.lastIndexOf(',')
+  const label = (separator < 0 ? query : query.slice(0, separator)).trim()
+  const countryCode = separator < 0 ? undefined : query.slice(separator + 1).trim()
+  const terminalType = role === 'pod' ? 'SD' : routeTerminal.value
+  const id = crypto.randomUUID()
+  catalogIssue.value = 'Consultando el catálogo global de ubicaciones.'
+  try {
+    const [place] = await operationsApi.resolveItineraryLocations([id], [{ id, role, label, countryCode, terminalType }])
+    if (input.value.trim() !== query || terminalType !== (role === 'pod' ? 'SD' : routeTerminal.value)) {
+      catalogIssue.value = ''
+      return
+    }
+    if (!place || place.terminalType !== terminalType) {
+      catalogIssue.value = routingReviewMessage('LOCATION_REFERENCE_INVALID')
+      return
+    }
+    const canonicalId = place.canonicalId || place.id
+    const previous = currentCatalog(role).find(item => item.id === canonicalId)
+    const code = place.geographicCode || previous?.code
+    if (!code) {
+      catalogIssue.value = routingReviewMessage('LOCATION_REFERENCE_INVALID')
+      return
+    }
+    const result = { id: canonicalId, value: previous?.value || place.label, label: place.label, code,
+      slug: query, isActive: true, metadataJson: previous?.metadataJson || JSON.stringify({
+        countryCode: place.countryCode, terminalType: place.terminalType, geographicCode: place.geographicCode,
+      }) }
+    catalogs.value[role] = [...currentCatalog(role).filter(item => item.id !== canonicalId), result]
+    catalogIssue.value = ''
+  } catch (cause) {
+    if (input.value.trim() !== query) return
+    const details = cause instanceof ApiError ? cause.data as { errors?: { reason?: string }[] } | undefined : undefined
+    const reason = details?.errors?.[0]?.reason || (cause instanceof ApiError && [401, 403].includes(cause.status || 0)
+      ? 'LOCATION_CATALOG_ACCESS_DENIED' : 'LOCATION_CATALOG_UNAVAILABLE')
+    catalogIssue.value = routingReviewMessage(reason)
+  }
+}
 const warehouseOptions = computed(() => {
   const options = locationChoices('warehouses')
   if (editingId.value) return options
@@ -483,7 +526,11 @@ async function loadPricingCatalogs() {
     for (const key of warehouseGroups) {
       try { warehouseItems = await CatalogItemsService.select({ catalogGroupSlug: key }); if (warehouseItems.length) { warehouseCatalogGroup.value = key; break } } catch { /* legacy slug */ }
     }
-    catalogs.value = { ...Object.fromEntries(result), warehouses: warehouseItems }
+    catalogs.value = {
+      ...Object.fromEntries(result.map(([key, items]) => [key, [...items,
+        ...currentCatalog(key).filter(item => catalogMetadata(item).geographicCode)]])),
+      warehouses: warehouseItems,
+    }
     if (!polOptions.value.length || !poeOptions.value.length || !podOptions.value.length)
       catalogIssue.value = 'No se pudieron consultar todos los catálogos de ubicaciones; puede conservar las referencias manuales.'
     reconcileLocations()
@@ -2284,20 +2331,17 @@ onMounted(async () => {
               <DhBadge variant="neutral">{{ catalogLoading ? 'Cargando catálogos' : 'Catálogos de Config' }}</DhBadge>
             </div>
             <div class="grid gap-4" :class="showPod ? 'md:grid-cols-3' : 'md:grid-cols-2'">
-              <div>
-                <PricingLocationSearchSelect v-if="polOptions.length" v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" search-placeholder="Nombre, código o país…" :options="polOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
-                <DhInput v-else v-model="form.pol" label="Origen / POL" placeholder="Puerto o lugar de origen" />
-                <DhInput v-if="form.pol && !selectedPol && polOptions.length" v-model="form.pol" label="Origen registrado / texto libre" />
+              <div @keydown.enter="searchGlobalLocation($event, 'pol')">
+                <PricingLocationSearchSelect v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" :options="polOptions" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
+                                <DhInput v-if="form.pol && !selectedPol" v-model="form.pol" label="Origen registrado / texto libre" />
               </div>
-              <div>
-                <PricingLocationSearchSelect v-if="poeOptions.length" v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" search-placeholder="Nombre, código o país…" :options="poeOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
-                <DhInput v-else v-model="form.poe" label="Entrada / POE" placeholder="Puerto de entrada" />
-                <DhInput v-if="form.poe && !selectedPoe && poeOptions.length" v-model="form.poe" label="POE registrado / texto libre"  />
+              <div @keydown.enter="searchGlobalLocation($event, 'poe')">
+                <PricingLocationSearchSelect v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" :options="poeOptions" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
+                                <DhInput v-if="form.poe && !selectedPoe" v-model="form.poe" label="POE registrado / texto libre"  />
               </div>
-              <div v-if="showPod">
-                <PricingLocationSearchSelect v-if="podOptions.length" v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" search-placeholder="Nombre, código o país…" :options="podOptions" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
-                <DhInput v-else v-model="form.pod" label="Destino final / POD" placeholder="Destino" />
-                <DhInput v-if="form.pod && !selectedPod && podOptions.length" v-model="form.pod" label="POD registrado / texto libre" />
+              <div v-if="showPod" @keydown.enter="searchGlobalLocation($event, 'pod')">
+                <PricingLocationSearchSelect v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" :options="podOptions" search-placeholder="Nombre o código, país · Enter para buscar" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
+                                <DhInput v-if="form.pod && !selectedPod" v-model="form.pod" label="POD registrado / texto libre" />
               </div>
             </div>
           </div>

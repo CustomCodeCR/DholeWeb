@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.26",
-  "ecosystemVersion": "7.47.26",
-  "releaseId": "DH-20261229-PRICING-RATE-DUPLICATION-74726",
+  "version": "7.47.27",
+  "ecosystemVersion": "7.47.27",
+  "releaseId": "DH-20261229-GLOBAL-LOCATION-CATALOG-74727",
   "releaseStatus": "candidate-ci-production-pending",
-  "businessReleaseId": "DH-20261229-PRICING-RATE-DUPLICATION-74726"
+  "businessReleaseId": "DH-20261229-GLOBAL-LOCATION-CATALOG-74727"
 }
