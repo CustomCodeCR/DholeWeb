@@ -2195,12 +2195,13 @@ async function loadOriginRouteCatalogs() {
       const row = results[index]!
       if (row.status === 'rejected') {
         failed.push(key)
-        continue
+        if (!(row.reason instanceof ApiError) || ![401, 403].includes(row.reason.status ?? 0)) continue
       }
-      if (key === 'pol' || key === 'poe' || key === 'pod') originRouteCatalogs.value[key] = row.value
-      else if (key === 'carriers') originProviderCatalogs.value.carrier = row.value
-      else if (key === 'agents') originProviderCatalogs.value.agent = row.value
-      else originEquipmentCatalogs.value[key] = row.value
+      const items = row.status === 'fulfilled' ? row.value : []
+      if (key === 'pol' || key === 'poe' || key === 'pod') originRouteCatalogs.value[key] = items
+      else if (key === 'carriers') originProviderCatalogs.value.carrier = items
+      else if (key === 'agents') originProviderCatalogs.value.agent = items
+      else originEquipmentCatalogs.value[key] = items
     }
     if (failed.length) originRouteError.value = `Catálogos no disponibles: ${failed.join(', ')}.`
   } finally { if (current()) originRouteLoading.value = false }
