@@ -31,6 +31,7 @@ export interface RoutingPlan {
 }
 export interface RoutingCheck {
   code: string; title: string; blocking: boolean; transitionOnly: boolean; requiresActual: boolean
+  missingFacts?: string[]
   automatic?: boolean; evidence?: string | null; completedBy?: string | null; completedAt?: string | null; actualAt?: string | null
 }
 export interface RoutingStage {
