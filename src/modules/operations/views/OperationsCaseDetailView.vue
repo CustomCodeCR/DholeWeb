@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
+import { operationsLookupFailureLabel } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { computed, nextTick, toRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
@@ -1040,7 +1042,7 @@ const selectedQuoteCandidate = computed(() => quoteCandidates.value.find(rate =>
 const quoteLinkBusy = ref(false)
 const quoteLinkMessage = ref('')
 const quoteLinkError = ref('')
-const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK'].includes(quote.status)))
+const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK', 'PENDING_ACCEPTED_LINK', 'PENDING_INDIVIDUAL_UNLINK'].includes(quote.status)))
 const canLinkQuote = computed(() => record.value?.apertureType === 'MANUAL' && !record.value.sourceQuoteId &&
   !['CANCELLED','COMPLETED'].includes(record.value.status) && auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
 watch(caseId, () => { quoteSearch.value = ''; quoteCandidates.value = []; quoteSelection.value = ''; quoteLinkError.value = ''; quoteLinkMessage.value = '' })
@@ -1049,13 +1051,12 @@ async function searchAcceptedQuotes() {
   if (!detail || !quoteSearch.value.trim() || quoteLinkBusy.value) return
   quoteLinkBusy.value = true; quoteSelection.value = ''; quoteCandidates.value = []; quoteLinkError.value = ''; quoteLinkMessage.value = ''
   try {
-    const result = await operationsQuoteApi.search(quoteSearch.value.trim(), detail.accountId)
+    const result = await operationsQuoteApi.search(quoteSearch.value.trim(), detail.accountId, detail.pricingLinkMode ?? detail.modalityCode)
     if (caseId.value !== detail.id) return
-    quoteCandidates.value = result.items.filter(rate => rate.status === 'AcceptedByClient' && rate.clientAccountId === detail.accountId &&
-      rate.shipmentMode.toUpperCase() === detail.modalityCode.toUpperCase())
-    if (!quoteCandidates.value.length) quoteLinkMessage.value = 'No se encontraron QUO aceptadas del mismo cliente y modalidad.'
+    quoteCandidates.value = result.items
+    if (!quoteCandidates.value.length) quoteLinkMessage.value = pricingIdtraLinkError({ code: result.reason || 'QUOTE_NOT_FOUND' })
     else if (quoteCandidates.value.length === 1) quoteSelection.value = quoteCandidates.value[0]!.id
-  } catch { quoteLinkError.value = 'No se pudo consultar las cotizaciones autorizadas.' }
+  } catch (error) { quoteLinkError.value = operationsLookupFailureLabel(error) }
   finally { quoteLinkBusy.value = false }
 }
 async function requestQuoteLink() {
@@ -1063,12 +1064,29 @@ async function requestQuoteLink() {
   if (!detail || !quoteSelection.value || !canLinkQuote.value || quoteLinkBusy.value || pendingQuoteLink.value) return
   quoteLinkBusy.value = true; quoteLinkError.value = ''; quoteLinkMessage.value = ''
   try {
-    const result = await operationsApi.linkQuote(detail.id, quoteSelection.value, detail.version)
+    const rateId = quoteSelection.value
+    const result = await operationsApi.linkQuote(detail.id, rateId, detail.version)
     if (caseId.value !== detail.id) return
     quoteLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada; pendiente de confirmación de Pricing.'
     quoteSelection.value = ''; quoteCandidates.value = []
     await load(true)
-  } catch { quoteLinkError.value = 'No se pudo registrar el vínculo. Verifica los permisos y actualiza el expediente.' }
+    for (let attempt = 0; result.requestId && attempt < 10; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      if (caseId.value !== detail.id) return
+      const status = await operationsApi.pricingQuoteLinkStatus(result.requestId, rateId)
+      if (status.status === 'LINK_REJECTED') {
+        quoteLinkMessage.value = ''
+        quoteLinkError.value = pricingIdtraLinkError({ code: status.reason })
+        await load(true)
+        break
+      }
+      if (status.status === 'ACCEPTED') {
+        quoteLinkMessage.value = 'Vínculo confirmado.'
+        await load(true)
+        break
+      }
+    }
+  } catch (error) { quoteLinkError.value = pricingIdtraLinkError(error) }
   finally { quoteLinkBusy.value = false }
 }
 const access = ref<OperationsCaseTab[]>([])
@@ -7365,7 +7383,7 @@ watch(() => route.query.commercialReview, value => {
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <p class="break-words font-black">{{ quote.quoteNumber || (quote.status === 'PENDING_LINK' ? 'Solicitud de vinculación' : 'Solicitud no confirmada') }}</p>
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ quote.status === 'ACCEPTED' ? 'Revisión ' + quote.snapshotVersion : ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK'].includes(quote.status) ? 'Pendiente de confirmación' : ['REPLACED_OPERATIONAL', 'UNLINKED_OPERATIONAL', 'UNLINKED_RESERVATION', 'REPLACED', 'UNLINK_CONFIRMED'].includes(quote.status) ? 'Histórico · Sin vínculo actual' : 'Vinculación rechazada' }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ quote.status === 'ACCEPTED' ? 'Revisión ' + quote.snapshotVersion : ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK', 'PENDING_ACCEPTED_LINK', 'PENDING_INDIVIDUAL_UNLINK'].includes(quote.status) ? 'Pendiente de confirmación' : ['REPLACED_OPERATIONAL', 'UNLINKED_OPERATIONAL', 'UNLINKED_RESERVATION', 'REPLACED', 'UNLINK_CONFIRMED'].includes(quote.status) ? 'Histórico · Sin vínculo actual' : 'Vinculación rechazada' }}</p>
               </div>
               <RouterLink :to="`/pricing/rates/${quote.quoteOptionId || quote.quoteId}/wizard?mode=view`" class="text-sm font-bold text-[var(--dh-primary)] hover:underline">Ver en Pricing</RouterLink>
             </div>

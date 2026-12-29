@@ -72,6 +72,10 @@ export type OperationsGcfRow = {
 }
 export type OperationsGcfFilters = { q?: string; year?: string; kind?: string; state?: string; country?: string; modality?: string }
 export type OperationsGcfMatch = { current: string | null; matched: string | null }
+export type PricingIdtraCandidate = {
+  id: string; idtra: string; modalityCode: string; version: number; linkPending?: boolean
+  confirmed?: boolean; detached?: boolean; apertureType?: 'MANUAL' | 'AUTOMATIC'; status?: string; departmentCode?: string | null
+}
 export type OperationsCaseRow = {
   id: string
   idtra: string
@@ -112,6 +116,7 @@ export type OperationsCaseRow = {
 }
 export interface ManagementValidationStage {stageId:string;departmentCode:string;stageVersion:number;pending:boolean;canRequest:boolean;canResolve:boolean}
 export interface OperationsCaseDetail {
+  pricingLinkMode?: string | null
   operationalStatusCode?: string | null
   operationalStatusLabel?: string | null
   financialStatusCode?: string | null
@@ -855,8 +860,13 @@ export const operationsApi = {
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
   cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25, signal?: AbortSignal) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; operationalStatusCatalog?: OperationsStatusDefinition[] | null; availableOperators?: Record<string, string> | null }>(
     '/api/operations/cases?' + caseQuery(page, pageSize, filters), 'GET', undefined, signal),
-  pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false) =>
-    request<Array<{ id: string; idtra: string; modalityCode: string; version: number; linkPending?: boolean }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}) })),
+  pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false, manage = false) =>
+    request<PricingIdtraCandidate[]>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}), ...(manage ? { manage: 'true' } : {}) })),
+  verifyPricingIdtra: (accountId: string, modality: string, q: string, rateId: string) =>
+    request<{ state: string; candidate?: PricingIdtraCandidate }>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, rateId, verify: 'true' })),
+  changeAcceptedQuoteLink: (caseId: string, rateId: string, expectedVersion: number, unlink = false, reconcile = false) =>
+    request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST',
+      { rateId, expectedVersion, individual: true, unlink, reconcile }),
   pricingQuoteLinkStatus: (requestId: string, rateId: string) => request<{ id: string; status: string; reason?: string | null }>(`/api/operations/pricing/quote-links/${requestId}?rateId=${encodeURIComponent(rateId)}`),
   linkQuote: (caseId: string, rateId: string, expectedVersion: number, forAcceptance = false, expectedPreviousIdtra?: string, operationalChange?: { expectedPreviousCaseId?: string; unlink: boolean }) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion, forAcceptance, expectedPreviousIdtra, ...(operationalChange ? { operationalChange: true, ...operationalChange } : {}) }),
   cancelCase: (id: string, reason: string) => request<{ id: string; status: string; version: number }>(`/api/operations/cases/${id}/cancel`, 'POST', { reason }),
