@@ -71,7 +71,7 @@ test('ENTREPISO confirms without dimensions and retains manual volume with parti
         true,
       )
     }
-    assert.ok(Math.abs(previewCargo(line).volumeCbm - 3.6) < 1e-10)
+    assert.equal(previewCargo(line).volumeCbm, 10.35)
     assert.equal(line.volume.value, 10.35)
   }
 })

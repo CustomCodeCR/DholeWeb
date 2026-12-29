@@ -123,13 +123,13 @@ function measure(m: CargoMeasurement | null, quantity: number, factors: Record<s
   return m.isTotal ? ([value / quantity, value] as const) : ([value, value * quantity] as const)
 }
 const convert = (n: number | null, factor: number) => (n == null ? null : n / factor)
-export function previewCargo(line: CargoLine, preferVolume = false): CargoCalculatedLine {
+export function previewCargo(line: CargoLine): CargoCalculatedLine {
   const [grossUnitKg, grossKg] = measure(line.gross, line.quantity, kgFactor)
   const [netUnitKg, netKg] = measure(line.net, line.quantity, kgFactor)
   let [volumeUnitCbm, volumeCbm] = measure(line.volume, line.quantity, volumeFactor)
   const d = line.size
   if (
-    (preferVolume !== true || line.volume == null) &&
+    line.volume == null &&
     d &&
     d.unit &&
     d.length != null &&
@@ -267,13 +267,64 @@ function previewTotals(rows: CargoCalculatedLine[], modality: string, factor: nu
     chargeableKg: volumetricKg != null && grossKg != null ? Math.max(volumetricKg, grossKg) : null,
   }
 }
+// Mirror the Operations cargo billing projection while a modal draft is open.
+export function previewCargoMeasurements(
+  snapshot: CargoSnapshot,
+  overrides: CargoMeasurementOverrides,
+) {
+  const { lines, modality, airFactor, legacyTotals } = snapshot
+  const raw = previewTotals(lines, modality, airFactor)
+  const legacy = (key: string) => (Number(legacyTotals[key]) > 0 ? Number(legacyTotals[key]) : null)
+  const physicalVolumeCbm = lines.length
+    ? raw.volumeCbm
+    : (overrides.physicalVolumeCbm ?? legacy('volumeCbm'))
+  const physicalWeightKg = lines.length
+    ? raw.grossKg
+    : (overrides.physicalWeightKg ?? legacy('grossKg'))
+  const air = modality === 'AIR'
+  let reservedExtra = 0
+  if (!air && raw.volumeCbm != null) {
+    for (const row of lines) {
+      const size = row.line.size
+      const cm =
+        size?.height && size.unit
+          ? size.height * (metres[size.unit as keyof typeof metres] ?? 0) * 100
+          : 0
+      if (cm > 0 && (row.line.stackable === false || cm >= 177.8))
+        reservedExtra += row.volumeCbm! * (Math.max(cm, 266) / cm - 1)
+    }
+  }
+  const volumetricKg =
+    air && physicalVolumeCbm != null ? (physicalVolumeCbm * 1e6) / airFactor : null
+  const chargeableWeightKg =
+    overrides.chargeableWeightKg ??
+    (air
+      ? volumetricKg != null && physicalWeightKg != null
+        ? Math.max(volumetricKg, physicalWeightKg)
+        : null
+      : physicalWeightKg)
+  const weightVolume =
+    chargeableWeightKg == null ? null : chargeableWeightKg / (modality === 'LTL' ? 330 : 500)
+  const reservedVolume = physicalVolumeCbm == null ? null : physicalVolumeCbm + reservedExtra
+  const chargeableVolumeCbm =
+    overrides.chargeableVolumeCbm ??
+    (air
+      ? physicalVolumeCbm
+      : reservedVolume == null
+        ? weightVolume
+        : weightVolume == null
+          ? reservedVolume
+          : Math.max(reservedVolume, weightVolume))
+  return { physicalVolumeCbm, physicalWeightKg, chargeableWeightKg, chargeableVolumeCbm }
+}
+
 export function openingCargoSnapshot(
   draft: InitialCargoDraft,
   modality: string,
   factor: number,
   version: number,
 ): CargoSnapshot {
-  const lines = draft.lines.map((line) => previewCargo(line, fullCargo(modality)))
+  const lines = draft.lines.map((line) => previewCargo(line))
   return {
     version,
     modality,
@@ -323,13 +374,9 @@ export function physicalEquipmentCargo(
 }
 
 // Recalculate a temporary snapshot without changing the persisted revision.
-export function previewCargoSnapshot(
-  base: CargoSnapshot,
-  lines: CargoLine[],
-  preferVolume = false,
-): CargoSnapshot {
+export function previewCargoSnapshot(base: CargoSnapshot, lines: CargoLine[]): CargoSnapshot {
   const full = fullCargo(base.modality)
-  const rows = lines.map((line) => previewCargo(line, preferVolume || full))
+  const rows = lines.map((line) => previewCargo(line))
   const changed = JSON.stringify(base.lines.map((row) => row.line)) !== JSON.stringify(lines)
   const equipment = base.equipment.map((e) => {
     const group = rows.filter((r) => r.line.equipmentId === e.equipment.id)

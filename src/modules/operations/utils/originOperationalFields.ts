@@ -9,7 +9,7 @@ export type OriginPartyKey = typeof originPartyRoles[number]['key']
 export type OriginDetailsDraft = { values: Record<string, string>; equipment: OriginEquipment[]; parties: Record<OriginPartyKey, string[]> }
 export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sealNumber: '', equipmentLoadedDate: '' })
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
-export function originFieldGroups(mode: string, gcf: boolean, us: boolean, pickup = true) {
+export function originFieldGroups(mode: string, gcf: boolean, us: boolean, usRoad = us) {
   const base = baseOriginFieldGroups(mode, gcf, us)
   if (['LCL', 'LTL', 'FTL'].includes(mode)) {
     base.push({ title: 'Control de cutoffs', fields: [
@@ -18,14 +18,14 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean, picku
       f('cutoffSiAt', 'Cutoff documental (fecha, hora y zona)'),
     ] })
   }
-  if (!us || !base.length) return base
+  if ((!us && !usRoad) || !base.length) return base
+  if (usRoad) for (const group of base) group.fields = group.fields.filter(field => field.key !== 'roadWaybillNumber')
   const keys = new Set(base.flatMap(group => group.fields.map(field => field.key)))
   const extra = (fields: OriginField[]) => fields.filter(field => !keys.has(field.key))
-  const road = ['FTL', 'LTL'].includes(mode)
   const maritime = ['FCL', 'LCL'].includes(mode)
   const air = ['AIR', 'AIRCONSOL'].includes(mode)
   const additions = [
-    { title: 'USA · Pickup y entrega local', fields: pickup || road ? extra([
+    { title: 'USA · Pickup y entrega local', fields: usRoad ? extra([
       ...(maritime ? [f('localPickupCarrier', 'Transportista terrestre local')] : []),
       f('pickupReference', 'Pickup reference'), f('plannedPickupDate', 'Fecha programada de pickup', 'date'),
       f('actualPickupDate', 'Fecha real de pickup', 'date'),
@@ -33,11 +33,11 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean, picku
       f('actualLocalDeliveryDate', 'Entrega local real', 'date'),
       f('localDeliveryReceiptReference', 'Referencia del comprobante de entrega'),
     ]) : [] },
-    { title: 'USA · Seguimiento terrestre', fields: pickup || road ? extra([
+    { title: 'USA · Seguimiento terrestre', fields: usRoad ? extra([
       f('proNumber', 'PRO Number'), f('roadWaybillNumber', 'Número BOL terrestre'),
       f('tracking', 'Tracking'), f('pickupTrackingUpdatedDate', 'Última revisión de pickup', 'date'),
     ]) : [] },
-    { title: 'USA · Recepción en bodega', fields: air ? extra([
+    { title: 'USA · Recepción en bodega', fields: us && air ? extra([
       f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso WHS', 'date'),
       f('warehouseEntryNumber', 'Número de ingreso WHS'), f('warehouseReceiptReference', 'Warehouse receipt'),
       f('warehouseReceivedPackageCount', 'Bultos recibidos', 'number'), f('warehouseReceptionNotes', 'Diferencias / daños'),
@@ -62,7 +62,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       ...(mode === 'AIR' ? [f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number')] : []),
       f('cargoDescription', 'Descripción de carga'), f('dangerousGoods', 'Mercancía peligrosa', 'flag'), f('airRestrictions', 'Restricciones aéreas'), f('airDgAccepted', 'Aceptación de mercancía peligrosa', 'flag'),
     ] },
-    { title: 'Vuelo y conexiones', fields: [
+    { title: 'Itinerario aéreo', fields: [
       f('flight', 'Número de vuelo'), f('airConnectionAirport', 'Aeropuerto de conexión (si aplica)', 'catalog'), f('tracking', 'Referencia de tracking'),
     ] },
     { title: 'Cutoffs y entrega a terminal aérea', fields: [
@@ -276,7 +276,7 @@ export function originTransportCode(value: unknown, shipment: unknown) {
 }
 export function originShipmentSeed(data: Record<string,unknown>, modality: string) {
   const mode = String(data.shipmentType || modality).trim().toUpperCase()
-  const transportType = originTransportCode(data.transportType, mode)
+  const transportType = originTransportCode(data.transportType, modality || mode)
   const shipmentType = transportType === 'AIR' && ['AIR','AIRCONSOL','LCL'].includes(mode) ? 'AIR' : mode
   const provider = (key: 'carrier'|'agent') => String(data[key+'Id'] ?? '').trim() || (String(data[key+'Reference'] ?? '').trim() ? 'saved:'+key : '')
   return { shipmentType, transportType, carrier:provider('carrier'), agent:provider('agent') }
@@ -379,7 +379,7 @@ export function originLayoutGroup(group: string) {
     'Preparación y reserva terrestre': 'order-[10] 2xl:col-span-2', 'Preparación y reserva aérea': 'order-[10] 2xl:col-span-2',
     'Preparación y reserva': 'order-[10] 2xl:col-span-2', 'Preparación LCL': 'order-[10] 2xl:col-span-2',
     'Conductor y aduanas previstas': 'order-[16] 2xl:col-span-2',
-    'Vuelo y conexiones': 'order-[61] 2xl:col-span-2', 'Buque y viaje': 'order-[61] 2xl:col-span-2',
+    'Itinerario aéreo': 'order-[61] 2xl:col-span-2', 'Buque y viaje': 'order-[61] 2xl:col-span-2',
     'Control de cutoffs': 'order-[50] 2xl:col-span-2', 'Cutoffs y entrega a terminal aérea': 'order-[50] 2xl:col-span-2',
     'Coordinación de bodega': 'order-[12] 2xl:col-span-2', 'USA · Recepción en bodega': 'order-[13] 2xl:col-span-2',
     'Recolección y cargue': 'order-[11] 2xl:col-span-2', 'Recolección LTL': 'order-[11] 2xl:col-span-2', 'Recolección y recepción aérea': 'order-[11] 2xl:col-span-2',
