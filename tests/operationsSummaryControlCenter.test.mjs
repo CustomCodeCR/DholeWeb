@@ -226,14 +226,15 @@ test('manual opening finalized before direct origin is completed in summary, not
   assert.equal(summaryLifecycleSteps([{...opening,status:'COMPLETED'},origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'completed')
 })
 
-test('customer status uses DH controls and the stage-scoped collaboration contract', () => {
+test('customer status uses DH controls and its case-scoped contract', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
   assert.match(detail, /Status Cliente \/ Notas para el cliente/)
   assert.match(detail, /<DhTextarea :model-value="customerStatusDraft"/)
   assert.match(detail, /v-model="manualAssignee"/)
   assert.match(detail, /v-model="manualBlocking"/)
-  assert.match(api, /collaborationEditCustomerStatus/)
+  assert.doesNotMatch(api, /collaborationEditCustomerStatus/)
+  assert.doesNotMatch(detail, /statusSnapshot\.canEdit/)
   assert.match(api, /expectedVersion: number; body: string/)
 })
 

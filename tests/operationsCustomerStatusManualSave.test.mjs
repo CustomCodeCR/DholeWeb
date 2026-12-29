@@ -9,14 +9,14 @@ const block = source.slice(source.indexOf("const customerStatusDraft = ref('')")
 function fixture() {
   const calls = [], watchers = [], guards = {}, listeners = new Map()
   const ref = value => ({ value })
-  const initial = { caseId: 'case', customerStatus: { body: 'initial', version: 1, canEdit: true } }
+  const initial = { caseId: 'case', body: 'initial', version: 1, history: [], people: {} }
   const ctx = {
     ref, computed: fn => ({ get value() { return fn() } }), watch: (source, cb) => watchers.push([source, cb]),
-    trackingBusy: ref(false), trackingDirty: ref(false), caseId: ref('case'), collaboration: ref(initial), record: ref({ id: 'case', version: 1, updatedAtUtc: '2026-12-17T00:00:00Z' }),
+    trackingBusy: ref(false), trackingDirty: ref(false), caseId: ref('case'), ApiError: class extends Error {}, record: ref({ id: 'case', version: 1, updatedAtUtc: '2026-12-17T00:00:00Z' }),
     auth: { userId: 'actor', sessionId: 'session' }, sequence: 1,
     operationsApi: {
       async saveCustomerStatus(id, body) { calls.push(['save', id, body]); return { version: 2 } },
-      async collaboration() { calls.push(['history']); return { caseId: 'case', customerStatus: { body: 'changed', version: 2, canEdit: true } } },
+      async customerStatus() { calls.push(['history']); return { ...initial, body: 'changed', version: 2 } },
       async caseDetail() { calls.push(['detail']); return { id: 'case', version: 1, updatedAtUtc: '2026-12-18T00:00:00Z' } },
     },
     window: { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) },
@@ -24,8 +24,9 @@ function fixture() {
     onMounted: fn => fn(), onBeforeUnmount: fn => guards.unmount = fn,
   }
   vm.createContext(ctx)
-  vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { updateCustomerStatusDraft, persistCustomerStatus, discardCustomerStatusDraft, customerStatusDraft, customerStatusDirty, customerStatusSaving, customerStatusError, resetCustomerStatus, resolveCustomerStatusLeave, customerStatusLeaveOpen })', ctx)
-  watchers[0][1](initial.customerStatus)
+  vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { updateCustomerStatusDraft, persistCustomerStatus, discardCustomerStatusDraft, customerStatusDraft, customerStatusDirty, customerStatusSaving, customerStatusError, resetCustomerStatus, resolveCustomerStatusLeave, customerStatusLeaveOpen, refreshCustomerStatus, statusSnapshot })', ctx)
+  ctx.statusSnapshot.value = initial
+  watchers[0][1](initial)
   return { ctx, calls, guards, listeners, watchers }
 }
 test('typing, reverting, navigation and unmount never persist', async () => {
@@ -79,10 +80,23 @@ test('failed save keeps draft; retry is manual; no-op and denied save never send
   ctx.operationsApi.saveCustomerStatus = save
   await ctx.persistCustomerStatus()
   assert.equal(ctx.customerStatusDirty.value, false)
-  ctx.collaboration.value.customerStatus.canEdit = false
+  ctx.resetCustomerStatus()
   ctx.updateCustomerStatusDraft('denied')
   await ctx.persistCustomerStatus()
   assert.equal(calls.filter(c => c[0] === 'save').length, 1)
+})
+test('realtime reads preserve the draft and never regress status or history', async () => {
+  const { ctx, watchers } = fixture()
+  ctx.updateCustomerStatusDraft('local draft')
+  const older = ctx.statusSnapshot.value
+  const newer = { ...older, version: 3, body: 'concurrent edit', history: [{ id: 'audit' }] }
+  ctx.operationsApi.customerStatus = async () => newer
+  await ctx.refreshCustomerStatus('case')
+  watchers[0][1](newer)
+  ctx.operationsApi.customerStatus = async () => older
+  await ctx.refreshCustomerStatus('case')
+  assert.equal(ctx.statusSnapshot.value, newer)
+  assert.equal(ctx.customerStatusDraft.value, 'local draft')
 })
 test('DH button is the only save trigger and is disabled for clean or saving drafts', () => {
   assert.equal((source.match(/persistCustomerStatus\(/g) || []).length, 1)
