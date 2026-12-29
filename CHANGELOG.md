@@ -1,3 +1,7 @@
+## [7.47.23] - 2026-12-29
+
+- Separa el contexto de seguimiento de Tránsito de las etapas, los checklists y los permisos de Origen y Destino.
+
 ## [7.47.22] - 2026-12-29
 
 - Usa el tipo operativo para abrir cada etapa y conserva la edición de equipos en Datos de mercancía.
