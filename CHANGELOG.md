@@ -1,3 +1,7 @@
+## [7.47.13] - 2026-12-29
+
+- Restablece las actualizaciones de equipo, operativo y filtros en trámites tras una búsqueda.
+
 ## [7.47.12] - 2026-12-28
 
 - Coordina la sincronización de responsables y permisos con la recuperación operativa 1.45.12.

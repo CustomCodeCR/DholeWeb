@@ -526,7 +526,10 @@ watch(() => search.value.trim(), () => {
   listController?.abort()
   clearTimeout(filterTimer)
   page.value = 1
-  filterTimer = setTimeout(() => { void load(rows.value.length > 0) }, 250)
+  filterTimer = setTimeout(() => {
+    filterTimer = undefined
+    void load(rows.value.length > 0)
+  }, 250)
 }, { flush: 'sync' })
 watch([statuses, urgency, cargoReadyFrom, cargoReadyTo, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort, etdFrom, etdTo, etaFrom, etaTo, etdSort, etaSort, () => route.query.teamId], () => {
   page.value = 1
