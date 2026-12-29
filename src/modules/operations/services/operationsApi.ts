@@ -788,7 +788,12 @@ export const operationsApi = {
   prepareRoutingPlan: (id: string, input: RoutingProposal) => request<RoutingPreparationReceipt | RoutingPlan>(`/api/operations/cases/${id}/routing-plan/prepare`, 'POST', input),
   routingExecution: (id: string) => request<RoutingExecution>(`/api/operations/cases/${id}/routing-execution`),
   routingStageCommand: (id: string, stageId: string, input: RoutingCommand) => request<RoutingReceipt>(`/api/operations/cases/${id}/routing-execution/stages/${stageId}/command`, 'POST', input),
-  cargoDetail: (id: string, stage?: string) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/'+(stage ? '?stage='+encodeURIComponent(stage) : '')),
+  cargoDetail: (id: string, stage?: string, stageId?: string) => {
+    const query = new URLSearchParams()
+    if (stage) query.set('stage', stage)
+    if (stageId) query.set('stageId', stageId)
+    return request<CargoSnapshot>(`/api/operations/cases/${encodeURIComponent(id)}/cargo-detail/${query.size ? '?' + query : ''}`)
+  },
   saveCargoDetail: (id: string, body: CargoEdit) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/','PUT',body),
   cargoCabys: (q: string, top = 20) => request<{ cabys: Array<{ codigo: string; descripcion: string }> }>('/api/operations/cargo/cabys?'+new URLSearchParams({q,top:String(top)})),
   regionalTaxes: (idtra:string,page=1) => request<Paged<RegionalTaxRow>>('/api/operations/regional-tax?'+new URLSearchParams({idtra,page:String(page)})),

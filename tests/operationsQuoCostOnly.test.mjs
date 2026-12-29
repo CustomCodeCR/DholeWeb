@@ -111,8 +111,9 @@ test('stage workspaces share commercial cost validation, EXW pickup and equipmen
   assert.match(source, /:disabled="!originCanSave"/)
   assert.match(source, /originEquipmentVolumeCbm/)
   assert.match(source, /equipmentExtraIndex.*originDetailsDraft\.equipment/);
-  assert.match(source, /label="Unidad de peso"/)
-  assert.match(source, /label="Unidad de volumen"/)
+  const cargo = readFileSync(new URL('../src/modules/operations/components/OperationsCargoDetail.vue', import.meta.url), 'utf8')
+  assert.match(cargo, /key: 'weightUnit', label: 'Unidad de peso'/)
+  assert.match(cargo, /key: 'volumeUnit', label: 'Unidad de volumen'/)
   const destinationEquipment = source.slice(source.indexOf('data-destination-equipment-card'), source.indexOf('</DhCard>', source.indexOf('data-destination-equipment-card')))
   assert.match(destinationEquipment, /Furgones y marchamos.*Contenedores y marchamos/)
   assert.match(destinationEquipment, /:columns="originContainerColumns"/)

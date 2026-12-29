@@ -1,3 +1,8 @@
+## [7.47.18] - 2026-12-29
+
+- Unifica mercancías, contenedores y furgones de Origen en una tabla con detalle por equipo y guardado progresivo.
+- Muestra las actividades terrestres previstas en el checklist existente.
+
 ## [7.47.17] - 2026-12-29
 
 - Muestra las etapas operativas autorizadas y distingue Tránsito transversal en el progreso del trámite.

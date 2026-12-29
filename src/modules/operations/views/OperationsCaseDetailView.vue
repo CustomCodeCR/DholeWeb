@@ -624,10 +624,6 @@ const departmentChecklistTasks = computed(() => collaboration.value?.caseId === 
   : [])
 const routingChecklist = computed(() => (checklistRoutingStage.value?.checklist ?? []).filter(check =>
   !departmentChecklistTasks.value.some(task => task.ruleCode === check.code)))
-const departmentChecklistProgress = computed(() => operationsChecklistProgress([
-  ...departmentChecklistTasks.value,
-  ...routingChecklist.value.map(check => ({ status: check.completedBy ? 'COMPLETED' : 'PENDING', completedAtUtc: check.completedAt || null })),
-]))
 const operationalTimelineAnchor = ref<HTMLElement | null>(null)
 function checklistTimelineTarget(key: string): HTMLElement | undefined {
   const root = operationalTimelineAnchor.value
@@ -676,9 +672,25 @@ function scrollToDepartmentChecklist() {
   anchor.focus({ preventScroll: true })
 }
 const departmentChecklistFilter = ref<'ALL' | 'PENDING' | 'COMPLETED' | 'PLANNED'>('ALL')
+function originCheckPlanned(code: string | null) {
+  if (checklistDepartment.value !== 'COORDINACION_ORIGEN' || !originRoadProfile.value) return false
+  const status = origin.value?.progress?.statusCode ?? 'ORIGIN_COORDINATION'
+  if (code === 'ORIGIN_DEPARTURE')
+    return ['ORIGIN_COORDINATION', 'CARGO_PICKUP', 'ORIGIN_WAREHOUSE'].includes(status)
+  if (code === 'ORIGIN_2027_PREALERT' || code === 'ORIGIN_2027_HANDOVER')
+    return !origin.value?.progress?.actualDepartureAtUtc
+  return false
+}
 const routingCheckPlanned = (check: (typeof routingChecklist.value)[number]) => !check.completedBy &&
-  (check.transitionOnly || checklistRoutingStage.value?.state === 'PENDING')
-const routingPlannedCount = computed(() => routingChecklist.value.filter(routingCheckPlanned).length)
+  (check.transitionOnly || checklistRoutingStage.value?.state === 'PENDING' || originCheckPlanned(check.code))
+const taskChecklistPlanned = (task: CollaborationTask) => isPendingOperationsTask(task) && originCheckPlanned(task.ruleCode)
+const departmentChecklistProgress = computed(() => operationsChecklistProgress([
+  ...departmentChecklistTasks.value.filter(task => !taskChecklistPlanned(task)),
+  ...routingChecklist.value.filter(check => !routingCheckPlanned(check))
+    .map(check => ({ status: check.completedBy ? 'COMPLETED' : 'PENDING', completedAtUtc: check.completedAt || null })),
+]))
+const registeredPlannedCount = computed(() => routingChecklist.value.filter(routingCheckPlanned).length +
+  departmentChecklistTasks.value.filter(taskChecklistPlanned).length)
 const departmentChecklistPages = ref<Record<string, number>>({})
 const departmentChecklistSizes = ref<Record<string, number>>({})
 const departmentChecklistExpanded = ref<Record<string, boolean>>({})
@@ -686,8 +698,18 @@ const openingChecklistPlan = computed(() => collaboration.value?.caseId === case
   ? collaboration.value.checklistPlans?.find(plan => plan.departmentCode === 'APERTURAS') : undefined)
 const departmentChecklistPlanned = computed(() => {
   const snapshot = collaboration.value?.caseId === caseId.value ? collaboration.value : null
-  const teamPlans = (snapshot?.teamChecklistPlans || []).filter(plan => checklistStageIds.value.has(plan.stageId) &&
-    !routingChecklist.value.some(check => check.code === plan.code))
+  const selected = checklistRoutingStage.value
+  const futureRoutes = selected?.teamId
+    ? (routing.state.execution?.stages ?? []).filter(stage => stage.state === 'PENDING' && stage.sequence > selected.sequence &&
+      stage.teamId === selected.teamId && stage.department === selected.department && stage.canReadWorkspace)
+    : []
+  const futureTasks = futureRoutes.flatMap(stage => stage.checklist.map(check =>
+    ({ stageId: stage.id, code: check.code, title: check.title })))
+  const futureIds = new Set(futureRoutes.map(stage => stage.id))
+  const teamPlans = (snapshot?.teamChecklistPlans || []).filter(plan =>
+    (checklistStageIds.value.has(plan.stageId) && !routingChecklist.value.some(check => check.code === plan.code)) ||
+    (futureIds.has(plan.stageId) && !futureTasks.some(check => check.stageId === plan.stageId && check.code === plan.code)))
+  teamPlans.push(...futureTasks.map(task => ({ ...task, teamId: selected!.teamId })))
   if (selectedTab.value === 'APERTURAS' && openingChecklistPlan.value &&
       ['PLANNED', 'WAITING_ASSIGNMENT', 'INITIALIZATION_REQUIRED'].includes(openingChecklistPlan.value.state)) {
     const stageId = access.value.find(tab => tab.code === 'APERTURAS')?.stageId || 'APERTURAS'
@@ -699,19 +721,19 @@ const departmentChecklistPlanned = computed(() => {
 })
 const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
 const departmentChecklistFilters = computed(() => [
-  { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
-  { value: 'PENDING', label: 'Pendientes (' + (departmentChecklistPending.value - routingPlannedCount.value) + ')' },
+  { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length + registeredPlannedCount.value) + ')' },
+  { value: 'PENDING', label: 'Pendientes (' + departmentChecklistPending.value + ')' },
   { value: 'COMPLETED', label: 'Completadas (' + departmentChecklistProgress.value.completed + ')' },
-  { value: 'PLANNED', label: 'Previstas (' + (departmentChecklistPlanned.value.length + routingPlannedCount.value) + ')' },
+  { value: 'PLANNED', label: 'Previstas (' + (departmentChecklistPlanned.value.length + registeredPlannedCount.value) + ')' },
 ])
 const departmentChecklistGroups = computed(() => {
-  const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: checklistDisplayTitle(task.title), task, check: null, planned: false }))
+  const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: checklistDisplayTitle(task.title), task, check: null, planned: taskChecklistPlanned(task) }))
   const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: checklistDisplayTitle(rule.title), task: null, check: null, planned: true }))
   const routed = routingChecklist.value.map(check => ({ id: 'route:' + check.code, code: check.code, title: checklistDisplayTitle(check.title), task: null, check, planned: routingCheckPlanned(check) }))
   const filter = departmentChecklistFilter.value
   const phases = checklistPhaseGroups(checklistDepartment.value, [...tasks, ...planned, ...routed])
   return phases.map((group, index) => {
-    const registered = group.rows.flatMap(row => row.task ? [row.task] : row.check && !row.planned
+    const registered = group.rows.flatMap(row => row.task && !row.planned ? [row.task] : row.check && !row.planned
       ? [{ status: row.check.completedBy ? 'COMPLETED' : 'PENDING', completedAtUtc: row.check.completedAt || null }] : [])
     const progress = operationsChecklistProgress(registered)
     const visible = group.rows.filter(row => filter === 'ALL' || (filter === 'PLANNED' && row.planned) ||
@@ -779,7 +801,7 @@ const checklistStageActive = (id: string) => isActiveChecklistStage(checklistRou
 const canAddManualTask = computed(() => !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateTask) && !!checklistTeam.value && [...checklistStageIds.value].some(id => checklistStageActive(id) && (checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(id))))
 const manualStageOptions = computed(() => [...checklistStageIds.value].filter(id => checklistStageActive(id) && (checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(id))).map(id => ({value:id,label:summaryDepartmentLabel(checklistDepartment.value)})))
 const ftlEvidenceRules = ['ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
-const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_CUTOFF','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
+const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_CUTOFF','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','ORIGIN_2027_TER_04','EQUIPMENT','CONSOLIDATION','ORIGIN_2027_WAREHOUSE','ORIGIN_2027_CONSOLIDATION_CLOSE','ORIGIN_2027_STACKABILITY','ORIGIN_DEPARTURE']
 const airEvidenceRules = ['ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
 const airAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
 const fclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
@@ -2199,12 +2221,6 @@ const originContainerRows = computed(() => originDetailsDraft.value.equipment.ma
 const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Equipo'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor'},{key:'seal',label:'Marchamo'},{key:'loaded',label:'Cargue'},{key:'actions',label:'Detalle'}])
 const originContainerCurrentPage = computed(() => Math.min(originContainerPage.value, Math.max(1, Math.ceil(originContainerRows.value.length / originContainerPageSize.value))))
 const originContainerPageRows = computed(() => originContainerRows.value.slice((originContainerCurrentPage.value-1)*originContainerPageSize.value, originContainerCurrentPage.value*originContainerPageSize.value))
-const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate && (!originFclBento.value || (Number.isInteger(Number(e.packageCount)) && Number(e.packageCount) > 0 && !!e.packageType?.trim() && !!e.cargoDescription?.trim()))).length)
-const originContainerPackages = computed(() => {
-  if (!originDetailsDraft.value.equipment.length || originContainerMismatch.value) return null
-  const values = originDetailsDraft.value.equipment.map(e => Number(e.packageCount))
-  return values.every(n => Number.isSafeInteger(n) && n > 0) ? values.reduce((a,b) => a+b,0) : null
-})
 const originContainerMismatch = computed(() => !originEquipmentTypes.value || originEquipmentTypes.value.length !== originDetailsDraft.value.equipment.length)
 watch([caseId,originContainerPageSize], () => { originContainerPage.value = 1 })
 const originGroups = computed(() => (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) ? originFieldGroups(originAirProfile.value ? (consolidatedCargo(operationalShipment.value) ? 'AIRCONSOL' : 'AIR') : record.value?.modalityCode || '',
@@ -2546,7 +2562,7 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
     if (changed && originEditing.value && originPlanningStale.value) return false
     if (changed && originEditing.value && cargoBusy.value) return false
     const persistedCargo = originEditing.value && cargoEdit.value && cargoEdit.value.expectedVersion !== detail.version
-      ? await operationsApi.cargoDetail(id, 'COORDINACION_ORIGEN') : null
+      ? await operationsApi.cargoDetail(id, 'COORDINACION_ORIGEN', selectedRoutingId.value) : null
     const persistedProgress = (changed || retry) && originStatusDirty.value
       ? await operationsApi.caseOriginProgress(id, selectedRoutingId.value) : null
     if (!active() || detail.version < (record.value?.version ?? 0) || cargoBusy.value ||
@@ -2670,6 +2686,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
       if (originDetailsDraft.value.values.tracking !== originDetailsBase.value.values.tracking)
         originDetails.tracking = originDetailsDraft.value.values.tracking || null
       delete originDetails.invoiceReference
+      delete originDetails.equipment
       if (Object.keys(originDetails).length) patch.originDetails = originDetails
       if (invoiceEditDirty.value) {
         if (!invoiceEditTo.value.trim()) throw new Error('Introduzca el número de factura; no se eliminan referencias desde Origen.')
@@ -2773,7 +2790,9 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_EQUIPMENT_REVIEW_REQUIRED' ? 'Concilie los equipos de apertura antes de cambiar el tipo de embarque.' :
         code === 'OPERATIONS_ORIGIN_ASSIGNMENT_INVALID' ? 'El equipo seleccionado no dispone de un operativo válido o no corresponde a la etapa.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ROUTE_REQUIRED' ? 'Seleccione POL y POE compatibles con el nuevo transporte.' :
-        code === 'OPERATIONS_CARGO_DETAIL_EQUIPMENT_REVIEW_REQUIRED' ? 'El cambio de equipo requiere conciliar las mercancías asignadas.' :
+        code === 'OPERATIONS_ORIGIN_CATALOG_INVALID' ? 'Seleccione un tipo o tamaño vigente del catálogo de equipos.' :
+        code === 'OPERATIONS_CARGO_TEAM_REQUIRED' ? 'Seleccione el equipo operativo responsable en el detalle de mercancía.' :
+        code === 'OPERATIONS_CARGO_DETAIL_EQUIPMENT_REVIEW_REQUIRED'  ? 'El cambio de equipo requiere conciliar las mercancías asignadas.' :
         code === 'ROUTING_PLAN_REVIEW_REQUIRED' ? 'El cambio altera una ruta que requiere revisión. Sus datos siguen en el formulario.' :
         code === 'OPERATIONS_RELATIONAL_CARGO_NOT_RECONCILED' ? 'La mercancía requiere conciliación antes de editarla.' :
         cause instanceof ApiError && cause.status === 409 && code ? cause.message + ' (' + code + ')' :
@@ -7586,10 +7605,14 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </div>
           </DhCard>
-          <DhCard data-operational-cargo-card title="Equipos y mercancías" padding="compact" class="min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard data-operational-cargo-card :title="selectedTab === 'COORDINACION_ORIGEN' ? 'Datos de mercancía' : 'Equipos y mercancías'" padding="compact" class="min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3">
             <template #actions><DhButton v-if="selectedTab === 'DOCUMENTACION' && documentationCargoEditable && !documentationEditing" label="Modificar datos" :icon="Pencil" variant="secondary" @click="startDocumentationEdit" /></template>
             <DhInput v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && originFclBento" :model-value="originDetailsDraft.values.estimatedLoadingDate ?? ''" @update:model-value="originDetailsDraft.values.estimatedLoadingDate = String($event ?? '')" type="date" label="Cargue estimado" />
-            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :shipment="operationalShipment" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :equipment-catalog="selectedTab === 'COORDINACION_ORIGEN' ? originPlannedOptions : undefined" :applied="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoApplied : undefined" :applied-edit="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoEdit : undefined" :mode="(selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing) || (selectedTab === 'DOCUMENTACION' && documentationEditing) ? 'edit' : 'read'" :blocked="selectedTab === 'COORDINACION_ORIGEN' ? originPlanningSaving || originPlanningStale : selectedTab === 'DOCUMENTACION' && (documentationSaving || documentationVersion !== record.version && documentationEditing)" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
+            <p v-else-if="selectedTab === 'COORDINACION_ORIGEN' && originFclBento" class="mb-2 text-sm">
+              Cargue estimado · {{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}
+            </p>
+            <div v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && originClassificationDirty && originNeedsPlannedEquipment" ref="originCargoHost" />
+            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :shipment="operationalShipment" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :stage-id="selectedTab === 'COORDINACION_ORIGEN' ? selectedRoutingId : undefined" :equipment-catalog="selectedTab === 'COORDINACION_ORIGEN' && !originClassificationDirty ? originPlannedOptions : undefined" :applied="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoApplied : undefined" :applied-edit="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoEdit : undefined" :mode="(selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && !originClassificationDirty) || (selectedTab === 'DOCUMENTACION' && documentationEditing) ? 'edit' : 'read'" :blocked="selectedTab === 'COORDINACION_ORIGEN' ? originPlanningSaving || originPlanningStale : selectedTab === 'DOCUMENTACION' && (documentationSaving || documentationVersion !== record.version && documentationEditing)" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
             <DhInput v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing"  :model-value="originDetailsDraft.values.tracking || ''" @update:model-value="originDetailsDraft.values.tracking = String($event || '')" label="Número de tracking" :maxlength="250" />
             <OperationsTrackingNumber v-else-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="false" :error="trackingError" />
             <p v-else><span class="text-xs text-[var(--dh-text-muted)]">Número de tracking</span> · {{ trackingPublished || 'Por confirmar' }}</p>
@@ -8180,56 +8203,8 @@ watch(() => route.query.commercialReview, value => {
                     </div>
                   </div>
                 </component>
-                <component :is="originBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL' || originFtlProfile" v-bind="originBento ? { surface: 'default', title: originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[15] 2xl:col-span-2' + ' space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
-                  <div v-if="originEditing && !generalEditing" ref="originCargoHost" class="space-y-2" />
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h3 v-if="!originBento" class="text-sm font-bold">Contenedores y marchamos</h3>
-                    <DhBadge variant="neutral">{{ originEquipmentTypes?.length ?? 'Sin cantidad' }} equipos de Aperturas / QUO</DhBadge>
-                  </div>
-                  <p v-if="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" role="alert" class="text-sm text-[var(--dh-text-muted)]">La cantidad de equipos de Aperturas no coincide con los registros existentes. Debe conciliarse antes de editar las unidades.</p>
-                  <template v-if="originFclBento || originFtlBento">
-                    <div class="flex flex-wrap items-end gap-3"><div v-if="originFclBento" class="min-w-0"><DhInput :model-value="originDetailsDraft.values.estimatedLoadingDate ?? ''" @update:model-value="originDetailsDraft.values.estimatedLoadingDate = $event" type="date" label="Cargue estimado" /></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
-                    <div v-for="row in originContainerPageRows" :key="row.id" class="rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] p-3">
-                      <p class="mb-2 text-sm font-semibold">{{ row.index + 1 }} · {{ row.type }}</p>
-                      <div class="grid gap-3 sm:grid-cols-3">
-                        <DhInput v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :label="originFtlProfile ? 'Furgón' : 'Contenedor'" :disabled="originContainerMismatch" :name="'container-' + row.id" />
-                        <DhInput v-model="originDetailsDraft.equipment[row.index]!.sealNumber" label="Marchamo" :disabled="originContainerMismatch" :name="'seal-' + row.id" />
-                        <DhInput v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" label="Fecha de cargue" :disabled="originContainerMismatch" type="date" :name="'loaded-' + row.id" />
-                      </div>
-                      <DhButton v-if="originFclBento" class="mt-2" size="sm" variant="secondary" label="Consultar referencias históricas" :disabled="originContainerMismatch" @click="openEquipmentExtra(row.index)" />
-                    </div>
-                    <p v-if="originFclBento" class="text-sm tabular-nums">Bultos totales: {{ originContainerPackages ?? 'Pendiente de distribuir' }}</p>
-                    <p v-if="originFclBento && originContainerPackages == null && originDetailsBase.values.packageCount" class="text-xs text-[var(--dh-text-muted)]">Bultos registrados anteriormente: {{ originDetailsBase.values.packageCount }}. Distribuya la cantidad real entre los contenedores.</p>
-                    <p v-if="originFclBento && originDetailsBase.values.cargoDescription && originDetailsDraft.equipment.some(unit => !unit.cargoDescription?.trim())" class="text-xs text-[var(--dh-text-muted)]">Descripción registrada anteriormente (referencia): {{ originDetailsBase.values.cargoDescription }}</p>
-                    <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
-                    <p v-if="originFtlEquipmentWeightKg == null || originEquipmentVolumeCbm == null" class="text-xs text-[var(--dh-text-muted)]">Complete todas las unidades; no se toma una suma parcial como total real.</p>
-                    <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
-                  </template>
-                  <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-                    <p class="text-sm font-semibold">Equipo {{ row.index + 1 }} · {{ originEquipmentTypes?.[row.index] || 'Sin tipo conciliado' }}</p>
-                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :label="originFtlProfile ? 'Referencia del furgón' : 'Número de contenedor'" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
-                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.sealNumber" label="Número de marchamo" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
-                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
-                      <template v-if="originFtlProfile">
-                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.vehiclePlate ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.vehiclePlate = String($event ?? '')" label="Placa del vehículo" />
-                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.weightValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.weightValue = String($event ?? '')" label="Peso real" type="number" :min="0" step="any" />
-                        <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.weightUnit || ''" label="Unidad de peso" :options="[{value:'',label:'Por confirmar'},{value:'KG',label:'KGS'},{value:'LB',label:'LBS'}]" @update:model-value="originDetailsDraft.equipment[row.index]!.weightUnit = String($event)" />
-                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.volumeValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeValue = String($event ?? '')" label="Volumen" type="number" :min="0" step="any" />
-                        <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.volumeUnit || ''" label="Unidad de volumen" :options="originVolumeOptions" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeUnit = String($event)" />
-                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.packageCount ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.packageCount = String($event ?? '')" label="Cantidad de bultos" type="number" :min="0" :step="1" />
-                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.cargoDescription ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.cargoDescription = String($event ?? '')" label="Descripción de carga" :placeholder="originDetailsDraft.values.cargoDescription || 'Descripción pendiente'" :maxlength="4000" />
-                        <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.dangerousGoods || ''" label="Mercancía peligrosa" :options="originFlagOptions" @update:model-value="originDetailsDraft.equipment[row.index]!.dangerousGoods = String($event)" />
-                        <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.overweight || ''" label="Sobrepeso" :options="originFlagOptions" @update:model-value="originDetailsDraft.equipment[row.index]!.overweight = String($event)" />
-                      </template>
-                    </div>
-                  </div></template>
-                </component>
               </template>
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
-              <DhCard v-if="originNeedsPlannedEquipment && record?.modalityCode !== 'FCL' && !originFtlProfile" title="Equipos de transporte" padding="compact" class="order-[15]">
-                <div ref="originCargoHost" />
-              </DhCard>
               <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'default', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[14] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
@@ -8308,24 +8283,6 @@ watch(() => route.query.commercialReview, value => {
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div v-for="party in originPartyRoles" :key="party.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ party.label }}</p><p class="break-words text-sm font-semibold">{{ originPartyLabel(party.key) }}</p></div>
                 </div>
-              </component>
-              <component :is="originBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL' || originFtlProfile" v-bind="originBento ? { surface: 'default', title: originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[15] 2xl:col-span-2' + ' [&>header]:mb-3' } : { class: 'col-span-full space-y-2' }">
-                <h3 v-if="!originBento" class="text-sm font-bold">Contenedores y marchamos</h3>
-                <template v-if="originFclBento || originFtlBento">
-                  <div class="flex flex-wrap items-center gap-3"><div v-if="originFclBento"><p class="text-xs text-[var(--dh-text-muted)]">Cargue estimado</p><p class="font-semibold">{{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}</p></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
-                  <DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template></DhDataTable>
-                  <p v-if="originFclBento" class="text-sm tabular-nums">Bultos totales: {{ originContainerPackages ?? 'Pendiente de distribuir' }}</p>
-                  <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
-                  <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
-                </template>
-                <template v-if="!originFclBento && !originFtlBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ row.index + 1 }} · {{ originEquipmentTypes?.[row.index] || 'Equipo' }}</p><p v-if="!originFtlBento" class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.containerNumber || 'Pendiente' }}</p></div>
-                  <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Marchamo</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.sealNumber || 'Pendiente' }}</p></div>
-                  <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Fecha de cargue</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.equipmentLoadedDate || 'Pendiente' }}</p></div>
-                  <template v-if="originFtlProfile">
-                    <div v-for="field in [{label:'Placa',value:originDetailsDraft.equipment[row.index]!.vehiclePlate},{label:'Peso real',value:originDetailsDraft.equipment[row.index]!.weightValue ? originDetailsDraft.equipment[row.index]!.weightValue + ' ' + (originDetailsDraft.equipment[row.index]!.weightUnit || '') : ''},{label:'Volumen',value:originDetailsDraft.equipment[row.index]!.volumeValue ? originDetailsDraft.equipment[row.index]!.volumeValue + ' ' + (originDetailsDraft.equipment[row.index]!.volumeUnit || '') : ''},{label:'Bultos',value:originDetailsDraft.equipment[row.index]!.packageCount},{label:'Descripción',value:originDetailsDraft.equipment[row.index]!.cargoDescription?.trim() || originDetailsDraft.values.cargoDescription},{label:'Mercancía peligrosa',value:originDetailsDraft.equipment[row.index]!.dangerousGoods ? (originDetailsDraft.equipment[row.index]!.dangerousGoods === 'true' ? 'Sí' : 'No') : ''},{label:'Sobrepeso',value:originDetailsDraft.equipment[row.index]!.overweight ? (originDetailsDraft.equipment[row.index]!.overweight === 'true' ? 'Sí' : 'No') : ''}]" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value || 'Pendiente' }}</p></div>
-                  </template>
-                </div></template>
               </component>
             </div>
           </component>
@@ -9139,7 +9096,7 @@ watch(() => route.query.commercialReview, value => {
                     </div>
                   </template>
                   <template v-else>
-                  <DhButton v-if="row.task && canCompleteTask(row.task)" size="sm" variant="ghost" class="-ml-1 shrink-0 !min-h-9 !min-w-9 !rounded-full !p-1"
+                  <DhButton v-if="row.task && !row.planned && canCompleteTask(row.task)" size="sm" variant="ghost" class="-ml-1 shrink-0 !min-h-9 !min-w-9 !rounded-full !p-1"
                     :disabled="collaborationBusy"
                     :aria-pressed="row.task.status === 'COMPLETED'"
                     :aria-label="(row.task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + row.title"
@@ -9157,7 +9114,7 @@ watch(() => route.query.commercialReview, value => {
                   </span>
                   <div class="min-w-0 flex-1">
                     <p class="break-words text-sm font-semibold" :title="selectedTab === 'RESUMEN' ? row.task?.details || undefined : undefined" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
-                    <template v-if="row.task">
+                    <template v-if="row.task && !row.planned">
                       <p v-if="isPendingOperationsTask(row.task) && isAutomaticOriginTask(row.task) && row.task.isBlocking !== false" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
                       <p v-else-if="isPendingOperationsTask(row.task)" class="text-xs text-[var(--dh-text-muted)]">{{ isAutomaticOriginTask(row.task) ? 'Automática' : 'Manual' }}</p>
                       <p v-if="row.task.ruleCode === 'TRANSIT_2027_ARRIVAL_NOTICE'" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Opcional · No bloqueante</p>
@@ -9166,12 +9123,12 @@ watch(() => route.query.commercialReview, value => {
                       <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
                     </template>
-                    <p class="mt-1 text-xs text-[var(--dh-text-muted)] sm:hidden">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</p>
+                    <p class="mt-1 text-xs text-[var(--dh-text-muted)] sm:hidden">{{ row.planned || !row.task ? 'Prevista' : statusLabel(row.task.status) }}</p>
                   </div>
                   <div class="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1">
                     <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationEditTask)" size="sm" variant="ghost" label="Editar" @click="openTask(row.task)" />
                     <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationDeleteTask)" size="sm" variant="ghost" label="Eliminar" @click="cancellationTarget = row.task" />
-                    <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</DhBadge>
+                    <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.planned || !row.task ? 'Prevista' : statusLabel(row.task.status) }}</DhBadge>
 
                   </div>
                   </template>
