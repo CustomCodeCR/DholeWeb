@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.15",
-  "ecosystemVersion": "7.47.15",
-  "releaseId": "DH-20261229-OPERATIONS-ROAD-74715",
+  "version": "7.47.16",
+  "ecosystemVersion": "7.47.16",
+  "releaseId": "DH-20261229-PRICING-WIZARD-74716",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261229-OPERATIONS-ROAD-74715"
+  "businessReleaseId": "DH-20261229-PRICING-WIZARD-74716"
 }
