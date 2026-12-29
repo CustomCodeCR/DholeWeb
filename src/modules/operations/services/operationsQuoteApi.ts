@@ -20,9 +20,9 @@ export const operationsQuoteApi = {
   consolidations(modality: string) {
     return fetchClient<OperationsConsolidation[]>(base + '/consolidations?' + new URLSearchParams({ modality }), { method: 'GET' })
   },
-  search(search: string, accountId?: string) {
-    const query = new URLSearchParams({ search: search.trim(), ...(accountId ? { accountId } : {}) })
-    return fetchClient<{ items: OperationsQuoteSummary[] }>(base + '?' + query, { method: 'GET' })
+  search(search: string, accountId?: string, modality?: string) {
+    const query = new URLSearchParams({ search: search.trim(), ...(accountId ? { accountId } : {}), ...(modality ? { modality } : {}) })
+    return fetchClient<{ items: OperationsQuoteSummary[]; reason?: string | null }>(base + '?' + query, { method: 'GET' })
   },
   detail(rateId: string) {
     return fetchClient<OperationsQuoteDetail>(base + '/' + encodeURIComponent(rateId), { method: 'GET' })
