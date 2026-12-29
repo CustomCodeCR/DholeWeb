@@ -140,10 +140,7 @@ function rebaseCargoVersion(version: number) {
   if (cargoApplied.value) cargoApplied.value = { ...cargoApplied.value, version }
 }
 function applyCargoDraft(edit: CargoEdit, snapshot: CargoSnapshot, base: CargoSnapshot) {
-  if (!record.value || edit.expectedVersion !== record.value.version) {
-    error.value = 'El expediente cambió. Cancela y revisa la versión vigente.'
-    return
-  }
+  if (!record.value) return
   cargoBase ??= base
   cargoEdit.value = edit
   cargoApplied.value = snapshot
@@ -186,7 +183,7 @@ async function refreshDocumentationDraft(): Promise<boolean> {
   ])
   if (caseId.value !== id || auth.userId !== actor || !documentationEditing.value ||
       !record.value || detail.version < record.value.version || cargo.version !== detail.version) return false
-  if (detail.version === documentationVersion.value) return cargo.canEdit
+  if (detail.version === documentationVersion.value && detail.version === cargoEdit.value?.expectedVersion) return cargo.canEdit
   if (cargoBusy.value) return false
   if (!cargoUnchanged(cargo, cargoBase)) {
     error.value = 'Cambió la mercancía de Documentación. Se conservaron sus cambios locales.'
@@ -2699,6 +2696,7 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
     originPartialSnapshot = true
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
+      ...(routingViewAllowed.value ? [routing.refresh()] : []),
       operationsApi.caseOriginProfile(id, selectedOriginStageId.value).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
       operationsApi.caseOriginProgress(id, selectedOriginStageId.value).then(x => { if (versionCurrent()) { const dirty = originStatusDirty.value; origin.value = x; if (!dirty) originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
@@ -5357,8 +5355,22 @@ async function confirmOriginDeparture() {
   const id = record.value.id, actor = auth.userId
   originDepartureBusy.value = true; originDepartureError.value = ''
   originDepartureEventId.value ||= crypto.randomUUID()
+  const stage = selectedOriginStageId.value
+  const request = { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value,
+    actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' }
   try {
-    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureDate: originDepartureDate.value, actualDepartureAtUtc: originDepartureDate.value + 'T00:00:00-06:00' }, selectedOriginStageId.value)
+    try {
+      await operationsApi.confirmOriginDeparture(id, request, stage)
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.status !== 409) throw cause
+      const current = await operationsApi.caseOriginProgress(id, stage)
+      if (caseId.value !== id || auth.userId !== actor || selectedOriginStageId.value !== stage) return
+      origin.value = current
+      if (cause.code !== 'ORIGIN_VERSION_CONFLICT' || !current.canConfirmDeparture ||
+          current.progress?.actualDepartureAtUtc || !['READY', 'IN_PROGRESS'].includes(current.stage.status) ||
+          !current.progress || current.progress.version === request.expectedVersion) throw cause
+      await operationsApi.confirmOriginDeparture(id, { ...request, expectedVersion: current.progress.version }, stage)
+    }
     if (caseId.value !== id || auth.userId !== actor) return
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
@@ -5366,7 +5378,9 @@ async function confirmOriginDeparture() {
   } catch (cause) {
     if (caseId.value !== id || auth.userId !== actor) return
     const code = cause instanceof ApiError ? cause.code : ''
-    originDepartureError.value = code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de salida válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Hay requisitos operativos pendientes. Revísalos antes de confirmar la salida.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : 'No se pudo confirmar la salida. Verifica los datos y la versión del expediente.'
+    originDepartureError.value = code === 'DEPARTURE_ALREADY_CONFIRMED' ? 'Otro operador ya confirmó la salida. La fecha que ingresaste se conservó.' :
+      code === 'ORIGIN_VERSION_CONFLICT' ? 'El trámite volvió a cambiar. La fecha que ingresaste se conservó.' :
+      code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de salida válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Hay requisitos operativos pendientes. Revísalos antes de confirmar la salida.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : cause instanceof Error ? cause.message : 'No se pudo confirmar la salida.'
   } finally { if (caseId.value === id && auth.userId === actor) originDepartureBusy.value = false }
 }
 const linkedCaseDocuments = computed(() => {
@@ -5460,7 +5474,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       if (documents.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null; await refreshDocumentProjection() }
+    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null; await refreshDocumentProjection(true) }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
@@ -5544,14 +5558,19 @@ async function removeCaseDocument() {
     else await operationsApi.reviewCaseDocument(id, row.documentId, { expectedVersion: row.documentVersion, decision: 'REMOVED', reason })
     if (caseId.value !== id || auth.userId !== actor) return
     documentRemovalTarget.value = null
-    await refreshDocumentProjection()
+    await refreshDocumentProjection(true)
     if (documentHistoryTarget.value && !documentHistoryVersions.value.length) documentHistoryTarget.value = null
   } catch {
     if (caseId.value === id && auth.userId === actor) protectedDownloadError.value = 'No se pudo retirar el documento. Actualice el expediente y confirme los permisos.'
   } finally { documentRemovalBusy.value = false }
 }
 let documentProjectionSequence = 0
-async function refreshDocumentProjection() {
+async function refreshDocumentProjection(refreshCase = false) {
+  if (refreshCase && !documentationEditing.value) {
+    if (originEditing.value) await refreshOriginSnapshot()
+    else await load(true)
+    return
+  }
   const id = caseId.value, actor = auth.userId, seq = ++documentProjectionSequence
   const current = () => seq === documentProjectionSequence && id === caseId.value && actor === auth.userId
   await Promise.all([
@@ -5565,7 +5584,9 @@ async function refreshDocumentProjection() {
     operationsApi.collaboration(id).then(snapshot => {
       if (current() && snapshot.caseId === id) collaboration.value = snapshot
     }).catch(() => {}),
+    ...(refreshCase ? [refreshDocumentationDraft()] : []),
   ])
+  if (refreshCase && current() && routingViewAllowed.value) await routing.refresh()
 }
 watch(protectedDocumentRows, rows => {
   if (previewFile.value?.operationsOwnerStageId && !rows.some(row => row.storageFileId === previewFile.value?.id &&
@@ -5909,6 +5930,7 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = retain ? [] : [refreshCustomerStatus(detail.id)]
+    if (routingViewAllowed.value) optional.push(routing.refresh())
     if (!retain) { associatedTeamsSnapshot.value = null; caseEditContext.value = null }
     optional.push(operationsApi.caseEditContext(detail.id).then(x => {
       if (current === sequence && x.caseId === detail.id && x.version === detail.version) caseEditContext.value = x
@@ -9243,6 +9265,9 @@ watch(() => route.query.commercialReview, value => {
                         <DhBadge :variant="row.check.completedBy ? 'success' : row.planned ? 'neutral' : 'warning'">{{ row.check.completedBy ? 'Completada' : row.planned ? 'Prevista' : 'Pendiente' }}</DhBadge>
                       </div>
                       <p class="text-xs text-[var(--dh-text-muted)]">{{ row.check.automatic || row.check.transitionOnly ? 'Automática' : 'Manual' }}<span v-if="row.check.completedAt"> · {{ formatCaseLastUpdate(row.check.completedAt) }}</span></p>
+                      <ul v-if="!row.planned && row.check.missingFacts?.length" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">
+                        <li v-for="fact in row.check.missingFacts" :key="fact">{{ fact }}</li>
+                      </ul>
                       <p v-if="row.check.evidence && !/^(OPERATIONAL_CHECKLIST:|ITINERARY_ACTUAL_ARRIVAL$|DESTINATION_WORKSPACE_VALIDATED$|TRANSFER_COMMITTED$)/.test(row.check.evidence)" class="mt-1 break-words text-xs">{{ row.check.evidence }}</p>
                       <p v-if="row.check.actualAt" class="text-xs text-[var(--dh-text-muted)]">Hecho registrado: {{ formatCaseLastUpdate(row.check.actualAt) }}</p>
                       <div v-if="selectedTab !== 'RESUMEN' && checklistRoutingStage && !row.check.completedBy && !row.planned && !row.check.automatic && row.check.code !== 'ROUTE_LOCAL_EXECUTION' && !isDirectAirDocumentCheck(checklistRoutingStage, row.check) && routing.canAct(checklistRoutingStage,'CHECK')" class="mt-2 grid gap-2">
@@ -9279,7 +9304,7 @@ watch(() => route.query.commercialReview, value => {
                       <p v-if="row.task.ruleCode === 'TRANSIT_2027_ARRIVAL_NOTICE'" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Opcional · No bloqueante</p>
                       <p v-if="selectedTab === 'APERTURAS' && row.task.canComplete === false && isPendingOperationsTask(row.task)" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">{{ row.task.automaticTrigger ? 'Requiere evidencia registrada' : 'Requiere permiso de completar tareas en la etapa activa' }}</p>
                       <p v-if="!row.task.ruleCode" class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ collabName(row.task.assignedUserId || null) }}<span v-if="row.task.dueAtUtc"> · Límite: {{ dateLabel(row.task.dueAtUtc) }}</span> · {{ row.task.isBlocking === false ? 'No bloqueante' : 'Bloqueante' }}</p>
-                      <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
+                      <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode || row.task.details?.startsWith('Por completar:')) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
                     </template>
                     <p class="mt-1 text-xs text-[var(--dh-text-muted)] sm:hidden">{{ row.planned || !row.task ? 'Prevista' : statusLabel(row.task.status) }}</p>
