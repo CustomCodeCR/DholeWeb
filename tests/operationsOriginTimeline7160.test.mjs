@@ -30,6 +30,6 @@ test('historical equipment detail is read-only, and ordinary editing uses the ca
   const modal=view.slice(view.indexOf('<DhModal :open="equipmentExtraIndex'),view.indexOf('</DhModal>',view.indexOf('<DhModal :open="equipmentExtraIndex')))
   assert.match(modal,/Peso histórico/)
   assert.doesNotMatch(modal,/DhInput|DhSelect|Aplicar cambios/)
-  const cargo=view.slice(view.indexOf('title="Equipos y mercancías"'),view.indexOf('</DhCard>',view.indexOf('title="Equipos y mercancías"')))
+  const cargo=view.slice(view.indexOf('data-operational-cargo-card'),view.indexOf('</DhCard>',view.indexOf('data-operational-cargo-card')))
   assert.match(cargo,/OperationsCargoDetail.*equipment-catalog/)
 })

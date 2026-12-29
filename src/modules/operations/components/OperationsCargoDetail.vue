@@ -5,7 +5,12 @@ import type { CargoMeasurementOverrides } from '@/shared/types/cargoMeasurements
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, Box, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
-import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
+import {
+  DhCard,
+  DhDataTable,
+  DhPagination,
+  type DhTableColumn,
+} from '@/shared/components/molecules'
 import { DhModal } from '@/shared/components/organisms'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
@@ -41,6 +46,7 @@ const props = defineProps<{
   applied?: CargoSnapshot | null
   appliedEdit?: CargoEdit | null
   stage?: string
+  stageId?: string
   equipmentCatalog?: { value: string; label: string }[]
 }>()
 const emit = defineEmits<{
@@ -139,22 +145,107 @@ const removingEquipment = ref(false)
 const reassignTo = ref('')
 const deleteEquipmentCargo = ref(false)
 const equipmentEditable = computed(
-  () => props.managed && props.stage === 'COORDINACION_ORIGEN' && canEdit.value && isFull.value,
+  () =>
+    props.managed &&
+    props.stage === 'COORDINACION_ORIGEN' &&
+    canEdit.value &&
+    isFull.value &&
+    !!props.equipmentCatalog,
 )
-const equipmentTableColumns = [
+const equipmentTableColumns = computed(() => [
   { key: 'type', label: 'Equipo' },
-  { key: 'number', label: 'Contenedor / unidad' },
+  { key: 'number', label: displayedSnapshot.value?.modality === 'FTL' ? 'Furgón' : 'Contenedor' },
   { key: 'seal', label: 'Marchamo' },
+  { key: 'loadedDate', label: 'Cargue' },
+  { key: 'cargo', label: 'Mercancías' },
   { key: 'imo', label: 'IMO' },
   { key: 'overweight', label: 'Sobrepeso' },
   { key: 'packages', label: 'Bultos' },
   { key: 'gross', label: 'KG' },
   { key: 'volume', label: 'CBM' },
-  { key: 'actions', label: 'Acciones' },
-]
-const equipmentRows = computed(() =>
-  (displayedSnapshot.value?.equipment || []).map((e) => ({ ...e.equipment, totals: e.totals })),
+  { key: 'actions', label: 'Detalle' },
+])
+const historicalMeasure = (
+  value: unknown,
+  unit: unknown,
+  baseUnit: string,
+  alternate: string,
+  factor: number,
+) =>
+  value != null && value !== '' && (unit === baseUnit || unit === alternate)
+    ? Number(value) * (unit === alternate ? factor : 1)
+    : null
+const equipmentRows = computed(() => {
+  const counts = new Map<string, number>()
+  for (const { line } of displayedSnapshot.value?.lines ?? []) {
+    if (line.equipmentId) counts.set(line.equipmentId, (counts.get(line.equipmentId) ?? 0) + 1)
+  }
+  return (displayedSnapshot.value?.equipment || []).map(({ equipment, totals }) => {
+    const cargoCount = counts.get(equipment.id) ?? 0
+    const historical = equipment.historical
+    return {
+      ...equipment,
+      cargoCount,
+      packages: cargoCount ? totals.packages : Number(historical?.packageCount) || null,
+      grossKg: cargoCount
+        ? totals.grossKg
+        : historicalMeasure(
+            historical?.weightValue,
+            historical?.weightUnit,
+            'KG',
+            'LB',
+            0.45359237,
+          ),
+      volumeCbm: cargoCount
+        ? totals.volumeCbm
+        : historicalMeasure(
+            historical?.volumeValue,
+            historical?.volumeUnit,
+            'CBM',
+            'CFT',
+            0.028316846592,
+          ),
+    }
+  })
+})
+const mixedEquipmentTotals = computed(() => {
+  const rows = equipmentRows.value
+  if (
+    !props.managed ||
+    props.stage !== 'COORDINACION_ORIGEN' ||
+    !rows.some((row) => row.cargoCount) ||
+    !rows.some((row) => !row.cargoCount && row.historical)
+  )
+    return null
+  const sum = (key: 'packages' | 'grossKg' | 'volumeCbm') =>
+    rows.every((row) => row[key] != null) ? rows.reduce((total, row) => total + row[key]!, 0) : null
+  return { packages: sum('packages'), grossKg: sum('grossKg'), volumeCbm: sum('volumeCbm') }
+})
+const equipmentPage = ref(1)
+const equipmentPageSize = ref(10)
+const currentEquipmentPage = computed(() =>
+  Math.min(
+    equipmentPage.value,
+    Math.max(1, Math.ceil(equipmentRows.value.length / equipmentPageSize.value)),
+  ),
 )
+const pagedEquipment = computed(() =>
+  equipmentRows.value.slice(
+    (currentEquipmentPage.value - 1) * equipmentPageSize.value,
+    currentEquipmentPage.value * equipmentPageSize.value,
+  ),
+)
+const equipmentMeasurements = ref<Record<string, string>>({})
+const measurementsByEquipment = ref<Record<string, Record<string, string>>>({})
+const measurementFields = [
+  { key: 'weightValue', label: 'Peso bruto', type: 'number' },
+  { key: 'weightUnit', label: 'Unidad de peso', options: opts(['KG', 'LB']) },
+  { key: 'volumeValue', label: 'Volumen', type: 'number' },
+  { key: 'volumeUnit', label: 'Unidad de volumen', options: opts(['CBM', 'CFT']) },
+  { key: 'packageCount', label: 'Cantidad de bultos', type: 'number' },
+  { key: 'packageType', label: 'Tipo de bulto' },
+  { key: 'cargoDescription', label: 'Descripción registrada' },
+] as const
 const flagOptions = [
   { value: '', label: 'Pendiente' },
   { value: 'true', label: 'Sí' },
@@ -293,17 +384,17 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await operationsApi.cargoDetail(id, props.stage)
+    const data = await operationsApi.cargoDetail(id, props.stage, props.stageId)
     if (current !== generation || id !== props.caseId) return
     if (snapshot.value && data.version < snapshot.value.version) return
-    if (editor.value || removeId.value) {
+    if (editor.value || removeId.value || (props.managed && expanded.value)) {
       if (snapshot.value && (data.version !== snapshot.value.version || !data.canEdit))
         stale.value = true
       if (!data.canEdit && snapshot.value)
         snapshot.value = { ...snapshot.value, canEdit: false, canConfirm: false }
       return
     }
-    snapshot.value = data
+    snapshot.value = data.canEdit && props.applied?.version === data.version ? props.applied : data
     stale.value = false
     if (!data.teams?.some((x) => x.id === teamId.value))
       teamId.value = data.teams?.length === 1 ? data.teams[0]!.id : null
@@ -327,7 +418,7 @@ async function load() {
   }
 }
 watch(
-  () => props.caseId,
+  () => [props.caseId, props.stageId],
   () => {
     ++generation
     loading.value = false
@@ -338,6 +429,7 @@ watch(
     removeId.value = null
     snapshot.value = null
     teamId.value = null
+    equipmentPage.value = 1
     expanded.value = false
     notice.value = ''
     void load()
@@ -392,6 +484,12 @@ onBeforeUnmount(() => {
 function openDetails(equipmentId: string | null = null, add = false) {
   activeEquipmentId.value = equipmentId
   equipmentDraft.value = null
+  equipmentMeasurements.value = {}
+  measurementsByEquipment.value = Object.fromEntries(
+    (props.appliedEdit?.equipment ?? [])
+      .filter((e) => e.measurements)
+      .map((e) => [e.id, e.measurements!]),
+  )
   equipmentChanges.value = !!props.appliedEdit?.equipment
   removingEquipment.value = false
   reassignTo.value = ''
@@ -433,7 +531,12 @@ function openDetails(equipmentId: string | null = null, add = false) {
       equipmentChanges.value = true
     } else {
       const e = snapshot.value.equipment.find((e) => e.equipment.id === equipmentId)
-      if (e) equipmentDraft.value = { ...e.equipment }
+      if (e) {
+        equipmentDraft.value = { ...e.equipment }
+        equipmentMeasurements.value = Object.fromEntries(
+          measurementFields.map(({ key }) => [key, String(e.equipment.historical?.[key] ?? '')]),
+        )
+      }
     }
   }
   expanded.value = true
@@ -504,15 +607,47 @@ async function applyDetails() {
     const edited = equipmentDraft.value
     const previous = snapshot.value.equipment.find((e) => e.equipment.id === edited.id)?.equipment
     equipmentChanges.value ||= JSON.stringify(edited) !== JSON.stringify(previous)
+    const newMeasurements = Object.fromEntries(
+      Object.entries(equipmentMeasurements.value).filter(
+        ([key, value]) => value !== String(previous?.historical?.[key] ?? ''),
+      ),
+    )
+    if (Object.keys(newMeasurements).length) {
+      equipmentChanges.value = true
+      measurementsByEquipment.value[edited.id] = {
+        ...measurementsByEquipment.value[edited.id],
+        ...newMeasurements,
+      }
+      // The API validates each changed measurement with its current unit.
+      for (const [amount, unit] of [
+        ['weightValue', 'weightUnit'],
+        ['volumeValue', 'volumeUnit'],
+      ] as const) {
+        if (amount in newMeasurements || unit in newMeasurements) {
+          measurementsByEquipment.value[edited.id]![amount] =
+            equipmentMeasurements.value[amount] ?? ''
+          measurementsByEquipment.value[edited.id]![unit] = equipmentMeasurements.value[unit] ?? ''
+        }
+      }
+    }
     const type =
       props.equipmentCatalog?.find((e) => e.value === edited.catalogId)?.label || edited.type
     snapshot.value = {
       ...snapshot.value,
       equipment: snapshot.value.equipment.map((e) =>
-        e.equipment.id === edited.id ? { ...e, equipment: { ...edited, type } } : e,
+        e.equipment.id === edited.id
+          ? {
+              ...e,
+              equipment: {
+                ...edited,
+                type,
+                historical: { ...edited.historical, ...newMeasurements },
+              },
+            }
+          : e,
       ),
     }
-    if (equipmentChanges.value) {
+    if (equipmentChanges.value && !pendingConfirmation.value) {
       snapshot.value = { ...snapshot.value, confirmedAtUtc: null, confirmedBy: null }
     }
   }
@@ -537,6 +672,7 @@ async function applyDetails() {
               vehiclePlate: e.vehiclePlate ?? null,
               imo: e.imo ?? null,
               overweight: e.overweight ?? null,
+              measurements: measurementsByEquipment.value[e.id],
             })),
           }
         : {}),
@@ -905,7 +1041,10 @@ function canReorder(id: string, direction: -1 | 1) {
           <dd class="font-bold">
             {{
               format(
-                displayedSnapshot.totals?.packages ?? displayedSnapshot.legacyTotals.packageCount,
+                mixedEquipmentTotals
+                  ? mixedEquipmentTotals.packages
+                  : (displayedSnapshot.totals?.packages ??
+                      displayedSnapshot.legacyTotals.packageCount),
               )
             }}
           </dd>
@@ -914,12 +1053,25 @@ function canReorder(id: string, direction: -1 | 1) {
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso bruto</dt>
           <dd class="font-bold">
             {{
-              format(displayedSnapshot.totals?.grossKg ?? displayedSnapshot.legacyTotals.grossKg)
+              format(
+                mixedEquipmentTotals
+                  ? mixedEquipmentTotals.grossKg
+                  : (displayedSnapshot.totals?.grossKg ?? displayedSnapshot.legacyTotals.grossKg),
+              )
             }}
             kg
           </dd>
           <dd v-if="displayedSnapshot.totals" class="text-xs">
-            {{ format(displayedSnapshot.totals.grossLb) }} lb
+            {{
+              format(
+                mixedEquipmentTotals
+                  ? mixedEquipmentTotals.grossKg == null
+                    ? null
+                    : mixedEquipmentTotals.grossKg / 0.45359237
+                  : displayedSnapshot.totals.grossLb,
+              )
+            }}
+            lb
           </dd>
         </div>
         <div>
@@ -927,13 +1079,25 @@ function canReorder(id: string, direction: -1 | 1) {
           <dd class="font-bold">
             {{
               format(
-                displayedSnapshot.totals?.volumeCbm ?? displayedSnapshot.legacyTotals.volumeCbm,
+                mixedEquipmentTotals
+                  ? mixedEquipmentTotals.volumeCbm
+                  : (displayedSnapshot.totals?.volumeCbm ??
+                      displayedSnapshot.legacyTotals.volumeCbm),
               )
             }}
             CBM
           </dd>
           <dd v-if="displayedSnapshot.totals" class="text-xs">
-            {{ format(displayedSnapshot.totals.volumeCft) }} CFT
+            {{
+              format(
+                mixedEquipmentTotals
+                  ? mixedEquipmentTotals.volumeCbm == null
+                    ? null
+                    : mixedEquipmentTotals.volumeCbm / 0.028316846592
+                  : displayedSnapshot.totals.volumeCft,
+              )
+            }}
+            CFT
           </dd>
         </div>
         <div v-if="!isFull && displayedSnapshot.totals?.chargeableVolumeCbm != null">
@@ -985,16 +1149,21 @@ function canReorder(id: string, direction: -1 | 1) {
           :sticky-actions="false"
           table-min-width="960px"
           :columns="equipmentTableColumns"
-          :rows="equipmentRows"
+          :rows="pagedEquipment"
         >
-          <template #cell-type="{ row }">{{
-            row.type || equipmentLabels?.[row.position] || 'Equipo'
+          <template #cell-type="{ row }">
+            {{ row.type || equipmentLabels?.[row.position] || 'Equipo' }}
+            <span v-if="row.size && row.size !== row.type"> · {{ row.size }}</span>
+          </template>
+          <template #cell-loadedDate="{ row }">{{ row.loadedDate || 'Pendiente' }}</template>
+          <template #cell-cargo="{ row }">{{
+            row.cargoCount || row.historical?.cargoDescription || '—'
           }}</template>
           <template #cell-imo="{ row }">{{ flagText(row.imo) }}</template>
           <template #cell-overweight="{ row }">{{ flagText(row.overweight) }}</template>
-          <template #cell-packages="{ row }">{{ format(row.totals.packages) }}</template>
-          <template #cell-gross="{ row }">{{ format(row.totals.grossKg) }}</template>
-          <template #cell-volume="{ row }">{{ format(row.totals.volumeCbm) }}</template>
+          <template #cell-packages="{ row }">{{ format(row.packages) }}</template>
+          <template #cell-gross="{ row }">{{ format(row.grossKg) }}</template>
+          <template #cell-volume="{ row }">{{ format(row.volumeCbm) }}</template>
           <template #cell-actions="{ row }"
             ><DhButton
               size="sm"
@@ -1003,6 +1172,14 @@ function canReorder(id: string, direction: -1 | 1) {
               @click="openDetails(row.id)"
           /></template>
         </DhDataTable>
+        <DhPagination
+          v-if="equipmentRows.length > 10"
+          :page="currentEquipmentPage"
+          :page-size="equipmentPageSize"
+          :total="equipmentRows.length"
+          @update:page="equipmentPage = $event"
+          @update:page-size="equipmentPageSize = $event"
+        />
       </div>
       <div
         class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dh-border)] pt-3"
@@ -1137,12 +1314,35 @@ function canReorder(id: string, direction: -1 | 1) {
                   $event === '' || $event == null ? null : $event === 'true'
               "
             />
+            <template v-if="!allLines.some((line) => line.equipmentId === activeEquipmentId)">
+              <template v-for="field in measurementFields" :key="field.key">
+                <DhSelect
+                  v-if="'options' in field"
+                  :label="field.label"
+                  :options="field.options"
+                  :model-value="equipmentMeasurements[field.key] || null"
+                  @update:model-value="equipmentMeasurements[field.key] = String($event ?? '')"
+                />
+                <DhInput
+                  v-else
+                  :label="field.label"
+                  :type="'type' in field ? field.type : 'text'"
+                  :min="0"
+                  :step="field.key === 'packageCount' ? 1 : 'any'"
+                  :maxlength="field.key === 'cargoDescription' ? 4000 : 48"
+                  :model-value="equipmentMeasurements[field.key] || ''"
+                  @update:model-value="equipmentMeasurements[field.key] = String($event ?? '')"
+                />
+              </template>
+            </template>
           </template>
           <template v-else
             ><p>
               {{ equipmentDraft.type || 'Equipo' }} · {{ equipmentDraft.number || 'Pendiente' }}
             </p>
             <p>Marchamo: {{ equipmentDraft.seal || 'Pendiente' }}</p>
+            <p>Cargue: {{ equipmentDraft.loadedDate || 'Pendiente' }}</p>
+            <p v-if="equipmentDraft.vehiclePlate">Placa: {{ equipmentDraft.vehiclePlate }}</p>
             <p>
               IMO: {{ flagText(equipmentDraft.imo) }} · Sobrepeso:
               {{ flagText(equipmentDraft.overweight) }}
@@ -1152,11 +1352,12 @@ function canReorder(id: string, direction: -1 | 1) {
             v-if="
               equipmentDraft.historical &&
               Object.keys(equipmentDraft.historical).length &&
-              !snapshot.confirmedAtUtc
+              (!equipmentEditable ||
+                allLines.some((line) => line.equipmentId === activeEquipmentId))
             "
             class="sm:col-span-3 flex flex-wrap gap-3 text-xs text-[var(--dh-text-muted)]"
           >
-            <dt class="font-semibold">Referencia histórica (no se suma)</dt>
+            <dt class="font-semibold">Datos históricos del equipo</dt>
             <dd>{{ equipmentDraft.historical.packageCount ?? '—' }} bultos</dd>
             <dd>
               {{ equipmentDraft.historical.weightValue ?? '—' }}
