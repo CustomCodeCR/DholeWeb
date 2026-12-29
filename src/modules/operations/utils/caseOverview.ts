@@ -72,6 +72,7 @@ export function operationsStageState(status?: string | null): { label: string; v
   switch (status) {
     case 'PLANNED': case 'PREPARED': case 'PENDING': case 'WAITING_ARRIVAL':
       return { label: 'Prevista', variant: 'neutral' }
+    case 'TRANSVERSAL': return { label: 'Seguimiento activo', variant: 'primary' }
     case 'READY': return { label: 'Activa · lista para iniciar', variant: 'primary' }
     case 'IN_PROGRESS': case 'ACTIVE': return { label: 'En ejecución', variant: 'primary' }
     case 'COMPLETED': return { label: 'Completada', variant: 'success' }
