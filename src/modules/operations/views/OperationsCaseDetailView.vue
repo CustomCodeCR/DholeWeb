@@ -590,20 +590,20 @@ const checklistStages = computed(() => (workspace.value?.caseId === caseId.value
   selectedRoutingId.value ? stage.id === selectedRoutingId.value :
     selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id :
       selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) :
-        stage.departmentCode === selectedOwnerDepartment.value))
+        selectedLegacyStageId.value ? stage.id === selectedLegacyStageId.value : stage.departmentCode === selectedTab.value))
 const checklistTeams = computed(() => {
   const teams = collaboration.value?.caseId === caseId.value ? collaboration.value.teams : []
   const routingStage = checklistRoutingStage.value
   if (routingStage) return teams.filter(team => team.id === routingStage.teamId && team.stageIds.includes(routingStage.id))
-  const assigned = assignedChecklistTeams(checklistStages.value, teams, selectedOwnerDepartment.value,
+  const assigned = assignedChecklistTeams(checklistStages.value, teams, selectedTab.value,
     currentResponsibility.value?.teamId || null, currentResponsibility.value?.id)
   return assigned.length ? assigned : teams.filter(team => team.canFollow && checklistStages.value.some(stage =>
     stage.teamId === team.id && stage.status === 'COMPLETED' && team.stageIds.includes(stage.id)))
 })
 const checklistTeam = computed(() => checklistTeams.value.find(team => team.id === checklistTeamChoice.value) ||
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
-const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
-  (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
+const checklistDepartment = computed(() => checklistRoutingStage.value?.department ||
+  (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedTab.value))
 const openingReviewActive = computed(() => selectedTab.value === 'APERTURAS' && record.value?.status === 'PENDING_VALIDATION')
 const openingReviewStageId = computed(() => collaboration.value?.caseId === caseId.value
   ? collaboration.value?.openingReviewStageId : null)
@@ -794,7 +794,7 @@ const stageNoteOptions = computed(() => (collaboration.value?.stageNoteAccess ||
   selectedTab.value === 'RESUMEN' || selectedTab.value === 'QUO' ? false :
   selectedRoutingId.value ? selectedRoutingId.value === stage.stageId :
   selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.stageId) :
-  stage.departmentCode === selectedOwnerDepartment.value))
+  selectedLegacyStageId.value ? stage.stageId === selectedLegacyStageId.value : stage.departmentCode === selectedTab.value))
 const noteOptions = computed(() => stageNoteOptions.value.map(t => ({value:t.stageId,label:summaryDepartmentLabel(t.departmentCode) + ' · ' + t.teamName})))
 const selectedNoteStage = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value[0]?.value || '')
 const selectedNoteTeam = computed(() => stageNoteOptions.value.find(t => t.stageId === selectedNoteStage.value)?.teamId || '')
@@ -803,7 +803,7 @@ const internalLogVisible = computed(() => stageNoteOptions.value.length > 0)
 const orderedLogNotes = computed(() => (collaboration.value?.notes || []).filter(note =>
   note.caseStageId ? note.caseStageId === selectedNoteStage.value : selectedRoutingId.value ? false :
   note.ownerTeamId ? note.ownerTeamId === selectedNoteTeam.value :
-  selectedOwnerDepartment.value === 'COORDINACION_ORIGEN').sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
+  selectedTab.value === 'COORDINACION_ORIGEN').sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const canCreateInstruction = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && collaboration.value.canManageInstructions === true && managerOptions.value.length > 0)
 const canManageInstruction = (instruction: CollaborationInstruction) => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && instruction.canManage === true
@@ -3111,7 +3111,8 @@ const responsibleNames = ref<Record<string, string>>({})
 const managementRows = computed(() => (record.value?.managementValidationStages || []).filter(stage =>
   selectedTab.value === 'RESUMEN' || (selectedTab.value === 'DESTINO'
     ? authorizedDestinationStageIds.value.has(stage.stageId)
-    : stage.departmentCode === selectedOwnerDepartment.value)))
+    : selectedRoutingId.value ? stage.stageId === selectedRoutingId.value :
+      selectedLegacyStageId.value ? stage.stageId === selectedLegacyStageId.value : stage.departmentCode === selectedTab.value)))
 const managementBusy = ref(false)
 const managementStage = (stageId:string) => managementRows.value.find(stage=>stage.stageId===stageId)
 const managementPending = (stageId:string) => !!managementStage(stageId)?.pending
@@ -3337,8 +3338,12 @@ watch([selectedTab, () => record.value?.id, () => record.value?.version], async 
   } catch { /* deny by default */ }
 })
 watch([caseId, selectedTab], closeEquipmentExtra)
-const directOriginTracking = computed(() => !selectedRoutingId.value && access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
-const selectedOwnerDepartment = computed(() => selectedRoutingStage.value?.department ?? access.value.find(tab => tab.code === selectedTab.value)?.ownerDepartment ?? selectedTab.value)
+const directOriginTracking = computed(() => !activeRouting.value && !routing.state.readFailed &&
+  access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
+const selectedLegacyStageId = computed(() => {
+  const tab = access.value.find(item => item.code === selectedTab.value)
+  return tab?.ownerDepartment && tab.ownerDepartment !== tab.code ? undefined : tab?.stageId
+})
 const summaryDetailTitles = { cuenta: 'Cuenta y contactos', validacion: 'Validación de apertura', responsables: 'Responsables por etapa', documentos: 'Documentos y trámites vinculados', pricing: 'Alertas comerciales', embarque: 'Detalle del embarque', notificaciones: 'Notificaciones al cliente', historial: 'Historial del expediente' } as const
 const summaryDetail = ref<keyof typeof summaryDetailTitles | null>(null)
 const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTitles[summaryDetail.value] : '')
@@ -3437,7 +3442,7 @@ const transitHandoffPanama = computed(() => transitTrackingCurrent.value?.handof
 const transitHandoffLabel = computed(() => transitHandoffPanama.value ? 'Cerrar Tránsito y transferir a Panamá' : 'Cerrar Tránsito y transferir a Destino')
 const transitHandoffReady = computed(() => {
   const current = transitTrackingCurrent.value
-  if (!current || transitHandoffDone.value || directOriginTracking.value || !current.arrivalAt) return false
+  if (!current || activeRouting.value || transitHandoffDone.value || directOriginTracking.value || !current.arrivalAt) return false
   const gateReady = stageCanAdvance(current.stageId)
   if (current.canHandoff) return current.panamaHandoffPending === true || gateReady
   // Rolling-deploy compatibility only: older projections could claim Panama
@@ -4239,6 +4244,7 @@ const destinationNavigation = ref<OperationsCaseTabsV2 | null>(null)
 const destinationNavigationError = ref(false)
 const destinationStageSections = computed(() => (destinationNavigation.value?.caseId === caseId.value
   ? destinationNavigation.value.destinationStages ?? [] : []).filter(stage =>
+  (!selectedRoutingId.value || stage.stageId === selectedRoutingId.value) &&
   !authorizedDestinations.value.some(section => section.stageId === stage.stageId)))
 const destinationCountryName = (code: string) => new Intl.DisplayNames(['es'], { type: 'region', fallback: 'none' }).of(code) || code
 const legDraft = ref<LegEstimateDraft | null>(null)
@@ -5569,7 +5575,11 @@ const modalityOptions = [
 const canPreviewDestination = computed(() => (selectedTab.value === 'DESTINO' && !!selectedRoutingId.value) || destinationNavigation.value?.caseId === caseId.value &&
   destinationNavigation.value.tabs.some(tab => tab.code === 'DESTINO' &&
     (tab.accessLevel === 'READ_ONLY' || tab.accessLevel === 'EDITABLE')))
-const hasAuthorizedDestination = computed(() => canPreviewDestination.value && (authorizedDestinations.value.length > 0 || destinationStageSections.value.length > 0))
+const hasAuthorizedDestination = computed(() => canPreviewDestination.value &&
+  (selectedTab.value === 'DESTINO' && !!selectedRoutingId.value ||
+    authorizedDestinations.value.length > 0 || destinationStageSections.value.length > 0))
+const canReadDestinationWorkspace = computed(() => hasAuthorizedDestination.value &&
+  (!selectedRoutingId.value || selectedRoutingStage.value?.canReadWorkspace !== false))
 const authorizedDestinationStageIds = computed(() => selectedRoutingId.value ? new Set([selectedRoutingId.value]) : new Set([
   ...authorizedDestinations.value.map(section => section.stageId),
   ...destinationStageSections.value.map(stage => stage.stageId),
@@ -5697,7 +5707,7 @@ function openStageCosts() {
 }
 const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
-  workspace.value?.stages.find(s => s.id === (selectedRoutingId.value ?? access.value.find(tab => tab.code === selectedTab.value)?.stageId)))
+  workspace.value?.stages.find(s => s.id === (selectedRoutingId.value ?? selectedLegacyStageId.value)))
 const workspaceStageHeaders = computed(() => {
   const instance = selectedRoutingStage.value
   if (instance) return [{
@@ -7994,7 +8004,7 @@ watch(() => route.query.commercialReview, value => {
           <DhBadge variant="neutral">{{ statusLabel(stage.stageStatus) }}</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
-        <div v-if="hasAuthorizedDestination" class="contents">
+        <div v-if="canReadDestinationWorkspace" class="contents">
           <DhCard v-for="leg in hubRoadLegs" :key="'hub-road:' + leg.id" data-panama-road-card :data-hub-owner-stage="leg.ownerStageId" :data-hub-leg-id="leg.id" :title="summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="La ejecución y el seguimiento corresponden al equipo propietario del tramo.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -8670,7 +8680,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && !selectedRoutingId" data-transit-arrival-card title="Cierre de Tránsito y transferencia" class="min-w-0 order-[95] 2xl:col-span-2 [&>header]:mb-3" subtitle="Acción operativa independiente del itinerario. Confirma el arribo y entrega el trámite al equipo responsable." padding="sm">
-            <div v-if="!directOriginTracking" class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div v-if="!activeRouting && !directOriginTracking" class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Transferencia completada' : 'Transferencia pendiente' }}</DhBadge>
               <DhButton v-if="transitHandoffDone && hasAuthorizedDestination" :label="transitHandoffPanama ? 'Ir a gestión de Panamá' : 'Ir a Destino'" @click="selectCaseTab('DESTINO')" />
               <DhButton v-else-if="!transitHandoffDone && transitTrackingCurrent" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
