@@ -2182,19 +2182,28 @@ function originRouteOptions(key: OriginRouteKey) {
   return options
 }
 async function loadOriginRouteCatalogs() {
-  const seq = ++originRouteSequence, id = caseId.value, actor = auth.userId
-  const current = () => seq === originRouteSequence && caseId.value === id && auth.userId === actor
+  const seq = ++originRouteSequence, id = caseId.value, actor = auth.userId, session = auth.sessionId
+  const current = () => seq === originRouteSequence && caseId.value === id && auth.userId === actor && auth.sessionId === session
   originRouteLoading.value = true
   originRouteError.value = ''
   try {
-    const [entries, carrier, agent, equipment] = await Promise.all([Promise.all(originRouteKeys.map(async key => [key, await CatalogItemsService.select({ catalogGroupSlug: key })] as const)), CatalogItemsService.select({catalogGroupSlug:'carriers'}), CatalogItemsService.select({catalogGroupSlug:'agents'}), Promise.all(['container-types','land-equipment-sizes'].map(async key => [key, await CatalogItemsService.select({catalogGroupSlug:key}).catch(() => [])] as const))])
-    if (current()) {
-      originRouteCatalogs.value = Object.fromEntries(entries) as Record<OriginRouteKey, CatalogItemSelectDto[]>
-      originProviderCatalogs.value = { carrier, agent }
-      originEquipmentCatalogs.value = Object.fromEntries(equipment)
+    const names = [...originRouteKeys, 'carriers', 'agents', 'container-types', 'land-equipment-sizes'] as const
+    const results = await Promise.allSettled(names.map(key => CatalogItemsService.select({ catalogGroupSlug: key })))
+    if (!current()) return
+    const failed: string[] = []
+    for (const [index, key] of names.entries()) {
+      const row = results[index]!
+      if (row.status === 'rejected') {
+        failed.push(key)
+        continue
+      }
+      if (key === 'pol' || key === 'poe' || key === 'pod') originRouteCatalogs.value[key] = row.value
+      else if (key === 'carriers') originProviderCatalogs.value.carrier = row.value
+      else if (key === 'agents') originProviderCatalogs.value.agent = row.value
+      else originEquipmentCatalogs.value[key] = row.value
     }
-  } catch { if (current()) originRouteError.value = 'No se pudieron consultar los catálogos de ruta.' }
-  finally { if (current()) originRouteLoading.value = false }
+    if (failed.length) originRouteError.value = `Catálogos no disponibles: ${failed.join(', ')}.`
+  } finally { if (current()) originRouteLoading.value = false }
 }
 const originEditing = ref(false)
 
