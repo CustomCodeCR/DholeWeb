@@ -49,7 +49,7 @@ function patchWizard(source: string) {
   code = replaceOne(
     code,
     `const router = useRouter()`,
-    `const route = useRoute()\nconst router = useRouter()\nconst refreshingDuplicatedRate = computed(() => route.query.duplicateReview === '1')\nconst duplicateSourceRateId = computed(() => typeof route.query.duplicateFrom === 'string' ? route.query.duplicateFrom : '')\nconst duplicateValidFrom = computed(() => typeof route.query.validFrom === 'string' ? route.query.validFrom : '')\nconst duplicateValidTo = computed(() => typeof route.query.validTo === 'string' ? route.query.validTo : '')\nconst creatingFromDuplicate = computed(() =>\n  refreshingDuplicatedRate.value && Boolean(duplicateSourceRateId.value) && !props.rateId,\n)`,
+    `const route = useRoute()\nconst router = useRouter()\nconst refreshingDuplicatedRate = computed(() => route.query.duplicateReview === '1' && !props.rateId)\nconst duplicateSourceRateId = computed(() => typeof route.query.duplicateFrom === 'string' ? route.query.duplicateFrom : '')\nconst duplicateValidFrom = computed(() => typeof route.query.validFrom === 'string' ? route.query.validFrom : '')\nconst duplicateValidTo = computed(() => typeof route.query.validTo === 'string' ? route.query.validTo : '')\nconst creatingFromDuplicate = computed(() =>\n  refreshingDuplicatedRate.value && Boolean(duplicateSourceRateId.value) && !props.rateId,\n)`,
     'wizard duplicate review state',
   )
 

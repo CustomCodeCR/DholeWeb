@@ -25,7 +25,7 @@ export function validatePricingModificationSaveBindings(source: string): void {
   if (definitions.length !== 1 || references.length < 2) {
     throw new Error('[pricing-save-binding] retrySavedModificationDelivery is not declared and invoked in the transformed wizard')
   }
-  const handlerAt = script.indexOf('async function handleSaveRateClick()')
+  const handlerAt = script.indexOf('async function handleSaveRateClick(')
   const saveAt = script.indexOf('async function saveRate()')
   if (handlerAt < 0 || saveAt < 0) {
     throw new Error('[pricing-save-binding] Wizard save handlers were not found')

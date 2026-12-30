@@ -280,13 +280,13 @@ function patchWizard(source: string) {
   code = replaceRequired(
     code,
     `        extraDetails,\n        removedExtraDetailIds,`,
-    `        extraDetails,\n        removedExtraDetailIds,\n        updateReason: automaticModificationReason.value || updateReason.value.trim(),`,
+    `        extraDetails,\n        removedExtraDetailIds,\n        updateReason: automaticModificationReason.value || updateReason.value.trim()\n          || (draftBeforeSave ? (saveAsDraft ? 'Guardar borrador' : 'Finalizar cotización') : ''),`,
     'update reason payload',
   )
   code = replaceRequired(
     code,
     `    if (editingRate.value) {\n      const originalDetailIds`,
-    `    if (editingRate.value) {\n      if (!(automaticModificationReason.value || updateReason.value.trim())) {\n        toastStore.error('Indique el motivo de la actualización de la tarifa.')\n        return\n      }\n      const originalDetailIds`,
+    `    if (editingRate.value) {\n      if (!draftBeforeSave && !(automaticModificationReason.value || updateReason.value.trim())) {\n        toastStore.error('Indique el motivo de la actualización de la tarifa.')\n        return\n      }\n      const originalDetailIds`,
     'update reason guard',
   )
   code = replaceRequired(
