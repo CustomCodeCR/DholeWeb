@@ -267,6 +267,7 @@ onMounted(load)
           <RouterLink :to="{ name: 'operations-case-detail', params: { id: row.id } }" class="flex flex-wrap items-center gap-2 font-semibold text-[var(--dh-primary)] hover:underline">
             {{ row.idtra }} <DhBadge :variant="row.apertureType === 'AUTOMATIC' ? 'primary' : 'neutral'">{{ row.apertureType === 'AUTOMATIC' ? 'Pricing' : 'Manual' }}</DhBadge>
           </RouterLink>
+          <DhBadge v-if="row.isUrgent" variant="danger" class="mt-1">CARGA URGENTE</DhBadge>
         </template>
         <template #cell-status="{ row }"><DhBadge :variant="row.approvedReviews >= 1 ? 'success' : row.pendingReviews ? 'warning' : 'neutral'">{{ statusLabel(row.status) }}</DhBadge></template>
         <template #cell-departmentCode="{ row }">{{ row.departmentCode ? t('operations.departments.' + row.departmentCode) : 'Pendiente' }}</template>

@@ -103,3 +103,11 @@ test('case header shows urgency beside refresh using the server capability', () 
   assert.match(detail, /<DhBadge v-if="record\?\.isUrgent" variant="danger">CARGA URGENTE<\/DhBadge>/)
   assert.match(detail, /<DhButton v-if="record\?\.canManageUrgency"[^>]*'Quitar urgencia' : 'Marcar como urgente'[^>]*\/>\s*<DhButton[^>]*label="Actualizar"/)
 })
+
+test('operational dashboard and validation queue show urgency alongside existing status', () => {
+  for (const view of ['dashboard/components/OperationsRoleDashboard', 'operations/views/OperationsAperturesView']) {
+    const source = read('src/modules/' + view + '.vue')
+    assert.match(source, /<DhBadge v-if="row\.isUrgent" variant="danger"[^>]*>CARGA URGENTE<\/DhBadge>/)
+    assert.match(source, /#cell-status=/)
+  }
+})
