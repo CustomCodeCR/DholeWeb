@@ -1,4 +1,5 @@
 import { toUtc } from '../services/crmApi'
+import { hasCustomerRelationship } from './crmAccountRelationships'
 
 export type CrmSection =
   | 'dashboard' | 'accounts' | 'leads' | 'opportunities' | 'activities'
@@ -149,7 +150,7 @@ export function crmDefaults(section: string): Record<string, unknown> {
   for (const f of CRM_MODULES[section]?.fields ?? []) {
     defaults[f.key] = f.type === 'checkbox' ? false : f.type === 'number' ? 0 : ''
   }
-  if (section === 'accounts') Object.assign(defaults, { customerTypeCode: 'cash', categoryType: 'CUSTOMER', categoryCode: 'A' })
+  if (section === 'accounts') Object.assign(defaults, { customerTypeCode: 'cash', categoryType: 'CUSTOMER' })
   if (section === 'opportunities') Object.assign(defaults, { currencyCode: 'USD' })
   if (section === 'analyses') Object.assign(defaults, { marketCode: 'OTHER', volumeUnit: 'CBM' })
   if (section === 'activities') Object.assign(defaults, { type: 'CALL' })
@@ -179,9 +180,10 @@ export function crmPayload(section: string, values: Record<string, unknown>,
     if (section === 'opportunities') { result.pipelineId = null; result.stageId = null; result.executiveUserId = null }
     if (section === 'analyses') result.ownerUserId = null
     if (section === 'activities') { result.ownerUserId = null; result.occurredAt = null }
-    if (section === 'accounts' || section === 'leads')
+    if (section === 'leads' || (section === 'accounts' && hasCustomerRelationship(values.relationshipTypeCode)))
       result.executiveUserId = values.executiveUserId || null
     if (section === 'followups') result.assignedUserId = values.assignedUserId || null
   }
+  if (section === 'accounts' && !hasCustomerRelationship(values.relationshipTypeCode)) delete result.categoryCode
   return result
 }

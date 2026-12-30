@@ -5,7 +5,8 @@ import { DhInput, DhSelect, DhSwitch, DhTextarea } from '@/shared/components/ato
 import { useAuthStore } from '@/core/stores/authStore'
 import CrmCatalogPicker from './CrmCatalogPicker.vue'
 import CrmRelationshipPicker from './CrmRelationshipPicker.vue'
-import { isShipperOnly } from '../model/crmShipperOnly'
+import CrmExecutivePicker from './CrmExecutivePicker.vue'
+import { accountCategoryDefault, hasCustomerRelationship } from '../model/crmAccountRelationships'
 import CrmCreditCoverageManager from './CrmCreditCoverageManager.vue'
 import CrmPhoneInput from './CrmPhoneInput.vue'
 import CrmAddressLocationFields from './CrmAddressLocationFields.vue'
@@ -33,10 +34,42 @@ function upperAccountName(value: unknown): string {
 }
 const accountDraft = reactive({
   displayName: '', legalName: '', countryId: '', taxIdTypeCode: '', taxId: '',
-  customerTypeCode: 'cash', categoryType: 'CUSTOMER', categoryCode: 'A',
+  customerTypeCode: 'cash', categoryType: 'CUSTOMER', categoryCode: '', executiveUserId: '',
   sourceCode: '', relationshipTypeCode: '',
 })
-const unclassifiedShipper = computed(() => isShipperOnly(accountDraft.relationshipTypeCode) && !accountDraft.categoryCode)
+const accountHasCustomer = computed(() => hasCustomerRelationship(accountDraft.relationshipTypeCode))
+const canSelectNewExecutive = computed(() =>
+  !hasCustomerRelationship(props.account.relationshipTypeCode) &&
+  (!props.account.executiveUserId || props.account.executiveUserId === '00000000-0000-0000-0000-000000000000') &&
+  can('crm.account.assign') && can('auth.users.view'))
+const assignedExecutiveName = ref('')
+watch(() => [props.open, props.account.id, accountHasCustomer.value] as const,
+  async ([open, id, hasCustomer], _, onCleanup) => {
+    assignedExecutiveName.value = ''
+    if (!open || !hasCustomer || canSelectNewExecutive.value) return
+    let current = true
+    onCleanup(() => { current = false })
+    if (!props.account.executiveUserId || props.account.executiveUserId === '00000000-0000-0000-0000-000000000000') {
+      assignedExecutiveName.value = hasCustomerRelationship(props.account.relationshipTypeCode)
+        ? 'Sin asignar' : auth.userDisplayName ?? 'Usuario actual'
+      return
+    }
+    try {
+      const seller = await crmRequest<{ displayName: string | null }>(crmPath('accounts', id, 'assigned-executive'))
+      if (current) assignedExecutiveName.value = seller.displayName || 'No disponible'
+    } catch {
+      if (current) assignedExecutiveName.value = 'No disponible'
+    }
+  }, { immediate: true })
+function updateAccountRelationship(relationships: string) {
+  const hadCustomer = accountHasCustomer.value
+  accountDraft.relationshipTypeCode = relationships
+  if (hadCustomer === accountHasCustomer.value) return
+  accountDraft.categoryCode = accountHasCustomer.value
+    ? ((accountDraft.categoryType === props.account.categoryType && String(props.account.categoryCode || '')) ||
+      (can('crm.account.category.manage') ? 'A' : accountCategoryDefault(accountDraft.categoryType))) : ''
+  accountDraft.executiveUserId = ''
+}
 const countryLabels = ref<Record<string, string>>({})
 const accountIdentificationOptions = computed(() =>
   identificationOptionsForCountry(countryLabels.value[accountDraft.countryId] || ''))
@@ -259,8 +292,10 @@ watch(isDirty, dirty => emit('dirty-change', dirty), { immediate: true })
 function resetFromAccount() {
   for (const key of Object.keys(accountDraft) as IdentityField[]) {
     accountDraft[key] = String(props.account[key] ?? (key === 'customerTypeCode' ? 'cash' :
-      key === 'categoryType' ? 'CUSTOMER' : key === 'categoryCode' ? 'A' : ''))
+      key === 'categoryType' ? 'CUSTOMER' : ''))
   }
+  if (!accountHasCustomer.value) accountDraft.categoryCode = ''
+  accountDraft.executiveUserId = ''
   identitySnapshot.value = JSON.stringify(accountDraft)
 }
 async function load() {
@@ -330,14 +365,25 @@ async function save() {
     error.value = 'Para modificar la cédula, completá país y tipo de identificación.'
     return
   }
+  if (accountHasCustomer.value && !accountDraft.categoryCode) {
+    activeEditorSection.value = 'commercial'
+    error.value = 'Seleccioná una categoría.'
+    return
+  }
   saving.value = true
   error.value = ''
   let identityCommitted = false
   try {
     if (identityChanged.value) {
+      const { categoryCode, executiveUserId, ...identity } = accountDraft
       const updated = await crmPatch<CrmRow>('accounts', String(props.account.id), {
         expectedVersion: props.account.rowVersion,
-        ...accountDraft,
+        ...identity,
+        ...(accountHasCustomer.value ? { categoryCode } : {}),
+        ...(accountHasCustomer.value && canSelectNewExecutive.value && executiveUserId ? {
+          executiveUserId: executiveUserId === '__castro_fallas__' ? null : executiveUserId,
+          assignToCastroFallas: executiveUserId === '__castro_fallas__',
+        } : {}),
         updateFiscalIdentity: fiscalFieldsChanged.value,
         countryId: accountDraft.countryId || null,
         taxId: accountDraft.taxId || null,
@@ -433,14 +479,18 @@ async function save() {
               @update:model-value="accountDraft.customerTypeCode=String($event)" />
             <DhSelect label="Tipo de cuenta" :disabled="!can('crm.account.category.manage')" :model-value="accountDraft.categoryType"
               :options="[{label:'Cliente',value:'CUSTOMER'},{label:'Agente / NVOCC',value:'NVOCC'},{label:'Cargas Little',value:'LITTLE'}]"
-              @update:model-value="accountDraft.categoryType=String($event);if(!unclassifiedShipper)accountDraft.categoryCode='A'" />
-            <DhSelect v-if="!unclassifiedShipper" label="Categoría" :disabled="!can('crm.account.category.manage')" :model-value="accountDraft.categoryCode"
+              @update:model-value="accountDraft.categoryType=String($event);if(accountHasCustomer)accountDraft.categoryCode='A'" />
+            <DhSelect v-if="accountHasCustomer" label="Categoría" :disabled="!can('crm.account.category.manage')" :model-value="accountDraft.categoryCode"
               :options="(accountDraft.categoryType==='LITTLE'?['A']:accountDraft.categoryType==='NVOCC'?['A','B']:['A','B','C','D']).map(value=>({label:accountDraft.categoryType==='LITTLE'?'Cargas Little':'Categoría '+value,value}))"
               @update:model-value="accountDraft.categoryCode=String($event)" />
-            <p v-if="!unclassifiedShipper && !can('crm.account.category.manage')" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">La clasificación solo puede modificarse con el permiso CRM · Clientes · Asignar categoría.</p>
+            <p v-if="accountHasCustomer && !can('crm.account.category.manage')" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">La clasificación solo puede modificarse con el permiso CRM · Clientes · Asignar categoría.</p>
             <DhInput v-model="accountDraft.sourceCode" label="Origen de la cuenta" />
             <CrmRelationshipPicker :model-value="accountDraft.relationshipTypeCode" label="Tipos de relación"
-              @update:model-value="accountDraft.relationshipTypeCode=$event" />
+              @update:model-value="updateAccountRelationship" />
+            <CrmExecutivePicker v-if="accountHasCustomer && canSelectNewExecutive"
+              v-model="accountDraft.executiveUserId" label="Ejecutivo de ventas" />
+            <DhInput v-else-if="accountHasCustomer" label="Ejecutivo de ventas"
+              :model-value="assignedExecutiveName" readonly />
           </div>
         </section>
         <section v-if="activeEditorSection==='company'" id="crm-edit-company" class="space-y-4">

@@ -18,6 +18,7 @@ import CrmAccountLogo from './CrmAccountLogo.vue'
 import CrmContactForm from './CrmContactForm.vue'
 import CrmCreditCoverageManager from './CrmCreditCoverageManager.vue'
 import CrmCommercialBenefitsManager from './CrmCommercialBenefitsManager.vue'
+import { hasCustomerRelationship } from '../model/crmAccountRelationships'
 import CrmSpecificProceduresManager from './CrmSpecificProceduresManager.vue'
 import CrmAccountGroupManager from './CrmAccountGroupManager.vue'
 import CrmAccountQuotesDashboard from './CrmAccountQuotesDashboard.vue'
@@ -271,6 +272,7 @@ const routesCapturedFromQuotes = computed(() =>
   routeHistory.value.filter(x => x.sourceKind === 'QUOTE').length)
 
 const countryName = ref('')
+const accountHasCustomer = computed(() => hasCustomerRelationship(props.account.relationshipTypeCode))
 const assignedSellerName = ref('')
 const sellerLoading = ref(false)
 let sellerGeneration = 0
@@ -279,6 +281,11 @@ const displaySeller = computed(() =>
   assignedSellerName.value || (sellerLoading.value ? 'Consultando vendedor…' : 'No disponible'))
 async function loadAssignedSeller() {
   const generation = ++sellerGeneration
+  if (!accountHasCustomer.value) {
+    assignedSellerName.value = ''
+    sellerLoading.value = false
+    return
+  }
   if (props.account.isCastroFallasExecutive === true) {
     assignedSellerName.value = 'Castro Fallas'
     sellerLoading.value = false
@@ -297,7 +304,7 @@ async function loadAssignedSeller() {
     if (generation === sellerGeneration) sellerLoading.value = false
   }
 }
-watch(() => [props.account.id, props.account.executiveUserId, props.account.isCastroFallasExecutive],
+watch(() => [props.account.id, props.account.executiveUserId, props.account.isCastroFallasExecutive, accountHasCustomer.value],
   () => { void loadAssignedSeller() }, { immediate: true })
 
 // Code/ID values are persisted and sent to CRM, but only Config descriptions are rendered.
@@ -1057,7 +1064,7 @@ async function saveRoute() {
             @click="quoteDeliveryOpen ? closeQuoteDelivery() : openQuoteDelivery()">
             <Truck class="h-4 w-4" />{{ quoteDeliveryOpen ? 'Cerrar configuración' : 'Configurar envío de cotizaciones' }}
           </button>
-          <button v-if="!editing && has('crm.account.assign') && has('auth.users.view')" type="button"
+          <button v-if="!editing && accountHasCustomer && has('crm.account.assign') && has('auth.users.view')" type="button"
             class="hub-outline-button hub-small" @click="emit('change-executive')"><UsersRound class="h-4 w-4" />Asignar vendedor</button>
           <button v-if="!editing" type="button" class="hub-outline-button hub-small" :disabled="loading" @click="load">
             <RefreshCw class="h-4 w-4" :class="loading && 'animate-spin'" />Actualizar
@@ -1074,7 +1081,7 @@ async function saveRoute() {
               <span class="inline-flex items-center gap-1"><MapPin class="h-3.5 w-3.5" />{{ countryName || 'País sin definir' }}</span>
               <span>{{ text(account.taxId) }}</span>
               <span>{{ account.customerTypeCode === 'credit' ? 'Cliente crédito' : 'Cliente contado' }}</span>
-              <span class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]"><UsersRound class="h-3.5 w-3.5" />Vendedor asignado: {{ displaySeller }}</span>
+              <span v-if="accountHasCustomer && !editing" class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]"><UsersRound class="h-3.5 w-3.5" />Vendedor asignado: {{ displaySeller }}</span>
             </div>
           </div>
         </div>
@@ -1109,7 +1116,7 @@ async function saveRoute() {
     <p v-if="quoteSendNotice" role="status" class="rounded-xl border border-[var(--dh-primary)]/25 p-3 text-sm font-bold text-[var(--dh-primary)]">{{ quoteSendNotice }}</p>
     <div v-if="quoteDeliveryOpen" ref="quoteDeliveryAnchor" class="scroll-mt-28">
       <CrmQuoteDeliveryPanel :account-id="rowId(account.id)"
-        :contacts="contacts" :seller-name="displaySeller"
+        :contacts="contacts" :seller-name="accountHasCustomer ? displaySeller : ''"
         :authorized="canConfigureQuoteDelivery"
         @saved="quotePreferenceSaved" @cancel="closeQuoteDelivery"
         @open-contacts="openQuoteContacts" />
@@ -1130,9 +1137,9 @@ async function saveRoute() {
               compactRow('Identificación', account.taxId),
               compactRow('Tipo identificación', taxTypeDisplay(account.taxIdTypeCode)),
               compactRow('País', countryName),
-              compactRow('Vendedor asignado', displaySeller),
+              ...(accountHasCustomer ? [compactRow('Vendedor asignado', displaySeller)] : []),
               compactRow('Tipo de cliente', account.customerTypeCode === 'credit' ? 'Crédito' : 'Contado'),
-              compactRow('Categoría', categoryDisplay(account.categoryType, account.categoryCode)),
+              ...(accountHasCustomer ? [compactRow('Categoría', categoryDisplay(account.categoryType, account.categoryCode))] : []),
               compactRow('Relación comercial', account.relationshipTypeCode),
               compactRow('Origen de la cuenta', sourceDisplay(account.sourceCode)),
               compactRow('Estado fiscal', statusDisplay(account.verificationStatus)),
@@ -1292,7 +1299,7 @@ async function saveRoute() {
       :account-id="String(account.id)" />
 
     <CrmCommercialBenefitsManager v-else-if="activeTab === 'benefits'" id="crm-account-benefits" role="tabpanel"
-      :account-id="String(account.id)" />
+      :account-id="String(account.id)" :has-customer-relationship="accountHasCustomer" />
 
     <section v-else-if="activeTab === 'divisions'" id="crm-account-divisions" role="tabpanel" class="hub-panel">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
