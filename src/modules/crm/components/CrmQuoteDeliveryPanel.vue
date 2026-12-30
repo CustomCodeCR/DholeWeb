@@ -149,7 +149,7 @@ async function savePreference() {
         <input v-model="destination" type="radio" value="seller" class="mt-1 accent-[var(--dh-primary)]" />
         <span class="text-sm">
           <strong class="block">Solo al vendedor</strong>
-          <span class="text-xs text-[var(--dh-text-muted)]">{{ sellerName }}</span>
+          <span v-if="sellerName" class="text-xs text-[var(--dh-text-muted)]">{{ sellerName }}</span>
         </span>
       </label>
       <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--dh-border)] p-3">
@@ -177,7 +177,7 @@ async function savePreference() {
       </p>
       <p v-if="selectedContacts.length" class="text-xs text-[var(--dh-text-muted)]">
         Para: {{ selectedContacts.map(contact => String(contact.email)).join(', ') }}
-        · CC: {{ sellerName }}
+        <span v-if="sellerName"> · CC: {{ sellerName }}</span>
       </p>
     </div>
 
