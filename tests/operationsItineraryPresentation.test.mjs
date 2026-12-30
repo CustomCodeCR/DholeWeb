@@ -82,6 +82,9 @@ test('POL correction sends only verified selection, reason and optimistic revisi
   assert.deepEqual(presentation.buildPolCorrectionPayload(draft, 'case-a', 21), {
     expectedVersion: 21, generalEdit: true, route: { pol: selected }, routeCorrectionReason: 'Corrección documental'
   })
+  assert.deepEqual(presentation.buildPolCorrectionPayload(draft, 'case-a', 21, false), {
+    expectedVersion: 21, generalEdit: false, route: { pol: selected }, routeCorrectionReason: 'Corrección documental'
+  })
   assert.equal(presentation.buildPolCorrectionPayload(draft, 'case-a', 22), null)
   assert.equal(presentation.buildPolCorrectionPayload(draft, 'case-b', 21), null)
   assert.equal(presentation.buildPolCorrectionPayload({ ...draft, reason: ' ' }, 'case-a', 21), null)
