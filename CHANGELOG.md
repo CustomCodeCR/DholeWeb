@@ -1,3 +1,7 @@
+## [7.47.38] - 2026-12-30
+
+- Actualiza la confirmación QUO–IDTRA y permite verificar solicitudes pendientes desde el expediente.
+
 ## [7.47.37] - 2026-12-29
 
 - Usa la cuenta CRM resuelta para vincular cotizaciones y permite verificar referencias históricas antes de conciliarlas.
