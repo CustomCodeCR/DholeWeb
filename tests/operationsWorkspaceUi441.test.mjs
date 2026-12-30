@@ -97,3 +97,9 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /routing.command\(stage,'ADVANCE'\)/)
 })
 
+
+test('case header shows urgency beside refresh using the server capability', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(detail, /<DhBadge v-if="record\?\.isUrgent" variant="danger">CARGA URGENTE<\/DhBadge>/)
+  assert.match(detail, /<DhButton v-if="record\?\.canManageUrgency"[^>]*'Quitar urgencia' : 'Marcar como urgente'[^>]*\/>\s*<DhButton[^>]*label="Actualizar"/)
+})
