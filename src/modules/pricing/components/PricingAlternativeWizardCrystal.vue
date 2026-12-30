@@ -2738,6 +2738,9 @@ const marketPricingContext = computed(() => {
   }
 })
 
+const viewingOperationsLclRevision = computed(() => props.viewOnly && shipmentModeForApi.value === 'Lcl' &&
+  form.modality !== 'Air' && Boolean(router.currentRoute.value.query.operationsReview))
+
 // Keep this shared measurement outside the consolidated-cargo Vite replacement.
 const operationsLclVolume = computed(() => shipmentModeForApi.value === 'Lcl' && form.modality !== 'Air'
   ? props.operationsMeasurementDraft.find(change => change.reservedExtraCbm != null) : undefined)
@@ -3965,6 +3968,8 @@ function cargoBillingWeightKg() {
 function cargoBillingVolumeCbm() {
   if (cargoMeasurements.value.chargeableVolumeCbm != null) return cargoMeasurements.value.chargeableVolumeCbm
   if (form.modality === 'Air') return cargoPhysicalVolumeCbm()
+  if (viewingOperationsLclRevision.value && editingRate.value?.cargoMeasurements)
+    return editingRate.value.cargoMeasurements.chargeableVolumeCbm
   const reservedExtra = operationsLclVolume.value?.reservedExtraCbm
     ?? Math.max(0, lclDimensionalCbm.value - cargoPhysicalVolumeCbm())
   return Math.max(cargoPhysicalVolumeCbm() + reservedExtra,
@@ -5628,6 +5633,12 @@ async function loadRateComments(rateId: string) {
       : 'No fue posible cargar los comentarios de la tarifa.'
   }
 }
+
+useRealtimeListRefresh({
+  prefixes: ['/api/pricing/rates'],
+  refresh: () => { if (viewingOperationsLclRevision.value) return hydrateExistingRate() },
+  isEditing: () => loadingExistingRate.value,
+})
 
 async function hydrateExistingRate() {
   if (!props.rateId) return
