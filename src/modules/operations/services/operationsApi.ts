@@ -162,6 +162,7 @@ export interface ApertureRow {
   sourceQuoteOptionId: string | null
   status: string
   priority: number
+  isUrgent?: boolean
   createdAtUtc: string
   validators: OperationsValidator[]
 }
@@ -190,7 +191,7 @@ export interface OperationsDashboard {
   stats: { total: number; manual: number; automatic: number; awaitingAssignment: number; inReview: number; approved: number }
   documentStats?: { pendingCases: number; masterPending: number; childPending: number; generalPending: number; received: number; pendingReview: number; approved: number; rejected: number; pendingGeneration: number; overdue: number; completedCases: number } | null
   items: Array<{
-    id: string; idtra: string; modalityCode: string; status: string; priority: number
+    id: string; idtra: string; modalityCode: string; status: string; priority: number; isUrgent?: boolean
     apertureType: 'MANUAL' | 'AUTOMATIC'; sourceQuoteId: string | null
     createdAtUtc: string; teamId: string | null; approvedReviews: number; pendingReviews: number
     currentStageId?: string | null; departmentCode?: string | null; canReview?: boolean
