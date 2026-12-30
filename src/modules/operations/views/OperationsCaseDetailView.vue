@@ -6561,12 +6561,11 @@ watch(() => route.query.commercialReview, value => {
     <DhPageHeader :title="record?.idtra || 'Expediente operativo'" subtitle="Centro de control operativo" :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
         <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : routing.state.execution ? routingLabel(routing.state.execution.state) : currentDepartmentStatus }}</DhBadge>
-        <DhBadge v-if="record?.isUrgent" variant="warning">Urgente</DhBadge>
-        <DhTooltip v-if="record?.canManageUrgency" position="bottom" text="Prioriza el trámite activo en el listado de Operations.">
-          <DhButton variant="secondary" :icon="Flag" :label="record.isUrgent ? 'Desmarcar urgente' : 'Marcar urgente'"
-            :loading="urgencySaving" :disabled="urgencySaving" @click="toggleUrgency" />
-        </DhTooltip>
+        <DhBadge v-if="record?.isUrgent" variant="danger">CARGA URGENTE</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
+        <DhButton v-if="record?.canManageUrgency" variant="secondary" :icon="Flag"
+          :label="record.isUrgent ? 'Quitar urgencia' : 'Marcar como urgente'"
+          :loading="urgencySaving" :disabled="urgencySaving" @click="toggleUrgency" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" :disabled="originEditing || documentationEditing || transitFormOpen || !!commonDraft || !!destinationDraft || cargoBusy" @click="load()" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
