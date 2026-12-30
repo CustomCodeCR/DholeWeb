@@ -695,7 +695,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <template #cell-idtra="{ row }">
           <div class="flex flex-wrap items-center gap-2">
             <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
-            <DhBadge v-if="row.isUrgent && row.status !== 'CANCELLED' && row.status !== 'COMPLETED'" variant="warning">Urgente</DhBadge>
+            <DhBadge v-if="row.isUrgent" variant="danger">CARGA URGENTE</DhBadge>
           </div>
         </template>
         <template #cell-accountId="{ row }">

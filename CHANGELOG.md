@@ -1,3 +1,7 @@
+## [7.47.33] - 2026-12-29
+
+- Muestra la acción de urgencia junto a Actualizar y el indicador CARGA URGENTE en el expediente y el listado.
+
 ## [7.47.32] - 2026-12-29
 
 - Centraliza los IDTRAs confirmados y pendientes por QUO y muestra los motivos de elegibilidad en Operations.
