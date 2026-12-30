@@ -1724,7 +1724,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', syncActivityOnFocus))
             :options="[{value:'cash',label:'Contado'},{value:'credit',label:'Crédito'}]" />
           <DhSelect label="Tipo de cuenta" v-model="drafts.conversionCategoryType"
             :options="[{value:'CUSTOMER',label:'Cliente'},{value:'NVOCC',label:'Agente / NVOCC'},{value:'LITTLE',label:'Cargas Little'}]"
-            @update:model-value="if(hasCustomerRelationship(record.relationshipTypeCode))drafts.conversionCategoryCode=can('crm.account.category.manage') ? 'A' : accountCategoryDefault(drafts.conversionCategoryType)" />
+            @update:model-value="hasCustomerRelationship(record.relationshipTypeCode) && (drafts.conversionCategoryCode = can('crm.account.category.manage') ? 'A' : accountCategoryDefault(drafts.conversionCategoryType))" />
           <DhSelect v-if="hasCustomerRelationship(record.relationshipTypeCode)" label="Categoría" :disabled="!can('crm.account.category.manage')"
             :model-value="can('crm.account.category.manage') ? drafts.conversionCategoryCode : accountCategoryDefault(drafts.conversionCategoryType)"
             @update:model-value="drafts.conversionCategoryCode=String($event)"
