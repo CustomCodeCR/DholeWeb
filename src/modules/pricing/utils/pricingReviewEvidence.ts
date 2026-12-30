@@ -746,13 +746,13 @@ export type OperationsMeasurementChange = {
 export function buildOperationsMeasurementDraft(rows: ReviewChange[]): OperationsMeasurementChange[] {
   return rows.flatMap(row => {
     const field = row.field as keyof typeof operationsMeasurementKeys
-    if (!Object.hasOwn(operationsMeasurementKeys, field) || row.measurementManual === undefined) return []
-    const match = /^(\d+(?:\.\d+)?) (?:CBM|kg)$/.exec(row.requested)
-    const value = row.measurementValue ?? Number(match?.[1])
+    const volume = field === 'volumeValue' ? row.cargoVolumes : undefined
+    if (!Object.hasOwn(operationsMeasurementKeys, field) || (row.measurementManual === undefined && !volume)) return []
+    const match = /^(\d+(?:[.,]\d+)?) (?:CBM|M3|M³|kg)$/i.exec(row.requested)
+    const value = row.measurementValue ?? Number(match?.[1]?.replace(',', '.'))
     return Number.isFinite(value) && value > 0 && value <= 1e9
-      ? [{ field, key: operationsMeasurementKeys[field], value, manual: row.measurementManual,
-          ...(field === 'volumeValue' && row.cargoVolumes?.physicalCbm === value &&
-            row.cargoVolumes.reservedExtraCbm != null ? { reservedExtraCbm: row.cargoVolumes.reservedExtraCbm } : {}) }] : []
+      ? [{ field, key: operationsMeasurementKeys[field], value, manual: row.measurementManual ?? false,
+          ...(volume?.physicalCbm === value ? { reservedExtraCbm: volume.reservedExtraCbm ?? 0 } : {}) }] : []
   })
 }
 

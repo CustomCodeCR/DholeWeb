@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, warehouseLabel, costDisplay } from '../src/modules/pricing/utils/pricingReviewEvidence.ts'
+import { buildOperationsMeasurementDraft, parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, warehouseLabel, costDisplay } from '../src/modules/pricing/utils/pricingReviewEvidence.ts'
 import { readFileSync } from 'node:fs'
 const lineId = 'abcdef12-1234-1234-1234-123456789012'
 test('confirmed evidence separates original and actual cost, signed delta, reason and currency', () => {
@@ -471,4 +471,14 @@ test('passes the confirmed operational reserve to the LCL volume draft', async (
   assert.deepEqual(buildOperationsMeasurementDraft(evidence.rows), [
     { field: 'volumeValue', key: 'physicalVolumeCbm', value: 1.35, manual: false, reservedExtraCbm: 0 },
   ])
+})
+
+test('legacy LCL evidence keeps the submitted physical volume and ignores the old billed total', () => {
+  const { rows } = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 1, rows: [{
+    Field: 'volumeValue', Label: 'Volumen (CBM)', Status: 'CHANGED', Quoted: '1,280 CBM', Current: '1,350 CBM',
+    CargoVolumes: { PhysicalCbm: 1.35, ChargeableCbm: 1.28 },
+  }] }))
+  assert.deepEqual(buildOperationsMeasurementDraft(rows), [{
+    field: 'volumeValue', key: 'physicalVolumeCbm', value: 1.35, manual: false, reservedExtraCbm: 0,
+  }])
 })
