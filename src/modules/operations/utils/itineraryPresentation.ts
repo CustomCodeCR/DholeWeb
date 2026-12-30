@@ -126,10 +126,10 @@ export function hubLegLabel(leg: Pick<OperationsRouteOverviewLeg, 'sequence' | '
 export interface PolCorrectionDraft {
   caseId: string; version: number; selected: {id:string;code:string;label:string} | null; reason: string
 }
-export function buildPolCorrectionPayload(draft: PolCorrectionDraft | null, caseId?: string, version?: number) {
+export function buildPolCorrectionPayload(draft: PolCorrectionDraft | null, caseId?: string, version?: number, generalEdit = true) {
   const reason=draft?.reason.trim()
   if (!draft?.selected || draft.caseId!==caseId || draft.version!==version || !reason || reason.length>1000) return null
-  return {expectedVersion:draft.version,generalEdit:true,route:{pol:draft.selected},routeCorrectionReason:reason}
+  return {expectedVersion:draft.version,generalEdit,route:{pol:draft.selected},routeCorrectionReason:reason}
 }
 
 export type HubStop = { id:string; countryCode:string; terminalType:string }

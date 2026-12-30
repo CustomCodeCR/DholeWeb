@@ -21,7 +21,7 @@ export const useToastStore = defineStore('toast', {
     show(input: Omit<ToastItem, 'id' | 'duration'> & { duration?: number }) {
       if (this.items.some(item => item.title === input.title && item.message === input.message && item.type === input.type)) return
       const id = createUuid()
-      const duration = input.duration ?? (input.message ? 7500 : 5000)
+      const duration = input.duration ?? 3500
 
       this.items.push({
         id,

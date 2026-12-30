@@ -2260,23 +2260,25 @@ const generalEditing = ref(false)
 const canEditGeneral = ref(false)
 const caseEditContext = ref<OperationsCaseEditContext | null>(null)
 const currentEditContext = computed(() => caseEditContext.value?.caseId === caseId.value && caseEditContext.value.version === record.value?.version ? caseEditContext.value : null)
-const polCorrectionAllowed = computed(() => !!record.value && canEditGeneral.value &&
-  !['COMPLETED','CANCELLED','CLOSED'].includes(record.value.status) &&
+const polCorrectionGeneral = computed(() => !!record.value && canEditGeneral.value &&
   ['SuperAdmin','Jefe Operaciones','Jefe de Operaciones'].some(role=>auth.hasRole(role)))
+const polCorrectionOperational = computed(() => !!origin.value?.progress?.actualDepartureAtUtc && canEditOriginPlanning.value)
+const polCorrectionAllowed = computed(() => !!record.value && !['COMPLETED','CANCELLED','CLOSED'].includes(record.value.status) &&
+  (polCorrectionGeneral.value || polCorrectionOperational.value))
 const polCorrectionDraft=ref<PolCorrectionDraft|null>(null)
 const polCorrectionCatalog=ref<CatalogItemSelectDto[]>([])
 const polCorrectionBusy=ref(false)
 const polCorrectionError=ref('')
-const polCorrectionPayload=computed(()=>buildPolCorrectionPayload(polCorrectionDraft.value,record.value?.id,record.value?.version))
-async function openPolCorrection() {
+const polCorrectionPayload=computed(()=>buildPolCorrectionPayload(polCorrectionDraft.value,record.value?.id,record.value?.version,!polCorrectionOperational.value))
+async function openPolCorrection(selected: PolCorrectionDraft['selected'] = null) {
   const detail=record.value, actor=auth.userId
-  if(!detail||!polCorrectionAllowed.value||polCorrectionBusy.value||originEditing.value) return
-  polCorrectionDraft.value={caseId:detail.id,version:detail.version,selected:null,reason:''}
+  if(!detail||!polCorrectionAllowed.value||polCorrectionBusy.value) return
+  polCorrectionDraft.value={caseId:detail.id,version:detail.version,selected,reason:''}
   polCorrectionCatalog.value=[];polCorrectionError.value='';polCorrectionBusy.value=true
   try {
     const rows=await CatalogItemsService.select({catalogGroupSlug:'pol'})
     if(caseId.value===detail.id&&auth.userId===actor&&polCorrectionDraft.value?.version===detail.version)
-      polCorrectionCatalog.value=rows.filter(row=>row.isActive && !!row.value?.trim() && routeItemType(row,'pol')===originRouteTerminal.value)
+      polCorrectionCatalog.value=rows.filter(row=>row.isActive && !!row.value?.trim() && routeItemType(row,'pol')===originTerminalFor(originRouteBase.value.transportType))
   } catch { if(caseId.value===detail.id&&auth.userId===actor) polCorrectionError.value='No se pudo consultar el catálogo POL.' }
   finally { if(caseId.value===detail.id&&auth.userId===actor) polCorrectionBusy.value=false }
 }
@@ -2289,11 +2291,24 @@ async function savePolCorrection() {
   if(!id||!payload||!polCorrectionAllowed.value||polCorrectionBusy.value) return
   polCorrectionBusy.value=true;polCorrectionError.value=''
   try {
-    const saved = await operationsApi.updateOriginPlanning(id,payload)
+    const saved = await operationsApi.updateOriginPlanning(id,payload,selectedOriginStageId.value)
     if(caseId.value===id&&auth.userId===actor) {
       polCorrectionDraft.value=null
+      error.value = ''
+      originAutosaveFailed.value = false
       toast.show(originPlanningFeedback(saved.warnings))
-      await load(true)
+      const scroll = window.scrollY
+      const tab = selectedTab.value
+      if (originEditing.value) {
+        await refreshOriginSnapshot(true)
+      } else {
+        if (record.value && record.value.version < saved.version) record.value = { ...record.value, version: saved.version }
+        await load(true, undefined, true)
+      }
+      if (caseId.value === id && auth.userId === actor && selectedTab.value === tab) {
+        await nextTick()
+        window.scrollTo({ top: scroll, behavior: 'instant' })
+      }
     }
   } catch(cause) {
     if(caseId.value===id&&auth.userId===actor) {
@@ -2751,6 +2766,9 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
       ...(routingViewAllowed.value ? [routing.refresh()] : []),
+      ...(itinerary.value?.caseId === id ? [operationsApi.caseItinerary(id).then(x => {
+        if (versionCurrent() && x.caseId === id && x.caseVersion === detail.version) itinerary.value = x
+      }).catch(() => { if (versionCurrent()) itineraryError.value = 'No se pudo actualizar el itinerario.' })] : []),
       operationsApi.caseOriginProfile(id, selectedOriginStageId.value).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
       operationsApi.caseOriginProgress(id, selectedOriginStageId.value).then(x => { if (versionCurrent()) { const dirty = originStatusDirty.value; origin.value = x; if (!dirty) originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
@@ -2898,10 +2916,19 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
     if (caseId.value === detail.id && auth.userId === actor && selectedRoutingId.value === stageId) {
       originAutosaveFailed.value = true
       const code = cause instanceof ApiError ? cause.code : ''
+      const routeReview = cause instanceof ApiError ? cause.data as { field?: string; legId?: string; correction?: string } | undefined : undefined
+      const selectedPol = originRouteCatalogs.value.pol.find(row => row.id === originRouteDraft.value.pol)
+      if (code === 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED' &&
+          routeReview?.correction === 'POL_RECTIFICATION' && selectedPol?.value && polCorrectionAllowed.value) {
+        await openPolCorrection({ id: selectedPol.id, code: selectedPol.code, label: selectedPol.value })
+        return
+      }
       const detailMessage = code === 'OPERATIONS_GCF_REFERENCE_CONFLICT' ? 'El GCF ya está asignado o pertenece a un consolidado propio.' :
         code === 'OPERATIONS_GCF_REFERENCE_INVALID' ? 'Ingrese una referencia GCF válida.' :
         code === 'OPERATIONS_ORIGIN_ROUTE_COUNTRY_REVIEW_REQUIRED' ? 'El cambio de país requiere revisión de equipos y destino.' :
-        code === 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario existente requiere revisión antes de cambiar la ruta.' :
+        code === 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED' ?
+          (routeReview?.field === 'pol' ? 'Hay una salida confirmada. Usa Rectificar POL en Origen e indica el motivo.' :
+            'El arribo ya está confirmado. Revisa la ubicación ' + (routeReview?.field?.toUpperCase() || 'del tramo') + ' en el itinerario antes de reintentar.') :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario o zarpe confirmado requiere conciliación antes de cambiar el transporte.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_STATUS_REVIEW_REQUIRED' ? 'El estado operativo actual debe conciliarse antes de cambiar el embarque.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_EQUIPMENT_REVIEW_REQUIRED' ? 'Concilie los equipos de apertura antes de cambiar el tipo de embarque.' :
@@ -4065,6 +4092,9 @@ const workflowErrorLabels: Record<string, string> = {
   OPERATIONS_TRANSIT_QUOTE_NOT_VALIDATED: routingTransferReason('OPERATIONS_COMMERCIAL_REVIEW_REQUIRED'),
   OPERATIONS_STAGE_CHECKLIST_INCOMPLETE: 'Hay requisitos pendientes en el checklist. Revísalos antes de transferir.',
   OPERATIONS_TRANSIT_ORIGIN_REVIEW_REQUIRED: 'Confirma la revisión vigente de los datos de Origen antes de transferir.',
+  OPERATIONS_POL_CORRECTION_COUNTRY_MISMATCH: 'Selecciona un POL del mismo país que el puerto confirmado.',
+  OPERATIONS_POL_CORRECTION_ROUTE_CONFLICT: 'El POL no coincide con el tramo inicial. Revisa sus ubicaciones en el itinerario.',
+  OPERATIONS_HUB_CONSOLIDATION_REVIEW_REQUIRED: 'El calendario del consolidado tiene otro puerto de salida. Revisa el calendario vinculado antes de rectificar.',
   OPERATIONS_PANAMA_HANDOFF_BLOCKED: 'El arribo ya está registrado, pero la transferencia a Panamá no pudo completarse. Verifica la etapa, el servicio contratado y la ruta aprobada.',
 }
 function workflowFailure(cause: unknown) {
@@ -7812,7 +7842,7 @@ watch(() => route.query.commercialReview, value => {
           <DhCard data-stage-route-card :data-transit-route-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-route-card="selectedTab === 'DESTINO' ? '' : undefined" title="Ruta y participantes" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" padding="compact">
             <template #actions>
               <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && level('COORDINACION_ORIGEN') === 'EDITABLE' && !originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing" />
-              <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && polCorrectionAllowed && !originEditing" label="Rectificar POL" variant="secondary" size="sm" :disabled="loading || polCorrectionBusy" @click="openPolCorrection" />
+              <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && polCorrectionAllowed && !originEditing" label="Rectificar POL" variant="secondary" size="sm" :disabled="loading || polCorrectionBusy" @click="openPolCorrection()" />
               <DhButton v-if="selectedTab === 'DESTINO' && auth.hasScope('operations.inventory.read')" variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
             </template>
             <div v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing" ref="originRouteHost" />
