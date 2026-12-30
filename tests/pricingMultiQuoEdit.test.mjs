@@ -6,7 +6,7 @@ const overview = readFileSync(new URL('../src/modules/pricing/views/PricingOverv
 test('saved group edit targets the option ID, not the parent or final selection', () => {
   const edit = wizard.slice(wizard.indexOf('async function editSavedAlternative('), wizard.indexOf('function editCurrentRate()'))
   assert.match(edit, /params: \{ rateId \}, query: \{ mode: 'edit' \}/)
-  assert.match(edit, /await handleSaveRateClick\(\)/)
+  assert.match(edit, /await handleSaveRateClick\(isSavedDraft\.value\)/)
   assert.match(edit, /step.value !== 8/)
   assert.match(edit, /finally \{\s*nextSavedAlternativeId.value = null/)
   assert.doesNotMatch(edit, /selectRateGroup|createRateGroup/)
