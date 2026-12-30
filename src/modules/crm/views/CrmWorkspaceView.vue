@@ -7,7 +7,7 @@ import { DhDrawer, DhPageHeader } from '@/shared/components/organisms'
 import CrmReferencePicker from '../components/CrmReferencePicker.vue'
 import CrmExecutivePicker from '../components/CrmExecutivePicker.vue'
 import CrmRelationshipPicker from '../components/CrmRelationshipPicker.vue'
-import { isShipperOnly } from '../model/crmShipperOnly'
+import { accountCategoryDefault, CUSTOMER_RELATIONSHIP_CODE, hasCustomerRelationship } from '../model/crmAccountRelationships'
 import CrmCatalogPicker from '../components/CrmCatalogPicker.vue'
 import CrmHaciendaLookup, { type HaciendaResult } from '../components/CrmHaciendaLookup.vue'
 import CrmPhoneInput from '../components/CrmPhoneInput.vue'
@@ -63,11 +63,6 @@ const catalogFields: Record<string, { slug: string; kind: 'id' | 'code' | 'value
 function upperAccountName(value: unknown): string {
   return String(value ?? '').toLocaleUpperCase('es-CR')
 }
-// Accounts created without the category scope receive a server-controlled initial tier.
-function accountCategoryDefault(type: unknown): string {
-  return String(type) === 'NVOCC' ? 'B' : String(type) === 'LITTLE' ? 'A' : 'D'
-}
-
 function applyHacienda(result: HaciendaResult) {
   // Every explicit tax lookup replaces the stale account name.
   if (String(form.taxId ?? '').replace(/[\s-]/g, '') !== result.identification.replace(/[\s-]/g, '')) return
@@ -151,7 +146,7 @@ function accountCategoryLabel(item: CrmRow): string {
   const type = String(item.categoryType ?? '')
   const label = types[type] ?? 'Cuenta'
   const tier = String(item.categoryCode ?? '')
-  if (isShipperOnly(item.relationshipTypeCode) && !tier) return 'Sin categoría'
+  if (!hasCustomerRelationship(item.relationshipTypeCode)) return '—'
   return label + (type !== 'LITTLE' && ['A','B','C','D'].includes(tier)
     ? ' categoría ' + tier : '')
 }
@@ -234,12 +229,20 @@ const showForm = ref(false)
 const pendingCreateKey = ref(crmUuid())
 const edited = ref<CrmRow | null>(null)
 const form = reactive<Record<string, unknown>>({})
-const shipperOnly = computed(() => section.value === 'accounts' && isShipperOnly(form.relationshipTypeCode))
+const accountHasCustomer = computed(() => section.value === 'accounts' && hasCustomerRelationship(form.relationshipTypeCode))
+function updateAccountRelationship(relationships: string) {
+  const hadCustomer = accountHasCustomer.value
+  form.relationshipTypeCode = relationships
+  if (hadCustomer === accountHasCustomer.value) return
+  form.categoryCode = accountHasCustomer.value
+    ? (can('crm.account.category.manage') ? 'A' : accountCategoryDefault(form.categoryType)) : ''
+  form.executiveUserId = accountHasCustomer.value ? auth.userId ?? '' : ''
+}
 type HaciendaLookupHandle = { ensureVerified: () => Promise<boolean> }
 const accountHaciendaLookupRef = ref<HaciendaLookupHandle | null>(null)
 const leadHaciendaLookupRef = ref<HaciendaLookupHandle | null>(null)
 const requiredFields = computed(() => (model.value?.fields ?? [])
-  .filter(field => !(shipperOnly.value && field.key === 'categoryCode'))
+  .filter(field => !(section.value === 'accounts' && !accountHasCustomer.value && field.key === 'categoryCode'))
   .filter(field => field.required && (form[field.key] == null || String(form[field.key]).trim() === ''))
   .map(field => ({ key: field.key, label: field.label })))
 const { fieldError, isInvalid, resetValidation, validateRequiredFields } =
@@ -277,7 +280,7 @@ const accountFilterOptionsError = ref('')
 // Match the values in CrmRelationshipPicker. A multi-relationship account
 // must match any exact selected relationship, not just its first value.
 const accountRelationOptions = [
-  'Cliente', 'Consignee', 'Shipper', 'Notify', 'Proveedor', 'Competidor',
+  CUSTOMER_RELATIONSHIP_CODE, 'Consignee', 'Shipper', 'Notify', 'Proveedor', 'Competidor',
   'Colaborador', 'Agente', 'Transportista', 'Otro',
 ].map(value => ({ value, label: value }))
 const hasAccountFilters = computed(() => Boolean(
@@ -359,7 +362,8 @@ async function loadAccountSellers(accounts: CrmRow[]) {
   for (const account of accounts) {
     const id = String(account.id ?? '')
     if (!id) continue
-    if (account.isCastroFallasExecutive === true) labels[id] = 'Castro Fallas'
+    if (!hasCustomerRelationship(account.relationshipTypeCode)) labels[id] = '—'
+    else if (account.isCastroFallasExecutive === true) labels[id] = 'Castro Fallas'
     else if (!account.executiveUserId || account.executiveUserId === '00000000-0000-0000-0000-000000000000') labels[id] = 'Sin asignar'
     else { labels[id] = 'Consultando…'; needLookup.push(id) }
   }
@@ -444,8 +448,6 @@ function beginCreate() {
   Object.assign(form, crmDefaults(section.value))
   if (section.value === 'followups') form.assignedUserId = auth.userId ?? ''
   if (section.value === 'accounts') {
-    form.executiveUserId = auth.userId ?? ''
-    if (!can('crm.account.category.manage')) form.categoryCode = accountCategoryDefault(form.categoryType)
     accountFormTab.value = 'identity'
     optionalContacts.value = []
     optionalAddresses.value = []
@@ -738,25 +740,20 @@ async function save() {
         })),
       }
     }
-    if (section.value === 'accounts' && !edited.value && !can('crm.account.category.manage')) {
+    if (accountHasCustomer.value && !edited.value && !can('crm.account.category.manage')) {
       body.categoryCode = accountCategoryDefault(form.categoryType)
     }
-    if (['accounts', 'leads'].includes(section.value) && !edited.value &&
+    if ((accountHasCustomer.value || section.value === 'leads') && !edited.value &&
         form.executiveUserId === '__castro_fallas__') {
       body.executiveUserId = null
       body.assignToCastroFallas = true
-    }
-    if (shipperOnly.value && !edited.value) {
-      body.categoryCode = ''
-      body.executiveUserId = null
-      body.assignToCastroFallas = false
     }
     if (section.value === 'followups') body = {
       ...body, assignedUserId: String(form.assignedUserId || auth.userId || ''),
     }
     if (section.value === 'accounts' && edited.value) {
       body.categoryType = edited.value.categoryType
-      body.categoryCode = edited.value.categoryCode
+      if (accountHasCustomer.value) body.categoryCode = edited.value.categoryCode
     }
     if (section.value === 'leads' && edited.value) {
       body.qualificationStatus = edited.value.qualificationStatus || 'New'
@@ -1235,19 +1232,20 @@ watch([accountTypeFilter, accountCategoryFilter, accountSellerFilter, accountRel
                     @update:model-value="form.customerTypeCode=$event" />
                   <DhSelect label="Tipo de cuenta" :model-value="String(form.categoryType ?? 'CUSTOMER')" :disabled="!!edited"
                     :options="[{label:'Cliente',value:'CUSTOMER'},{label:'Agente / NVOCC',value:'NVOCC'},{label:'Cargas Little',value:'LITTLE'}]"
-                    @update:model-value="form.categoryType=$event;form.categoryCode=can('crm.account.category.manage') ? 'A' : accountCategoryDefault($event)" />
-                  <DhSelect v-if="!shipperOnly" label="Categoría *" data-required-field="categoryCode" :error="fieldError('categoryCode')"
+                    @update:model-value="form.categoryType=$event;if(accountHasCustomer)form.categoryCode=can('crm.account.category.manage') ? 'A' : accountCategoryDefault($event)" />
+                  <DhSelect v-if="accountHasCustomer" label="Categoría *" data-required-field="categoryCode" :error="fieldError('categoryCode')"
                     :model-value="String(form.categoryCode ?? accountCategoryDefault(form.categoryType))" :disabled="!!edited || !can('crm.account.category.manage')"
                     :options="(String(form.categoryType)==='LITTLE'?['A']:String(form.categoryType)==='NVOCC' ? ['A','B'] : ['A','B','C','D']).map(value=>({label:String(form.categoryType)==='LITTLE'?'Cargas Little':'Categoría '+value,value}))"
                     @update:model-value="form.categoryCode=$event" />
-                  <p v-if="!shipperOnly && !edited && !can('crm.account.category.manage')" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">La categoría inicial la asigna CRM automáticamente. Solo usuarios con permiso de clasificación pueden elegirla o modificarla.</p>
+                  <p v-if="accountHasCustomer && !edited && !can('crm.account.category.manage')" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">La categoría inicial la asigna CRM automáticamente. Solo usuarios con permiso de clasificación pueden elegirla o modificarla.</p>
                   <DhInput label="Origen de la cuenta" :model-value="String(form.sourceCode ?? '')" @update:model-value="form.sourceCode=$event" />
                   <CrmRelationshipPicker label="Tipo de relación comercial" :model-value="String(form.relationshipTypeCode ?? '')"
-                    @update:model-value="form.relationshipTypeCode=$event" />
-                  <p v-if="shipperOnly" class="text-xs text-[var(--dh-text-muted)]">Las cuentas exclusivamente Shipper no requieren categoría ni ejecutivo de ventas.</p>
-                  <CrmExecutivePicker v-if="!shipperOnly && !edited && can('crm.account.assign') && can('auth.users.view')"
+                    @update:model-value="updateAccountRelationship" />
+                  <CrmExecutivePicker v-if="accountHasCustomer && !edited && can('crm.account.assign') && can('auth.users.view')"
                     :model-value="String(form.executiveUserId ?? '')" label="Ejecutivo de ventas" :allow-institutional="true"
                     @update:model-value="form.executiveUserId=$event" />
+                  <DhInput v-else-if="accountHasCustomer && !edited" label="Ejecutivo de ventas"
+                    :model-value="auth.userDisplayName ?? 'Usuario actual'" readonly />
                 </div>
                 <p v-if="edited" class="mt-4 text-xs text-[var(--dh-text-muted)]">El tipo y la categoría de cuenta se mantienen según el registro actual. Para reasignar el ejecutivo, utilizá la acción en la ficha.</p>
               </section>

@@ -2,13 +2,15 @@
 import { computed, ref } from 'vue'
 import { Check, ChevronDown, Search, X } from 'lucide-vue-next'
 
+import { CUSTOMER_RELATIONSHIP_CODE } from '../model/crmAccountRelationships'
+
 const props = defineProps<{ modelValue: string; label?: string; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 // Use a normalized, comma-separated representation so existing CRM DTOs and
 // API consumers remain compatible with the old single relationship field.
 const CRM_RELATION_OPTIONS = [
-  { value: 'Cliente', label: 'Cliente' },
+  { value: CUSTOMER_RELATIONSHIP_CODE, label: 'Cliente' },
   { value: 'Consignee', label: 'Consignee' },
   { value: 'Shipper', label: 'Shipper' },
   { value: 'Notify', label: 'Notify' },

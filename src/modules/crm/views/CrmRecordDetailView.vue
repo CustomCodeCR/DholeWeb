@@ -22,6 +22,7 @@ import CrmVisitMapPicker from '../components/CrmVisitMapPicker.vue'
 import CrmArchiveAction from '../components/CrmArchiveAction.vue'
 import type { HaciendaResult } from '../components/CrmHaciendaLookup.vue'
 import CrmAccountEditor from '../components/CrmAccountEditor.vue'
+import { accountCategoryDefault, hasCustomerRelationship } from '../model/crmAccountRelationships'
 import CrmContactForm from '../components/CrmContactForm.vue'
 import CrmAddressLocationFields from '../components/CrmAddressLocationFields.vue'
 import { emptyAddressLocation } from '../model/crmAddressLocation'
@@ -911,7 +912,7 @@ function openExecutiveDrawer() {
 }
 async function reassignExecutive() {
   if (!record.value || !selectedExecutive.value || saving.value) return
-  if (section.value === 'accounts' && !can('crm.account.assign')) return
+  if (section.value === 'accounts' && (!can('crm.account.assign') || !hasCustomerRelationship(record.value?.relationshipTypeCode))) return
   if (section.value === 'leads' && (!can('crm.lead.assign') || record.value.convertedAccountId)) return
   if (!['accounts', 'leads'].includes(section.value)) return
   saving.value = true
@@ -994,8 +995,10 @@ async function convertLead() {
       taxIdTypeCode: drafts.taxIdTypeCode.trim() || null,
       customerTypeCode: drafts.conversionCustomerType,
       categoryType: drafts.conversionCategoryType,
-      categoryCode: can('crm.account.category.manage') ? drafts.conversionCategoryCode :
-        (drafts.conversionCategoryType === 'NVOCC' ? 'B' : drafts.conversionCategoryType === 'LITTLE' ? 'A' : 'D'),
+      ...(hasCustomerRelationship(record.value.relationshipTypeCode) ? {
+        categoryCode: can('crm.account.category.manage') ? drafts.conversionCategoryCode :
+          accountCategoryDefault(drafts.conversionCategoryType),
+      } : {}),
     }, crmUuid())
     if (!conversion.accountId) {
       error.value = 'El prospecto figura como convertido, pero CRM no devolvió la cuenta vinculada. Revisá el registro antes de repetir la conversión.'
@@ -1721,9 +1724,9 @@ onBeforeUnmount(() => window.removeEventListener('focus', syncActivityOnFocus))
             :options="[{value:'cash',label:'Contado'},{value:'credit',label:'Crédito'}]" />
           <DhSelect label="Tipo de cuenta" v-model="drafts.conversionCategoryType"
             :options="[{value:'CUSTOMER',label:'Cliente'},{value:'NVOCC',label:'Agente / NVOCC'},{value:'LITTLE',label:'Cargas Little'}]"
-            @update:model-value="drafts.conversionCategoryCode=can('crm.account.category.manage') ? 'A' : (drafts.conversionCategoryType==='NVOCC'?'B':drafts.conversionCategoryType==='LITTLE'?'A':'D')" />
-          <DhSelect label="Categoría" :disabled="!can('crm.account.category.manage')"
-            :model-value="can('crm.account.category.manage') ? drafts.conversionCategoryCode : (drafts.conversionCategoryType==='NVOCC'?'B':drafts.conversionCategoryType==='LITTLE'?'A':'D')"
+            @update:model-value="hasCustomerRelationship(record.relationshipTypeCode) && (drafts.conversionCategoryCode = can('crm.account.category.manage') ? 'A' : accountCategoryDefault(drafts.conversionCategoryType))" />
+          <DhSelect v-if="hasCustomerRelationship(record.relationshipTypeCode)" label="Categoría" :disabled="!can('crm.account.category.manage')"
+            :model-value="can('crm.account.category.manage') ? drafts.conversionCategoryCode : accountCategoryDefault(drafts.conversionCategoryType)"
             @update:model-value="drafts.conversionCategoryCode=String($event)"
             :options="(drafts.conversionCategoryType==='LITTLE'?['A']:drafts.conversionCategoryType==='NVOCC'?['A','B']:['A','B','C','D']).map(value=>({value,label:drafts.conversionCategoryType==='LITTLE'?'Cargas Little':'Cliente '+value}))" />
           <DhTextarea v-model="drafts.reason" label="Observaciones de conversión" />

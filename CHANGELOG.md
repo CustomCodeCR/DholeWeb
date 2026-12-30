@@ -1,3 +1,7 @@
+## [7.47.41] - 2026-12-30
+
+- Muestra y valida Categoría y Ejecutivo de ventas según la relación Cliente en formularios y fichas CRM.
+
 ## [7.47.40] - 2026-12-30
 
 - Permite editar, guardar y finalizar borradores existentes desde el wizard de Pricing.
