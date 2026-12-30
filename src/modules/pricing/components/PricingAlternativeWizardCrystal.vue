@@ -51,6 +51,7 @@ import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapApiResponse } from '@/core/api/apiResponse'
 import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
+import { usePricingWorkspaceStore } from '@/core/stores/pricingWorkspaceStore'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import type {
   BrowseImportRatesQuery,
@@ -325,6 +326,7 @@ const router = useRouter()
 const toastStore = useToastStore()
 const modalStore = useModalStore()
 const authStore = useAuthStore()
+const pricingWorkspace = usePricingWorkspaceStore()
 // These state roots must be initialized before any Vite pricing plugins inject
 // eager watch() registrations near step/support-document state. Otherwise the
 // first client setup reads form while it is still in the temporal dead zone.
@@ -1490,6 +1492,9 @@ const stepTitles = [
 const visibleStepTitles = computed(() => props.viewOnly ? [...stepTitles, 'Vista completa'] : stepTitles)
 const maxStep = computed(() => visibleStepTitles.value.length)
 const currentCommercialStatus = computed(() => editingRate.value?.status ?? '')
+const isSavedDraft = computed(() => currentCommercialStatus.value === 'Draft')
+const canEditDraft = computed(() => isSavedDraft.value && !isDiscardedSavedAlternative.value
+  && authStore.hasScope(PRICING_SCOPES.granularCoreRates.edit))
 const pricingStepHints = [
   'Selecciona el transporte',
   'Tipo de carga',
@@ -1545,9 +1550,9 @@ const canDownloadCurrentQuote = computed(() => {
   return Boolean(
     rate
     && !rate.requiredApproval
-    && !['PendingApproval', 'RejectedByManagement'].includes(rate.status)
+    && !['Draft', 'PendingApproval', 'RejectedByManagement'].includes(rate.status)
     && !savedGroupRates.value.some(option => option.requiredApproval
-      || ['PendingApproval', 'RejectedByManagement'].includes(option.status)),
+      || ['Draft', 'PendingApproval', 'RejectedByManagement'].includes(option.status)),
   )
 })
 const canMarkSent = computed(() =>
@@ -5844,6 +5849,7 @@ async function hydrateExistingRate() {
       if (serviceCurrency) ensureCrcCustomsLine(rateLines.value, serviceCurrency)
     }
     step.value = props.viewOnly ? 9 : 8
+    if (props.viewOnly && router.currentRoute.value.query.step === '8') step.value = 8
   } catch (error) {
     toastStore.backendError(error, 'No se pudo cargar la tarifa en el wizard.')
     await router.push({ name: 'pricing-rates' })
@@ -6300,7 +6306,10 @@ const nextSavedAlternativeId = ref<string | null>(null)
 
 function canEditSavedAlternative(rateId: string) {
   const group = savedQuoteGroup.value
-  return Boolean(canUpdateRateStatus.value && group?.alternatives.some(option => option.rateId === rateId)
+  const canEdit = savedGroupRates.value.some(rate => rate.id === rateId && rate.status === 'Draft')
+    ? authStore.hasScope(PRICING_SCOPES.granularCoreRates.edit)
+    : canUpdateRateStatus.value
+  return Boolean(canEdit && group?.alternatives.some(option => option.rateId === rateId)
     && (!group.selectedRateId || group.selectedRateId === rateId)
     && !props.modificationRequestId && !props.rateRequestId && !props.sellerEditRequestId
     && !sellerModificationSourceActive.value && !props.operationsReviewId)
@@ -6316,7 +6325,7 @@ async function editSavedAlternative(rateId: string) {
   // Never discard an unsaved draft when changing the active alternative.
   nextSavedAlternativeId.value = rateId
   try {
-    await handleSaveRateClick()
+    await handleSaveRateClick(isSavedDraft.value)
   } finally {
     nextSavedAlternativeId.value = null
   }
@@ -7157,6 +7166,8 @@ async function saveRate() {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
   }
+  const draftBeforeSave = isSavedDraft.value
+  const saveAsDraft = saveDraftRequested
   const operationsReviewVersion = props.operationsReviewVersion
   costValidationIssues.value = []
   if (props.operationsReviewId && !props.operationsLeaseValid) {
@@ -7665,6 +7676,7 @@ async function saveRate() {
         removedExtraDetailIds,
         replaceExtraDetails: true,
         expectedRevisionNumber: editingRate.value.revisionNumber,
+        ...(draftBeforeSave ? { saveAsDraft } : {}),
         modificationRequestId: props.modificationRequestId ?? null,
         expectedOperationsReviewVersion: operationsReviewVersion,
         operationsLease: props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined,
@@ -7867,23 +7879,46 @@ async function saveRate() {
         step.value = 8
         return
       }
-      const nextRevision = editingRate.value.status === 'AcceptedByClient'
-        ? (editingRate.value.revisionNumber || 1) + 1
-        : (editingRate.value.revisionNumber || 1)
-      toastStore.success(
-        props.modificationRequestId
-          ? 'Revisión de modificación guardada.'
-          : editingRate.value.status === 'AcceptedByClient'
-            ? `Revisión ${nextRevision} creada y versión aceptada anterior conservada.`
-            : 'Tarifa actualizada correctamente.',
-        props.modificationRequestId
-          ? persistedRate.status === 'PendingApproval'
-            ? 'La solicitud quedó completada. El PDF se enviará automáticamente al vendedor después de aprobar el margen.'
-            : 'El PDF se enviará automáticamente al vendedor.'
-          : persistedRate.status === 'PendingApproval'
-            ? 'La nueva revisión requiere aprobación de margen antes de volver a enviarse.'
-            : 'La nueva revisión está pendiente de envío. Revísela y márquela como Enviada desde su detalle.',
-      )
+      if (draftBeforeSave) {
+        const expectedStatuses = saveAsDraft ? ['Draft'] : ['Open', 'PendingApproval']
+        if (!expectedStatuses.includes(persistedRate.status))
+          throw new Error('Pricing devolvió un estado inesperado. Recargue la revisión antes de reintentar.')
+        const savedStep = step.value
+        editingRate.value = persistedRate
+        pricingWorkspace.selectRate(persistedRate.id)
+        if (!saveAsDraft && !props.viewOnly) {
+          await router.replace({
+            name: 'pricing-rate-wizard',
+            params: { rateId: persistedRate.id },
+            query: { mode: 'view', step: String(savedStep) },
+          })
+        } else if (!nextSavedAlternativeId.value) {
+          await hydrateExistingRate()
+          step.value = savedStep
+        }
+        saveButtonFeedback.value = ''
+        toastStore.success(saveAsDraft ? 'Borrador guardado' : 'Cotización finalizada',
+          persistedRate.status === 'PendingApproval' ? 'Pendiente de aprobación de margen.' : undefined)
+        if (!nextSavedAlternativeId.value) return
+      } else {
+        const nextRevision = editingRate.value.status === 'AcceptedByClient'
+          ? (editingRate.value.revisionNumber || 1) + 1
+          : (editingRate.value.revisionNumber || 1)
+        toastStore.success(
+          props.modificationRequestId
+            ? 'Revisión de modificación guardada.'
+            : editingRate.value.status === 'AcceptedByClient'
+              ? `Revisión ${nextRevision} creada y versión aceptada anterior conservada.`
+              : 'Tarifa actualizada correctamente.',
+          props.modificationRequestId
+            ? persistedRate.status === 'PendingApproval'
+              ? 'La solicitud quedó completada. El PDF se enviará automáticamente al vendedor después de aprobar el margen.'
+              : 'El PDF se enviará automáticamente al vendedor.'
+            : persistedRate.status === 'PendingApproval'
+              ? 'La nueva revisión requiere aprobación de margen antes de volver a enviarse.'
+              : 'La nueva revisión está pendiente de envío. Revísela y márquela como Enviada desde su detalle.',
+        )
+      }
     } else {
       saveRequestSentToBackend.value = true
       if (multiCarrierSelectionMode.value && carrierRouteCount.value > 1) {
@@ -8027,6 +8062,9 @@ async function saveRate() {
     }
     costValidationIssues.value = readCostValidationIssues(error)
     if (costValidationIssues.value.length) step.value = 7
+    if (draftBeforeSave) {
+      saveButtonFeedback.value = error instanceof Error ? error.message : 'No se pudo guardar el borrador.'
+    }
     toastStore.backendError(error, createdRateId.value && props.rateRequestId
       ? 'La tarifa ya existe, pero no se pudo vincular la solicitud. No cree otra; recupere la tarifa existente desde el dashboard.'
       : isEditing.value ? 'No se pudo actualizar la tarifa.' : 'No se pudo crear la tarifa.')
@@ -8036,6 +8074,7 @@ async function saveRate() {
 }
 
 
+let saveDraftRequested = false
 const saveButtonWorking = ref(false)
 const saveButtonFeedback = ref('')
 const saveRequestSentToBackend = ref(false)
@@ -8043,7 +8082,8 @@ const saveRequestIdempotencyKey = ref(crypto.randomUUID())
 
 // The button must always give an observable result, even if validation
 // exits before fetch or an earlier wizard transform throws synchronously.
-async function handleSaveRateClick() {
+async function handleSaveRateClick(saveAsDraft = false) {
+  if (isSavedDraft.value && !canEditDraft.value) return
   if (saveButtonWorking.value || saving.value || uploadingFinalBackups.value) return
   if (props.operationsPendingLabels.length) {
     const labels = props.operationsPendingLabels
@@ -8052,6 +8092,7 @@ async function handleSaveRateClick() {
     return
   }
   saveButtonWorking.value = true
+  saveDraftRequested = saveAsDraft
   saveRequestSentToBackend.value = false
   saveButtonFeedback.value = 'Validando la tarifa antes de guardar…'
   const initialStep = step.value
@@ -8080,6 +8121,8 @@ async function handleSaveRateClick() {
       (error instanceof Error ? error.message : String(error))
     toastStore.backendError(error, 'Ocurrió un error al preparar el guardado de la tarifa.')
   } finally {
+    if (props.viewOnly && isSavedDraft.value) step.value = initialStep
+    saveDraftRequested = false
     saveButtonWorking.value = false
   }
 }
@@ -10431,13 +10474,13 @@ onMounted(async () => {
               Descargar cotización PDF
             </DhButton>
           </div>
-          <div v-if="canApproveCurrentRate" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+          <div v-if="currentCommercialStatus === 'PendingApproval' || canApproveCurrentRate" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
             <p class="text-xs font-semibold text-[var(--dh-text)]">
               {{ savedQuoteGroup
                 ? 'La MultiQUO tiene alternativas pendientes de aprobación de margen. Se autorizarán juntas antes de emitir el PDF comercial.'
                 : 'Esta revisión requiere aprobación de margen antes de enviarse.' }}
             </p>
-            <DhButton size="sm" :loading="commercialStatusSaving" :disabled="commercialStatusSaving" @click="approveCurrentRate">
+            <DhButton v-if="canApproveCurrentRate" size="sm" :loading="commercialStatusSaving" :disabled="commercialStatusSaving" @click="approveCurrentRate">
               {{ savedQuoteGroup ? 'Aprobar margen de todas las alternativas' : 'Aprobar margen de la revisión' }}
             </DhButton>
           </div>
@@ -10520,12 +10563,12 @@ onMounted(async () => {
                     El maestro no se acepta ni se rechaza.
                   </span>
                 </template>
-                <template v-else>
-                  <DhButton size="sm" variant="secondary" :disabled="(!canMarkSent && !canResendPendingReapproval) || commercialStatusSaving" @click="markCurrentRateSent">{{ canResendPendingReapproval ? 'Reenviar al vendedor' : editingRate.pendingReapproval ? 'Enviar revisión' : 'Enviada' }}</DhButton>
-                  <DhButton v-if="!savedQuoteGroup" size="sm" :disabled="!canAcceptOrReject || commercialStatusSaving" @click="startCommercialDecision('accept')">Aceptada</DhButton>
-                  <span v-else-if="!finalizedSavedGroup" class="text-xs font-semibold text-[var(--dh-text-muted)]">Elija una de las opciones de esta QUO para aceptar.</span>
-                  <DhButton size="sm" variant="danger" :disabled="!canAcceptOrReject || commercialStatusSaving" @click="startCommercialDecision('reject')">Rechazada</DhButton>
-                  <DhButton size="sm" variant="secondary" :disabled="!canLinkAnotherQuote || commercialStatusSaving" @click="openLinkedQuoteModal(editingRate.id)">Cliente aceptó otra QUO</DhButton>
+                <template v-else-if="!isSavedDraft && currentCommercialStatus !== 'PendingApproval'">
+                  <DhButton v-if="canMarkSent || canResendPendingReapproval" size="sm" variant="secondary" :disabled="commercialStatusSaving" @click="markCurrentRateSent">{{ canResendPendingReapproval ? 'Reenviar al vendedor' : editingRate.pendingReapproval ? 'Enviar revisión' : 'Enviada' }}</DhButton>
+                  <DhButton v-if="!savedQuoteGroup && canAcceptOrReject" size="sm" :disabled="commercialStatusSaving" @click="startCommercialDecision('accept')">Aceptada</DhButton>
+                  <span v-else-if="savedQuoteGroup && !finalizedSavedGroup" class="text-xs font-semibold text-[var(--dh-text-muted)]">Elija una de las opciones de esta QUO para aceptar.</span>
+                  <DhButton v-if="canAcceptOrReject" size="sm" variant="danger" :disabled="commercialStatusSaving" @click="startCommercialDecision('reject')">Rechazada</DhButton>
+                  <DhButton v-if="canLinkAnotherQuote" size="sm" variant="secondary" :disabled="commercialStatusSaving" @click="openLinkedQuoteModal(editingRate.id)">Cliente aceptó otra QUO</DhButton>
                   <DhButton
                     v-if="editingRate.status === 'AcceptedByClient' && canUpdateRateStatus"
                     size="sm"
@@ -10548,15 +10591,13 @@ onMounted(async () => {
             <div v-if="canCancelAccepted" class="mt-3 flex flex-wrap justify-end">
               <DhButton size="sm" variant="danger" :disabled="commercialStatusSaving" @click="startAcceptedRateCancellation">Cancelar cotización</DhButton>
             </div>
-            <p class="mt-3 text-xs font-semibold text-[var(--dh-text-muted)]">
+            <p v-if="!isSavedDraft && currentCommercialStatus !== 'PendingApproval'" class="mt-3 text-xs font-semibold text-[var(--dh-text-muted)]">
               {{ isMasterTariff
                 ? 'El tarifario maestro permanece reutilizable durante su vigencia. Aplicarlo crea una nueva QUO del cliente; la aceptación o rechazo se registra únicamente sobre esa QUO hija.'
                 : currentCommercialStatus === 'AcceptedByClient'
                   ? 'La tarifa fue aceptada. Si el cliente cancela o retira su aceptación, use Cancelar cotización e indique el motivo.'
                   : editingRate.pendingReapproval && currentCommercialStatus === 'Sent'
                   ? 'Esta revisión ya fue enviada, pero sigue pendiente de reaprobación del vendedor. Puede volver a enviarle el PDF sin cambiar el estado comercial.'
-                  : editingRate.pendingReapproval && currentCommercialStatus === 'PendingApproval'
-                  ? 'La revisión requiere aprobación de margen antes de poder enviarse.'
                   : editingRate.pendingReapproval && currentCommercialStatus === 'ApprovedByManagement'
                   ? 'La revisión fue autorizada por gerencia y ya puede enviarse al vendedor.'
                   : canApproveLowMargin && currentCommercialStatus === 'Open'
@@ -10881,6 +10922,14 @@ onMounted(async () => {
       <DhButton v-else-if="!isEditing && multiCarrierSelectionMode && step === 5" :disabled="!currentPoeCarrierIds.length || loadingRates || saving || switchingPoeRoute" @click="advanceSequentialWizard">{{ nextWizardAction }} <ChevronRight class="h-4 w-4" /></DhButton>
       <DhButton v-else-if="!isEditing && multiCarrierSelectionMode && (step === 6 || step === 7)" :disabled="loadingRates || saving || switchingPoeRoute" @click="advanceSequentialWizard">{{ nextWizardAction }} {{ activeCarrierRoutePosition }} / {{ carrierRouteCount }} <ChevronRight class="h-4 w-4" /></DhButton>
       <DhButton v-else-if="!isEditing && step < 8 && ![1, 2, 5].includes(step)" :disabled="loadingRates || saving" @click="next">Continuar <ChevronRight class="h-4 w-4" /></DhButton>
+      <div v-else-if="viewOnly && isSavedDraft && (step === 8 || step === 9)" class="flex flex-wrap items-center justify-end gap-2">
+        <p v-if="saveButtonFeedback" class="text-xs font-semibold" role="status">{{ saveButtonFeedback }}</p>
+        <template v-if="canEditDraft">
+          <DhButton variant="secondary" :disabled="saveButtonWorking" @click="editCurrentRate"><Edit3 class="h-4 w-4" /> Editar tarifa</DhButton>
+          <DhButton :loading="saveButtonWorking" :disabled="saveButtonWorking || loadingExistingRate" @click="handleSaveRateClick()">Finalizar cotización</DhButton>
+        </template>
+        <p v-else class="text-xs font-semibold">Se requiere permiso de edición para finalizar la cotización.</p>
+      </div>
       <DhButton v-else-if="step === 9 && viewOnly && editingRate" @click="editCurrentRate"><Edit3 class="h-4 w-4" /> Editar tarifa</DhButton>
       <DhButton v-else-if="step === 8 && viewOnly && editingRate" @click="goToStep(9)">Vista completa <ChevronRight class="h-4 w-4" /></DhButton>
       <div v-else-if="step === 8" class="flex flex-wrap items-center justify-end gap-2">
@@ -10888,9 +10937,13 @@ onMounted(async () => {
         <DhButton v-if="linkedQuoteDuplicateSourceId" variant="secondary" :disabled="!canLinkDuplicateSource || saving" @click="openLinkedQuoteModal(linkedQuoteDuplicateSourceId)">
           Cliente aceptó otra QUO
         </DhButton>
-        <DhButton :disabled="saving || uploadingFinalBackups || saveButtonWorking" @click="handleSaveRateClick">
-          <Check class="h-4 w-4" /> {{ saving ? 'Procesando…' : pendingModificationDelivery ? 'Enviar revisión al vendedor' : isEditing ? 'Guardar tarifa' : 'Crear tarifa' }}
+        <DhButton v-if="canEditDraft" variant="secondary" :disabled="saving || uploadingFinalBackups || saveButtonWorking" @click="handleSaveRateClick(true)">
+          Guardar borrador
         </DhButton>
+        <DhButton v-if="!isSavedDraft || canEditDraft" :disabled="saving || uploadingFinalBackups || saveButtonWorking" @click="handleSaveRateClick()">
+          <Check class="h-4 w-4" /> {{ saving ? 'Procesando…' : pendingModificationDelivery ? 'Enviar revisión al vendedor' : isSavedDraft ? 'Finalizar cotización' : isEditing ? 'Guardar tarifa' : 'Crear tarifa' }}
+        </DhButton>
+        <p v-else class="text-xs font-semibold">Se requiere permiso de edición para guardar o finalizar el borrador.</p>
       </div>
       <span v-else class="text-xs font-bold text-[var(--dh-text-muted)]">Seleccione una alternativa para continuar</span>
     </div>
