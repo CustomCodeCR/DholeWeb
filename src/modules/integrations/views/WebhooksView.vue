@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Globe2, RefreshCcw, Plus, Pencil } from 'lucide-vue-next'
@@ -13,6 +14,8 @@ import { ApiError } from '@/core/api/apiErrorHandler'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+
+const toast = useToastStore()
 
 const { locale } = useI18n()
 const es = computed(() => locale.value.startsWith('es'))
@@ -132,10 +135,11 @@ async function saveCredentials() {
   try {
     await fetchClient<{ configured: boolean; revision: number }>(carrierRoot.value + '/credentials', { method: 'PUT', body })
     if (!disposed && canEditCarrierCredentials.value && id === credentialSequence) {
+      toast.success(tr('Credenciales de la naviera guardadas', 'Carrier credentials saved'))
       credentialsOpen.value = false; probe.value = null; await loadCarrier()
     }
-  } catch {
-    if (!disposed && canEditCarrierCredentials.value && id === credentialSequence) { credentialError.value = true; await loadCarrier() }
+  } catch (cause) {
+    if (!disposed && canEditCarrierCredentials.value && id === credentialSequence) { toast.backendError(cause, undefined, tr('No se pudieron guardar las credenciales de la naviera', 'Could not save carrier credentials')); credentialError.value = true; await loadCarrier() }
   } finally { if (id === credentialSequence) credentialSaving.value = false }
 }
 const receipt = ref('')
@@ -248,10 +252,11 @@ async function saveDraft() {
     const body = { provider: provider.value, product: product.value, authMethod: 'oauth2' }
     if (editing.value) await fetchClient<Row>(endpoint, { method: 'PUT', body })
     else await fetchClient<Row>(endpoint, { method: 'POST', body })
+    toast.success(toastText('actions.webhookSaved'))
     modalOpen.value = false
     if (page.value !== 1) page.value = 1
     else await load()
-  } catch { saveError.value = true }
+  } catch (cause) { saveError.value = true; toast.backendError(cause, undefined, toastText('actions.webhookSaveFailed')) }
   finally { saving.value = false }
 }
 type IssuedWebhookCredentials = { clientId: string; clientSecret: string; tokenPath: string; endpointPath: string; audience: string; sendBearerPrefix: boolean }
@@ -287,10 +292,12 @@ async function issueWebhookCredentials() {
   try {
     const result = await fetchClient<IssuedWebhookCredentials>(root + '/subscriptions/' + encodeURIComponent(row.id) + '/credentials', { method: 'POST' })
     if (disposed || !canIssueCredentials.value || seq !== webhookSequence) return
+    toast.success(tr('Credenciales del webhook generadas', 'Webhook credentials issued'))
     issuedWebhook.value = result
     webhookConfig.value = { ...row, credentialsConfigured: true }
     await load()
-  } catch {
+  } catch (cause) {
+    if (seq === webhookSequence && canIssueCredentials.value) toast.backendError(cause, undefined, tr('No se pudieron generar las credenciales del webhook', 'Could not issue webhook credentials'))
     if (seq === webhookSequence && canIssueCredentials.value) webhookError.value = tr('No se pudieron generar las credenciales. Consulta el estado antes de reintentar.', 'Could not issue credentials. Check status before retrying.')
   } finally { if (seq === webhookSequence) webhookBusy.value = false }
 }
@@ -303,9 +310,11 @@ async function toggleWebhook() {
     const next = await fetchClient<{ id: string; enabled: boolean }>(root + '/subscriptions/' + encodeURIComponent(row.id) + '/enabled', { method: 'PUT', body: { enabled: !row.enabled } })
     if (disposed || !canSetEnabled.value || seq !== webhookSequence) return
     webhookConfig.value = { ...row, enabled: next.enabled }
+    toast.success(next.enabled ? tr('Webhook activado', 'Webhook enabled') : tr('Webhook desactivado', 'Webhook disabled'))
     if (!next.enabled) issuedWebhook.value = null
     await load()
-  } catch {
+  } catch (cause) {
+    if (seq === webhookSequence && canSetEnabled.value) toast.backendError(cause, undefined, tr('No se pudo actualizar el webhook', 'Could not update the webhook'))
     if (seq === webhookSequence && canSetEnabled.value) webhookError.value = tr('No se pudo cambiar el estado. Verifica la recepción y los permisos.', 'Could not change status. Check ingress and permissions.')
   } finally { if (seq === webhookSequence) webhookBusy.value = false }
 }

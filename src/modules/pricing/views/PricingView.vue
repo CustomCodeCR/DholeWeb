@@ -36,7 +36,8 @@ import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { PricingService } from '@/core/services/pricingService'
 import { useAuthStore } from '@/core/stores/authStore'
 import { usePricingStore } from '@/core/stores/pricingStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { useViewShortcuts } from '@/core/composables/useViewShortcuts'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import type {
@@ -2160,6 +2161,7 @@ async function duplicateRate() {
   if (!selectedRate.value || !canCreateDirectManualRate.value) return
 
   duplicatingRate.value = true
+  const notice = toastStore.loading(toastText('actions.pricingDuplicating'))
   try {
     const saleAmount = duplicateRateForm.saleAmount.trim()
       ? toNumber(duplicateRateForm.saleAmount)
@@ -2173,12 +2175,14 @@ async function duplicateRate() {
       saleAmount,
     })
 
-    toastStore.success(t('pricing.messages.rateDuplicated'))
+    toastStore.update(notice, { type: 'success', title: t('pricing.messages.rateDuplicated') })
     duplicateRateModalOpen.value = false
     await loadRates()
     await openRateDrawer({ id: duplicatedRateId } as RateHeaderDto)
   } catch (error) {
-    toastStore.backendError(error, t('pricing.messages.rateDuplicateError'))
+    if (toastStore.items.some(item => item.id === notice && item.type === 'loading')) {
+      toastStore.update(notice, { type: 'error', title: t('pricing.messages.rateDuplicateError'), ...normalizeToastError(error) })
+    }
   } finally {
     duplicatingRate.value = false
   }

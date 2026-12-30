@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.44",
-  "ecosystemVersion": "7.47.44",
-  "releaseId": "DH-20261230-QUO-FINANCIAL-DETAIL-74744",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261230-QUO-FINANCIAL-DETAIL-74744"
+  "version": "7.47.45",
+  "ecosystemVersion": "7.47.45",
+  "releaseId": "DH-20261230-GLOBAL-TOAST-FEEDBACK-74745",
+  "releaseStatus": "draft-web-staging-pending",
+  "businessReleaseId": "DH-20261230-GLOBAL-TOAST-FEEDBACK-74745"
 }

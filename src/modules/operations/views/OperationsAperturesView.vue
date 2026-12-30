@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -10,6 +11,8 @@ import { DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ApertureRow, type CrmAccountOption, type OperationsAudit, type OperationsUser, type ValidationPair } from '../services/operationsApi'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
+
+const toast = useToastStore()
 
 const { t, locale } = useI18n()
 const auth = useAuthStore()
@@ -168,12 +171,13 @@ async function createOpening() {
   try {
     const created = await operationsApi.createAperture(opening.value)
     message.value = t('operations.validation.createdMessage', { idtra: created.idtra })
+    toast.success(message.value)
     showCreate.value = false
     page.value = 1
     await load()
     selectedId.value = created.id
     await loadDetail()
-  } catch (e) { report(e) }
+  } catch (e) { report(e); toast.backendError(e, undefined, toastText('actions.openingCreateFailed')) }
   finally { busy.value = false }
 }
 async function assign() {
@@ -182,8 +186,9 @@ async function assign() {
   try {
     await operationsApi.assign(selected.value.id)
     message.value = t('operations.validation.assignedMessage')
+    toast.success(message.value)
     await load()
-  } catch (e) { report(e) }
+  } catch (e) { report(e); toast.backendError(e, undefined, toastText('actions.apertureAssignFailed')) }
   finally { busy.value = false }
 }
 async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
@@ -198,8 +203,9 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
     message.value = decision === 'APPROVED'
       ? t('operations.validation.approvedMessage')
       : t('operations.validation.rejectedMessage')
+    toast.success(message.value)
     await load()
-  } catch (e) { report(e) }
+  } catch (e) { report(e); toast.backendError(e, undefined, toastText('actions.apertureDecisionFailed')) }
   finally { busy.value = false }
 }
 useOperationsCaseRealtime(selectedId, async (_id, reason) => {

@@ -25,7 +25,7 @@ import { crmAction, crmCreate, crmEnabled, crmError, crmList, crmPatch,
   crmRequest, crmUuid, crmPath, fromUtc, type CrmRow } from '../services/crmApi'
 import { crmSectionScope } from '../model/crmForms'
 import { crmDuplicateProspectAlert, rememberLocalDuplicateProspectAlert } from '../model/crmDuplicateProspect'
-import { useToastStore } from '@/core/stores/toastStore'
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { crmAgendaDays, crmAgendaRecordsForDay } from '../model/crmAgenda'
 import { crmAgendaClientName, crmAgendaExecutiveName, crmAgendaIdentityIds,
   type CrmAgendaIdentityLabels } from '../model/crmAgendaIdentity'
@@ -765,6 +765,7 @@ async function save() {
     const createdOrUpdated = edited.value
       ? await crmPatch<CrmRow>(model.value.resource, edited.value.id, body)
       : await crmCreate<CrmRow>(model.value.resource, body, pendingCreateKey.value)
+    toastStore.success(toastText('actions.crmSaved'))
     workspaceDraft.commit()
     showForm.value = false
     pendingCreateKey.value = crmUuid()
@@ -789,6 +790,7 @@ async function save() {
       toastStore.warning(duplicate.title, duplicate.message)
     } else {
       error.value = crmError(e)
+      toastStore.backendError(e, undefined, toastText('actions.crmSaveFailed'))
     }
   }
   finally { saving.value = false }
@@ -799,8 +801,9 @@ async function changeStage(item: CrmRow, stageId: string) {
     await crmAction('opportunities', item.id, 'move-stage', {
       expectedVersion: item.rowVersion, stageId, reason: 'Cambio en tablero CRM',
     })
+    toastStore.success(toastText('actions.crmStageMoved'))
     await load()
-  } catch (e) { error.value = crmError(e) }
+  } catch (e) { error.value = crmError(e); toastStore.backendError(e, undefined, toastText('actions.crmStageFailed')) }
 }
 const stages = computed(() => pipelineStages.value.filter(x => x.isActive !== false))
 const kanbanRows = (stageId: string) => rows.value.filter(x => x.stageId === stageId)

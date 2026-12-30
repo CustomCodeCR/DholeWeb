@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useResourceRealtime } from '@/core/realtime/useResourceRealtime'
 import { ArrowLeft, BriefcaseBusiness, Plus, ChevronDown, UsersRound, MapPin,
@@ -40,6 +41,8 @@ import { hasCrmCalendarAdministratorRole } from '../model/crmCalendarAdministrat
 import { useI18n } from 'vue-i18n'
 import { crmEnabled, crmError, crmGet, crmPath, crmRequest, crmHaciendaRequest,
   crmUuid, toUtc, fromUtc, type CrmRow } from '../services/crmApi'
+
+const toast = useToastStore()
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -795,6 +798,11 @@ async function perform(action: string, body: unknown, scope: string, path?: stri
     await crmRequest(path ?? crmPath(section.value, id.value, action), 'POST', body, crmUuid())
     await load()
     success.value = t('crm.saved')
+    const labels: Record<string, string> = {
+      cancel: 'crmCancelled', close: 'crmOpportunityClosed', complete: 'crmAgendaComplete',
+      reschedule: 'crmAgendaRescheduled', 'move-stage': 'crmStageMoved',
+    }
+    toast.success(toastText('actions.' + (labels[action] ?? 'crmSaved')))
   } catch (cause) {
     if (section.value === 'activities' && action === 'complete') {
       // A completion can already be persisted (another tab/session) even if this request failed.
@@ -806,6 +814,7 @@ async function perform(action: string, body: unknown, scope: string, path?: stri
           : message
       }
     } else error.value = crmError(cause)
+    if (error.value) toast.backendError(cause, undefined, toastText('actions.crmActionFailed'))
   }
   finally { saving.value = false }
 }
@@ -935,7 +944,8 @@ async function reassignExecutive() {
     showExecutiveDrawer.value = false
     await load()
     success.value = t('crm.saved')
-  } catch (e) { error.value = crmError(e) }
+    toast.success(toastText('actions.crmExecutiveChanged'))
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmActionFailed')) }
   finally { saving.value = false }
 }
 function version() { return Number(record.value?.rowVersion ?? 0) }
@@ -948,8 +958,8 @@ async function createRelation(tab: string, body: unknown, requiredScope: string)
     pendingCreateKeys.set(fingerprint, key)
     await crmRequest(endpoint(tab), 'POST', body, key)
     pendingCreateKeys.delete(fingerprint)
-    await loadRelation(); success.value = t('crm.saved'); showRelationForm.value = false
-  } catch (e) { error.value = crmError(e) }
+    await loadRelation(); success.value = t('crm.saved'); toast.success(toastText('actions.' + (tab === 'rate-requests' ? 'crmRequestCreated' : tab === 'quotes' ? 'crmQuoteLinked' : 'crmRelationCreated'))); showRelationForm.value = false
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmActionFailed')) }
   finally { saving.value = false }
 }
 function onLinkedContactSaved() {
@@ -1233,7 +1243,8 @@ async function actOnChild(item: CrmRow, action: string, required: string, body: 
     drafts.operationId = crmUuid()
     await loadRelation()
     success.value = t('crm.saved')
-  } catch (e) { error.value = crmError(e) }
+    toast.success(toastText('actions.crmSaved'))
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmActionFailed')) }
   finally { saving.value = false }
 }
 function savePolicy() {

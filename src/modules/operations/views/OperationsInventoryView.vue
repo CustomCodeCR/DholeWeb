@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Boxes, RefreshCw } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
@@ -10,6 +11,8 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { StorageService } from '@/core/services/storageService'
 import { operationsApi, type InventoryDetail, type InventoryRow, type InventoryMovement, type DestinationOption } from '../services/operationsApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
+
+const toast = useToastStore()
 const auth=useAuthStore()
 const canRead=computed(()=>auth.hasScope('operations.inventory.read')&&auth.hasScope('operations.case.read'))
 const canWrite=computed(()=>canRead.value&&auth.hasScope('operations.inventory.write'))
@@ -91,11 +94,12 @@ async function save(){
       else if(mode==='reconcile'&&countId)await operationsApi.inventoryReconcile(id,countId,{expectedVersion:version,documentId:uploaded.value||'00000000-0000-0000-0000-000000000000',resolution:reason.value})
       if(!current())return
     }
+    toast.success(toastText('actions.inventorySaved'))
     resetAction();await load()
-  }catch{if(!disposed&&actor===auth.userId){error.value='No fue posible guardar. Verifique evidencia, permisos, versión y existencias.';await load()}}
+  }catch(cause){if(!disposed&&actor===auth.userId){error.value='No fue posible guardar. Verifique evidencia, permisos, versión y existencias.';toast.backendError(cause, error.value, toastText('actions.inventorySaveFailed'));await load()}}
   finally{busy.value=false}
 }
-async function download(fileId:string,name:string){try{await StorageService.downloadOperationsDocument(selected.value,fileId,name)}catch{error.value='No se pudo descargar el documento autorizado.'}}
+async function download(fileId:string,name:string){try{await StorageService.downloadOperationsDocument(selected.value,fileId,name);toast.success(toastText('actions.documentDownload'))}catch(cause){toast.backendError(cause, undefined, toastText('actions.documentDownloadFailed'));error.value='No se pudo descargar el documento autorizado.'}}
 watch([country,page,size],()=>{void load()})
 watch(createCountry,()=>{if(action.value==='create')void loadWarehouses()})
 watch([()=>auth.userId,canRead],()=>{++sequence;++catalogSequence;resetAction();selected.value='';detail.value=null;rows.value=[];total.value=0;void load()},{immediate:true})

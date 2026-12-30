@@ -27,6 +27,7 @@ const modalStore = useModalStore()
 const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
+const listError = ref('')
 const creating = ref(false)
 const messages = ref<NotificationMessageDto[]>([])
 const templates = ref<NotificationTemplateDto[]>([])
@@ -82,6 +83,7 @@ const templateOptions = computed(() => [
 async function load() {
   if (disposed) return
   const revision = ++listRevision
+  listError.value = ''
   const recipient = historyRecipient.value.trim()
   const entityType = historyEntityType.value.trim()
   const entityId = historyEntityId.value.trim()
@@ -99,10 +101,10 @@ async function load() {
     if (disposed || revision !== listRevision) return
     messages.value = response.items
     total.value = response.totalCount ?? response.items.length
-  } catch (error) {
+  } catch {
     if (!disposed && revision === listRevision) {
       messages.value = []; total.value = 0
-      toast.backendError(error, t('notifications.toasts.loadError'))
+      listError.value = t('notifications.toasts.loadError')
     }
   } finally { if (revision === listRevision) loading.value = false }
 }
@@ -147,7 +149,7 @@ async function createNotification() {
 
   creating.value = true
   try {
-    await NotificationsService.createMessage({
+    const message = await NotificationsService.createMessage({
       notificationType: form.value.notificationType.trim(), templateCode: form.value.templateCode || null, channel: form.value.channel,
       entityType: form.value.entityType || null, entityId: form.value.entityId || null, subject: form.value.subject || null,
       body: form.value.body || null, payloadJson: form.value.payloadJson || '{}',
@@ -155,7 +157,8 @@ async function createNotification() {
       maxAttempts: Math.min(20, Math.max(1, Number(form.value.maxAttempts) || 3)),
       recipients: [{ userId: form.value.channel === 'System' && isGuid(form.value.recipientAddress) ? form.value.recipientAddress : null, address: form.value.recipientAddress.trim(), displayName: form.value.recipientName || null }],
     })
-    toast.success(t('notifications.toasts.createdTitle'), t('notifications.toasts.createdMessage'))
+    if (message.status === 'Sent') toast.success(t('toast.actions.notificationSent'))
+    else toast.info(t('toast.actions.notificationQueued'))
     createOpen.value = false
     page.value = 1
     await load()
@@ -254,7 +257,8 @@ onMounted(async () => { await Promise.all([load(), loadTemplates()]) })
       <p v-if="canViewHistory" class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('notifications.filters.historyHelp') }}</p>
     </section>
 
-    <DhEmptyState v-if="!loading && messages.length === 0" :icon="Bell" :title="t('notifications.emptyTitle')" :description="t('notifications.emptyDescription')" :action-label="canCreate ? t('notifications.create.button') : undefined" @action="openCreate" />
+    <p v-if="listError" role="alert" class="text-sm text-[var(--dh-feedback-error)]">{{ listError }}</p>
+    <DhEmptyState v-else-if="!loading && messages.length === 0" :icon="Bell" :title="t('notifications.emptyTitle')" :description="t('notifications.emptyDescription')" :action-label="canCreate ? t('notifications.create.button') : undefined" @action="openCreate" />
 
     <div v-else class="grid gap-3">
       <article v-for="message in messages" :key="message.id" class="dh-glass dh-liquid rounded-[28px] p-4 sm:p-5">

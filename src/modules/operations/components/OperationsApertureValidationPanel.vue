@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { routingReviewMessage } from '../utils/routingContract'
 import { operationsLabel } from '../utils/caseOverview'
@@ -9,6 +10,8 @@ import { DhBadge, DhButton, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness, type CollaborationTask } from '../services/operationsApi'
+
+const toast = useToastStore()
 
 const props = defineProps<{ caseId: string; version?: number; approvalRevision?: number; checklistTasks?: CollaborationTask[] }>()
 const emit = defineEmits<{ updated: []; approved: [assigned: boolean] }>()
@@ -100,9 +103,11 @@ async function assign() {
   error.value = ''
   try {
     await operationsApi.assign(props.caseId)
+    toast.success(toastText('actions.validationAssigned'))
     await load()
     emit('updated')
   } catch (cause) {
+    toast.backendError(cause, undefined, toastText('actions.apertureAssignFailed'))
     error.value = cause instanceof Error ? cause.message : 'No se pudo asignar la validación.'
   } finally { busy.value = false }
 }
@@ -125,9 +130,11 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
       if (result.status !== 'APPROVED' && result.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
       ++sequence
       pair.value = null
+      toast.success(toastText('actions.openingApproved'))
       emit('approved', result.assigned === true)
       return
     }
+    toast.success(toastText('actions.openingReturned'))
     await load()
     emit('updated')
   } catch (cause) {
@@ -137,6 +144,7 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
       emit('updated')
     }
     error.value = message
+    toast.backendError(cause, message, toastText('actions.apertureDecisionFailed'))
   } finally { busy.value = false }
 }
 function decisionError(cause: unknown): string {

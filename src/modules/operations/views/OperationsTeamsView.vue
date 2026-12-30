@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UsersRound, RefreshCw, UserCheck, ShieldCheck, UserRoundPlus, Clock3, Layers3, Pencil, UserMinus, Settings2 } from 'lucide-vue-next'
@@ -11,6 +12,8 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { operationsApi, type OperationsAudit, type OperationsTeam, type OperationsUser, type OperationsMember } from '../services/operationsApi'
+
+const toast = useToastStore()
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -374,10 +377,11 @@ async function saveMember() {
       })
       success.value = t('operations.assignedBatch', { count: result.assigned })
     }
+    toast.success(success.value)
     editor.value = null
     clearForm()
     await Promise.all([reload(), searchUsers()])
-  } catch (value) { fail(value) }
+  } catch (value) { fail(value); toast.backendError(value, undefined, toastText('actions.teamAssignFailed')) }
   finally { busy.value = false }
 }
 function clearGroupForm() {
@@ -400,8 +404,9 @@ async function saveOrganizationMembers() {
     })
     if (selectedGroup.value?.id === groupId) { clearGroupForm(); editor.value = null }
     success.value = t('operations.organizationAssigned', { count: result.assigned, skipped: result.skippedExisting })
+    toast.success(success.value)
     await Promise.all([reload(), searchUsers()])
-  } catch (value) { fail(value) }
+  } catch (value) { fail(value); toast.backendError(value, undefined, toastText('actions.teamBatchFailed')) }
   finally { busy.value = false }
 }
 async function removeMember(userId: string) {
@@ -420,7 +425,8 @@ async function removeMember(userId: string) {
     if (memberId.value === userId) { clearForm(); editor.value = null }
     await reload()
     success.value = t('operations.removed')
-  } catch (value) { fail(value) }
+    toast.success(success.value)
+  } catch (value) { fail(value); toast.backendError(value, undefined, toastText('actions.teamRemoveFailed')) }
   finally { busy.value = false }
 }
 async function toggleTeam() {
@@ -431,7 +437,8 @@ async function toggleTeam() {
     await operationsApi.setTeamActive(selected.value.id, !selected.value.isActive)
     await reload()
     success.value = t('operations.updated')
-  } catch (value) { fail(value) }
+    toast.success(success.value)
+  } catch (value) { fail(value); toast.backendError(value, undefined, toastText('actions.teamStatusFailed')) }
   finally { busy.value = false }
 }
 async function initialize() {

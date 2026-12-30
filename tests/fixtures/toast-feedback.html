@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feedback de acciones de DholeWeb</title></head>
+<body><div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import { createPinia } from 'pinia'
+import { i18n } from '/src/core/i18n/index.ts'
+import { useToastStore } from '/src/core/stores/toastStore.ts'
+import { ApiError } from '/src/core/api/apiErrorHandler.ts'
+import DhToastContainer from '/src/shared/components/containers/DhToastContainer.vue'
+import DhModal from '/src/shared/components/organisms/DhModal.vue'
+import '/src/assets/main.css'
+
+const scenario = new URLSearchParams(location.search)
+document.documentElement.classList.toggle('dark', scenario.get('theme') === 'dark')
+i18n.global.locale.value = scenario.get('locale') || 'es'
+createApp({
+  setup() {
+    const toast = useToastStore()
+    const modal = ref(true)
+    const actionable = scenario.get('set') === 'actions'
+    const labels = i18n.global.locale.value === 'en'
+      ? { title: 'Operations · Itinerary', dialog: 'Confirm departure', reference: 'Booking reference', save: 'Save changes', loading: 'Registering documents…', info: 'Request queued for Pricing', created: 'Opening created', open: 'Open case', warning: 'Pending validation', todo: 'Complete the destination checklist.', linked: 'Case opened' }
+      : { title: 'Operaciones · Itinerario', dialog: 'Confirmar zarpe', reference: 'Referencia de booking', save: 'Guardar cambios', loading: 'Registrando documentos…', info: 'Solicitud en cola para Pricing', created: 'Apertura creada', open: 'Abrir expediente', warning: 'Validación pendiente', todo: 'Completa el checklist de Destino.', linked: 'Expediente abierto' }
+
+    function show() {
+      if (actionable) {
+        toast.loading(labels.loading)
+        toast.info(labels.info)
+        toast.show({ title: labels.created, type: 'success', action: { label: labels.open, run: () => { toast.info(labels.linked) } } })
+      } else {
+        toast.success(i18n.global.locale.value === 'en' ? 'Itinerary saved' : 'Itinerario guardado')
+        toast.warning(labels.warning, labels.todo)
+        toast.backendError(new ApiError('Technical details', '/mock', 'PATCH', 409, undefined, { traceId: '45ecea1eacbb4046a8eb6242b71f01b0' }))
+      }
+    }
+    return () => [
+      h('main', { class: 'mx-auto max-w-5xl p-8' }, [
+        h('h1', { class: 'text-2xl font-semibold' }, labels.title),
+        h('section', { class: 'mt-6 rounded-[var(--dh-radius-sm)] border border-[var(--dh-border)] bg-[var(--dh-card-solid)] p-4' }, 'IDTRA 28419 · MOIN → MANZANILLO'),
+      ]),
+      h(DhModal, { open: modal.value, title: labels.dialog, priority: true, surface: 'solid', onClose: () => { modal.value = false } }, () =>
+        h('form', { onSubmit: event => { event.preventDefault(); show() } }, [
+          h('label', { class: 'block text-sm font-medium', for: 'booking' }, labels.reference),
+          h('input', { id: 'booking', class: 'my-3 w-full rounded-xl border border-[var(--dh-border-strong)] p-2 text-sm', value: 'BK-28419' }),
+          h('button', { class: 'rounded-xl bg-[var(--dh-primary)] px-4 py-2 text-sm text-white', type: 'submit' }, labels.save),
+        ]),
+      ),
+      h(DhToastContainer),
+    ]
+  },
+}).use(createPinia()).use(i18n).mount('#app')
+</script>
+</body></html>

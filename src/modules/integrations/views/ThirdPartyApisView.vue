@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -14,6 +15,8 @@ import DhInput from '@/shared/components/atoms/DhInput.vue'
 import DhTextarea from '@/shared/components/atoms/DhTextarea.vue'
 import DhMultiSelect from '@/shared/components/atoms/DhMultiSelect.vue'
 import DhModal from '@/shared/components/organisms/DhModal.vue'
+
+const toast = useToastStore()
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 type Mapping = { public: string; internal: string; required: boolean }
@@ -527,8 +530,9 @@ async function saveKeyLinks() {
     editingKeyId.value = ''
     keyEndpointIds.value = []
     await loadRegistryKeys()
+    toast.success(toastText('actions.thirdPartyKeyLinks'))
     notice.value = 'Vínculos guardados. La clave solo puede utilizar las APIs seleccionadas cuando estén publicadas.'
-  } catch (e) { error.value = e instanceof Error ? e.message : 'No se pudieron vincular las APIs.' }
+  } catch (e) { toast.backendError(e, undefined, toastText('actions.thirdPartyKeyLinksFailed')); error.value = e instanceof Error ? e.message : 'No se pudieron vincular las APIs.' }
   finally { keyBusy.value = false }
 }
 async function createStandaloneKey() {
@@ -553,8 +557,9 @@ async function createStandaloneKey() {
     keyLabel.value = ''
     secretModal.value = true
     await loadRegistryKeys()
+    toast.success(toastText('actions.thirdPartyKey'))
     notice.value = 'Clave generada sin APIs vinculadas. Elegí las autorizaciones de esta clave.'
-  } catch (e) { error.value = e instanceof Error ? e.message : 'No se pudo generar la clave.' }
+  } catch (e) { toast.backendError(e, undefined, toastText('actions.thirdPartyKeyFailed')); error.value = e instanceof Error ? e.message : 'No se pudo generar la clave.' }
   finally { keyBusy.value = false }
 }
 async function previewApi() {
@@ -855,9 +860,10 @@ async function save() {
     if (!can(d.id ? S.edit : S.create)) return
     draft.value = created
     await load()
+    toast.success(toastText('actions.thirdPartyDraft'))
     step.value = 3
     notice.value = 'Ruta guardada como borrador. Podés publicarla cuando su acceso interno esté configurado.'
-  } catch (e) { error.value = e instanceof Error ? e.message : 'No fue posible guardar la API.' }
+  } catch (e) { toast.backendError(e, undefined, toastText('actions.thirdPartyDraftFailed')); error.value = e instanceof Error ? e.message : 'No fue posible guardar la API.' }
   finally { saving.value = false }
 }
 async function toggle(row: PublishedEndpoint) {
@@ -876,8 +882,9 @@ async function toggle(row: PublishedEndpoint) {
     const updated = endpoints.value.find(x => x.id === row.id)
     if (updated && draft.value.id === row.id) draft.value = cloneEndpoint(updated)
     if (row.enabled) resetApiTest()
+    toast.success(row.enabled ? toastText('actions.thirdPartyDisabled') : toastText('actions.thirdPartyEnabled'))
     notice.value = row.enabled ? 'API desactivada. Se conservaron las vinculaciones de sus claves.' : 'API publicada. Ahora vinculá una API Key desde la pestaña de credenciales.'
-  } catch (e) { error.value = e instanceof Error ? e.message : 'No se pudo cambiar el estado.' }
+  } catch (e) { toast.backendError(e, undefined, toastText('actions.thirdPartyToggleFailed')); error.value = e instanceof Error ? e.message : 'No se pudo cambiar el estado.' }
   finally { saving.value = false }
 }
 async function revoke() {
@@ -888,9 +895,10 @@ async function revoke() {
   error.value = ''
   try {
     await fetchClient(root + '/keys/' + encodeURIComponent(key.id), { method: 'DELETE' })
+    toast.success(toastText('actions.thirdPartyRevoked'))
     notice.value = 'Clave revocada.'
     await loadRegistryKeys()
-  } catch (e) { error.value = e instanceof Error ? e.message : 'No fue posible revocar la clave.' }
+  } catch (e) { toast.backendError(e, undefined, toastText('actions.thirdPartyRevokeFailed')); error.value = e instanceof Error ? e.message : 'No fue posible revocar la clave.' }
 }
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); notice.value = 'Copiado al portapapeles.' }

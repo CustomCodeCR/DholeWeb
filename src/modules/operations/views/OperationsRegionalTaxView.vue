@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { Receipt, RefreshCw } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
@@ -8,6 +9,8 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { StorageService } from '@/core/services/storageService'
 import { operationsApi, type RegionalTaxRow } from '../services/operationsApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
+
+const toast = useToastStore()
 const auth=useAuthStore()
 const allowed=computed(()=>auth.hasScope('operations.finance.manage')&&auth.hasScope('operations.closure.financial.approve'))
 const rows=ref<RegionalTaxRow[]>([]), search=ref(''),page=ref(1),total=ref(0),loading=ref(false),busy=ref(false),error=ref('')
@@ -25,8 +28,8 @@ async function load(){
 }
 function open(row:RegionalTaxRow){selected.value=row;paidAt.value='';reference.value='';documentId.value='';stale.value=false;error.value=''}
 function close(){selected.value=null;paidAt.value='';reference.value='';documentId.value='';stale.value=false}
-async function download(){const row=selected.value,d=row?.documents.find(x=>x.value===documentId.value);if(!row||!d?.fileId)return;try{await StorageService.downloadOperationsDocument(row.stageId,d.fileId,d.label)}catch{error.value='No fue posible descargar el comprobante.'}}
-async function confirm(){const row=selected.value;if(!row||!allowed.value||!row.canConfirm||busy.value||stale.value||!paidAt.value||!reference.value.trim()||!documentId.value)return;busy.value=true;error.value='';try{await operationsApi.regionalTaxConfirm(row,{paidAt:paidAt.value,paymentReference:reference.value.trim(),documentId:documentId.value});close();await load()}catch{error.value='No se confirmó el pago. Verifica la evidencia y actualiza las versiones del expediente.';stale.value=true}finally{busy.value=false}}
+async function download(){const row=selected.value,d=row?.documents.find(x=>x.value===documentId.value);if(!row||!d?.fileId)return;try{await StorageService.downloadOperationsDocument(row.stageId,d.fileId,d.label);toast.success(toastText('actions.documentDownload'))}catch(cause){toast.backendError(cause, undefined, toastText('actions.documentDownloadFailed'));error.value='No fue posible descargar el comprobante.'}}
+async function confirm(){const row=selected.value;if(!row||!allowed.value||!row.canConfirm||busy.value||stale.value||!paidAt.value||!reference.value.trim()||!documentId.value)return;busy.value=true;error.value='';try{await operationsApi.regionalTaxConfirm(row,{paidAt:paidAt.value,paymentReference:reference.value.trim(),documentId:documentId.value});toast.success(toastText('actions.taxPaymentConfirmed'));close();await load()}catch(cause){toast.backendError(cause, undefined, toastText('actions.taxPaymentFailed'));error.value='No se confirmó el pago. Verifica la evidencia y actualiza las versiones del expediente.';stale.value=true}finally{busy.value=false}}
 watch(page,()=>void load())
 watch([()=>auth.userId,allowed],()=>{++sequence;close();rows.value=[];total.value=0;void load()},{immediate:true})
 useOperationsDashboardRealtime(()=>{if(!busy.value)return load();stale.value=true})

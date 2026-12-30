@@ -17,6 +17,10 @@
   --dh-shell-strong: rgb(255 255 255 / 0.58);
   --dh-card: rgb(255 255 255 / 0.42);
   --dh-card-solid: #ffffff;
+  --dh-feedback-success: #257452;
+  --dh-feedback-error: #ad3c35;
+  --dh-feedback-warning: #8c580f;
+  --dh-feedback-info: #356384;
   --dh-card-hover: rgb(255 255 255 / 0.62);
   --dh-input: rgb(255 255 255 / 0.48);
   --dh-surface: rgb(255 255 255 / 0.36);
@@ -62,6 +66,10 @@
   --dh-shell-strong: rgb(24 24 28 / 0.60);
   --dh-card: rgb(255 255 255 / 0.085);
   --dh-card-solid: #18181b;
+  --dh-feedback-success: #80cba5;
+  --dh-feedback-error: #f0a39c;
+  --dh-feedback-warning: #e7be76;
+  --dh-feedback-info: #a1c6e5;
   --dh-card-hover: rgb(255 255 255 / 0.15);
   --dh-input: rgb(255 255 255 / 0.10);
   --dh-surface: rgb(255 255 255 / 0.065);

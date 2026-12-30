@@ -188,8 +188,9 @@ async function submit() {
 
   saving.value = true
   try {
-    await NotificationsService.createMessage(payload)
-    toast.success(t('notifications.toasts.createdTitle'), t('notifications.toasts.createdMessage'))
+    const message = await NotificationsService.createMessage(payload)
+    if (message.status === 'Sent') toast.success(t('toast.actions.notificationSent'))
+    else toast.info(t('toast.actions.notificationQueued'))
     await router.push('/monitoring/notifications')
   } catch (error) {
     toast.backendError(error, t('notifications.toasts.createError'))

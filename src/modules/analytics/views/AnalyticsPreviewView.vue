@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Chart from 'chart.js/auto'
@@ -13,6 +14,8 @@ import { createUuid } from '@/core/utils/id'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, duplicateWidget, duplicateDashboard, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery } from '../services/analyticsApi'
 import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, filterOperators, filterNeedsValue, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
+
+const toast = useToastStore()
 const {t,locale}=useI18n()
 const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
@@ -62,14 +65,14 @@ async function openWorkspace(){
   catch{if(seq===identity)error.value=t('analyticsBuilder.loadError')}
   finally{if(seq===identity)loading.value=false}
 }
-async function save(){
+async function save(feedback = false){
   clearTimer()
   if(!canSaveWorkspace.value||saving.value||!dirty.value||conflict.value||invalid.value)return
   const seq=identity,edit=editGeneration
   const doc=JSON.parse(JSON.stringify(workspace.value.document)) as Workspace['document']
   saving.value=true;error.value=''
-  try{const result=await saveWorkspace(workspace.value.revision,doc);if(seq!==identity)return;workspace.value.revision=result.revision;if(edit===editGeneration)dirty.value=false}
-  catch(e){if(seq!==identity)return;const status=(e as {status?:number;statusCode?:number})?.status??(e as {statusCode?:number})?.statusCode;conflict.value=status===409;error.value=t(conflict.value?'analyticsBuilder.conflict':'analyticsBuilder.saveError')}
+  try{const result=await saveWorkspace(workspace.value.revision,doc);if(seq!==identity)return;workspace.value.revision=result.revision;if(edit===editGeneration)dirty.value=false;if(feedback)toast.success(toastText('actions.analyticsSaved'))}
+  catch(e){if(seq!==identity)return;const status=(e as {status?:number;statusCode?:number})?.status??(e as {statusCode?:number})?.statusCode;conflict.value=status===409;error.value=t(conflict.value?'analyticsBuilder.conflict':'analyticsBuilder.saveError');if(feedback)toast.backendError(e, error.value, toastText('actions.analyticsFailed'))}
   finally{if(seq===identity){saving.value=false;if(dirty.value&&!error.value&&!conflict.value)timer=setTimeout(()=>{void save()},700)}}
 }
 function createDashboard(){
@@ -219,7 +222,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
       <template #actions>
         <DhButton :label="t('analyticsBuilder.newDashboard')" :icon="Plus" :disabled="!canCreate" @click="createDashboard"/>
         <DhButton v-if="dashboard&&canEdit" :label="t(editing?'analyticsBuilder.viewMode':'analyticsBuilder.editMode')" variant="secondary" @click="editing=!editing;inspectorId=null"/>
-        <DhButton :label="t('analyticsBuilder.save')" :icon="Save" variant="secondary" :disabled="!dirty||conflict||invalid" :loading="saving" @click="save"/>
+        <DhButton :label="t('analyticsBuilder.save')" :icon="Save" variant="secondary" :disabled="!dirty||conflict||invalid" :loading="saving" @click="save(true)"/>
         <DhButton :label="t('common.refresh')" :icon="RefreshCw" variant="secondary" :loading="dataBusy" @click="refreshData"/>
       </template>
     </DhPageHeader>

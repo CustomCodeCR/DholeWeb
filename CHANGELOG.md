@@ -1,3 +1,7 @@
+## [7.47.45] - 2026-12-30
+
+- Rediseña el proveedor de toast de DholeWeb, normaliza los errores de acciones y amplía el feedback contextual.
+
 ## [7.47.44] - 2026-12-30
 
 - Muestra el detalle financiero de la alternativa y revisión de QUO vinculadas al IDTRA.
