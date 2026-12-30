@@ -231,6 +231,10 @@ const lclWeightCbm = computed(() =>
     : cargoBillingWeightKg() / Math.max(1, consolidatedKgPerCbm.value),
 )
 const lclChargeableCbm = computed(() => {
+  if (!isMiamiLcl.value && !isAirLcl.value && (operationsLclVolume.value || viewingOperationsLclRevision.value)) {
+    const calculated = cargoBillingVolumeCbm()
+    return calculated > 0 ? Math.max(1, calculated) : 0
+  }
   if (cargoMeasurements.value.chargeableVolumeCbm != null) {
     const manual = cargoMeasurements.value.chargeableVolumeCbm
     return isMiamiLcl.value || isAirLcl.value ? manual : Math.max(1, manual)
