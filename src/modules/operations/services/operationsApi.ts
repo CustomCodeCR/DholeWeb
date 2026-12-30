@@ -864,7 +864,7 @@ export const operationsApi = {
   pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false, manage = false) =>
     request<PricingIdtraCandidate[]>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}), ...(manage ? { manage: 'true' } : {}) })),
   verifyPricingIdtra: (accountId: string, modality: string, q: string, rateId: string) =>
-    request<{ state: string; candidate?: PricingIdtraCandidate }>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, rateId, verify: 'true' })),
+    request<{ state: string; identityStatus?: string; candidate?: PricingIdtraCandidate }>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, rateId, verify: 'true' })),
   changeAcceptedQuoteLink: (caseId: string, rateId: string, expectedVersion: number, unlink = false, reconcile = false) =>
     request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST',
       { rateId, expectedVersion, individual: true, unlink, reconcile }),
