@@ -251,7 +251,7 @@ onUnmounted(() => { ++listRead; ++detailRead; clearTimeout(filterTimer); clearTi
         <DhSelect v-model="statusFilter" :options="statusOptions" placeholder="" />
       </div>
       <DhDataTable :sticky-actions="false" :columns="columns" :rows="filteredRows" :loading="loading" :empty-text="t('operations.validation.noCases')" @row-click="choose($event.id)">
-        <template #cell-idtra="{ row }"><strong class="text-[var(--dh-text)]">{{ row.idtra }}</strong></template>
+        <template #cell-idtra="{ row }"><strong class="text-[var(--dh-text)]">{{ row.idtra }}</strong> <DhBadge v-if="row.isUrgent" variant="danger">CARGA URGENTE</DhBadge></template>
         <template #cell-apertureType="{ row }"><DhBadge :variant="row.apertureType === 'AUTOMATIC' ? 'primary' : 'neutral'">{{ row.apertureType === 'AUTOMATIC' ? 'Pricing' : 'Manual' }}</DhBadge></template>
         <template #cell-sourceQuoteId="{ row }"><RouterLink v-if="row.sourceQuoteId" :to="`/pricing/rates/${row.sourceQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>Ver QUO</RouterLink><span v-else class="text-[var(--dh-text-muted)]">Sin QUO</span></template>
         <template #cell-modalityCode="{ row }"><DhBadge variant="neutral">{{ row.modalityCode }}</DhBadge></template>
