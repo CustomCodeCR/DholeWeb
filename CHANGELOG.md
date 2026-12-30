@@ -1,3 +1,7 @@
+## [7.47.39] - 2026-12-30
+
+- Usa las medidas operativas confirmadas y el volumen cobrable persistido en revisiones LCL.
+
 ## [7.47.38] - 2026-12-30
 
 - Actualiza la confirmación QUO–IDTRA y permite verificar solicitudes pendientes desde el expediente.
