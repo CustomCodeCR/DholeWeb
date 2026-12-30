@@ -10,7 +10,7 @@ import DhToastContainer from '../../src/shared/components/containers/DhToastCont
 import DhModalContainer from '../../src/shared/components/containers/DhModalContainer.vue'
 import { useToastStore } from '../../src/core/stores/toastStore'
 import { useModalStore } from '../../src/core/stores/modalStore'
-import { ApiError, NetworkError } from '../../src/core/api/apiErrorHandler'
+import { getApiErrorMessage, handleApiResponse, NetworkError } from '../../src/core/api/apiErrorHandler'
 import { originPlanningFeedback, originPlanningFailure } from '../../src/modules/operations/utils/originPlanningFeedback'
 const toast = useToastStore()
 const modal = useModalStore()
@@ -105,13 +105,20 @@ onMounted(async()=>{
   expect(timeline[0].textContent.includes('Alajuela, Costa Rica')&&timeline[2].textContent.includes('Ciudad de Guatemala'),'timeline locations')
   expect(document.documentElement.scrollWidth<=window.innerWidth+2,'horizontal overflow')
   for (const item of toast.items) toast.remove(item.id)
+  async function httpFailure(status, code) {
+    try {
+      await handleApiResponse(Response.json({code,message:'Detalle de la respuesta'},{status}), '/origin/planning', 'POST')
+    } catch (cause) {
+      return originPlanningFailure(cause, getApiErrorMessage(cause))
+    }
+    throw Error('expected failure')
+  }
   const feedbacks = [
     [originPlanningFeedback(), 'success', 'Cambios guardados correctamente.'],
     [originPlanningFeedback(['ONWARD_SCOPE_UNRESOLVED']), 'warning', 'pendientes de completar'],
-    ...[400, 409, 500, 502].map(status => [originPlanningFailure(
-      new ApiError('Respuesta', '/origin/planning', 'POST', status, status === 409 ? 'ROUTING_PLAN_REVIEW_REQUIRED' : undefined),
-      'Detalle de la respuesta'), 'error', 'Detalle de la respuesta']),
-    [originPlanningFailure(new ApiError('Conflicto', '/origin/planning', 'POST', 409, 'OPERATIONS_CASE_VERSION_CONFLICT'), ''), 'warning', 'otro usuario'],
+    ...await Promise.all([400, 409, 500, 502].map(async status =>
+      [await httpFailure(status, status === 409 ? 'ROUTING_PLAN_REVIEW_REQUIRED' : undefined), 'error', 'Detalle de la respuesta'])),
+    [await httpFailure(409, 'OPERATIONS_CASE_VERSION_CONFLICT'), 'warning', 'otro usuario'],
     [originPlanningFailure(new NetworkError('/origin/planning', 'POST', new Error('offline')), ''), 'error', 'Tus cambios permanecen'],
     [{type:'info',title:'Solicitud en cola'}, 'info', 'Solicitud en cola'],
   ]
