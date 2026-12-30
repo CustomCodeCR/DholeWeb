@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-test('real routing panel: repeated HUBs, transfer, command versions, stale preview, desktop/mobile and themes', {timeout:120000}, async()=>{
+test('real routing panel: repeated HUBs, transfer, command versions, stale preview, desktop/mobile, themes and operation toasts', {timeout:120000}, async()=>{
   const view=readFileSync('src/modules/operations/views/OperationsCaseDetailView.vue','utf8')
   const from=view.indexOf('      <DhCard v-if="routingViewAllowed &&')
   const to=view.indexOf('      <DhTabs :model-value="selectedRoutingId || selectedTab"',from)
@@ -24,8 +24,8 @@ test('real routing panel: repeated HUBs, transfer, command versions, stale previ
   const filename = `routing7380-generated-${process.pid}`
   const base = `tests/fixtures/${filename}`
   const fixtureScript=readFileSync('tests/fixtures/routing7380-script.txt','utf8')
-  writeFileSync(base+'.vue','<script setup lang="ts">\n'+fixtureScript+'\n</script>\n<template><main class="p-3">'+panel+'</main></template>')
-  writeFileSync(base+'.html',`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body data-result="pending"><div id="app"></div><script type="module">import {createApp} from "vue"; import {createI18n} from "vue-i18n"; import App from "./${filename}.vue"; import "../../src/assets/main.css"; import "../../src/assets/responsive-polish.css"; createApp(App).use(createI18n({legacy:false,locale:"es",messages:{es:{common:{select:"Seleccionar",search:"Buscar",loading:"Cargando"}}}})).mount("#app")</script></body></html>`)
+  writeFileSync(base+'.vue','<script setup lang="ts">\n'+fixtureScript+'\n</script>\n<template><DhToastContainer /><DhModalContainer /><main class="p-3">'+panel+'</main></template>')
+  writeFileSync(base+'.html',`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body data-result="pending"><div id="app"></div><script type="module">import {createApp} from "vue"; import {createPinia} from "pinia"; import {createI18n} from "vue-i18n"; import App from "./${filename}.vue"; import "../../src/assets/main.css"; import "../../src/assets/responsive-polish.css"; createApp(App).use(createPinia()).use(createI18n({legacy:false,locale:"es",messages:{es:{common:{select:"Seleccionar",search:"Buscar",loading:"Cargando",close:"Cerrar"}}}})).mount("#app")</script></body></html>`)
   let server
   try{
     const probe = tcpServer()

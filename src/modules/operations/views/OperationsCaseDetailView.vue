@@ -47,13 +47,14 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { isDirectAirDocumentCheck, useDynamicRouting } from '../composables/useDynamicRouting'
+import { originPlanningFailure, originPlanningFeedback } from '../utils/originPlanningFeedback'
 import { orderedRoutingStages, routingAssignmentPendingMessage, routingReviewMessage, routingTransferReason, type RoutingStage } from '../utils/routingContract'
 import { operationsChecklistProgress, isPendingOperationsTask, collaborationTaskTeam, assignedChecklistTeams, documentationReferencePlans, effectiveOperationsStatus, operationsStageState, operationsLabel, summaryMeasure, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, isActiveChecklistStage, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, destinationTimelineCategory, destinationTimelineGroups, operationalTimelinePhases, orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
 import { resolveOperationalCatalogIdentity } from '../utils/operationalCatalogIdentity'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation } from '../utils/originPlanningPatch'
-import { ApiError } from '@/core/api/apiErrorHandler'
+import { ApiError, getApiErrorMessage } from '@/core/api/apiErrorHandler'
 import { openingChecklistError } from '../utils/openingFieldValidation'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
 import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
@@ -111,9 +112,11 @@ async function toggleUrgency() {
     if (!isCurrent() || !record.value) return
     if (saved.version >= record.value.version) record.value = { ...record.value, ...saved }
     urgencyFeedback.value = saved.isUrgent ? 'El trámite se marcó como urgente.' : 'Se retiró la marca urgente.'
+    toast.success(urgencyFeedback.value)
   } catch {
     if (!isCurrent()) return
     urgencyError.value = 'No se pudo cambiar la prioridad. Se consultará la versión vigente.'
+    toast.error(urgencyError.value)
     try {
       const detail = await operationsApi.caseDetail(current.id)
       if (isCurrent() && record.value && detail.version >= record.value.version) record.value = detail
@@ -217,9 +220,15 @@ async function saveDocumentationEdit() {
       documentationEditing.value = false
       documentationVersion.value = null
       resetCargoDraft()
+      toast.success('Cambios guardados correctamente.')
       await load(true)
     }
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'No se pudieron guardar los cambios.' }
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) {
+      error.value = getApiErrorMessage(cause)
+      toast.error('No se pudieron guardar los cambios.', error.value)
+    }
+  }
   finally { documentationSaving.value = false }
 }
 
@@ -512,9 +521,11 @@ async function persistCustomerStatus() {
     if (!current()) return
     customerStatusVersion.value = saved.version
     customerStatusSavedBody.value = body
+    toast.success('Estado del cliente actualizado.')
   } catch {
     if (current()) {
       customerStatusError.value = 'No se pudo guardar. Conservamos el texto; revise el historial antes de reintentar.'
+      toast.error(customerStatusError.value)
       void refreshCustomerStatus(id)
     }
     return
@@ -903,6 +914,7 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
   try {
     await action(id)
     if (caseId.value !== id || record.value?.id !== id) return
+    toast.success('Cambios de colaboración guardados.')
     if (openingTask) {
       openingApprovalRevision.value++
       collaborationRealtimePending = false
@@ -910,8 +922,8 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
       return
     }
     done?.()
-    const response = await operationsApi.collaboration(id)
-    if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
+    const response = await operationsApi.collaboration(id).catch(() => null)
+    if (response && caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
   } catch (cause) {
     if (caseId.value === id) {
       if (openingTask && cause instanceof ApiError && cause.status === 409) {
@@ -919,6 +931,7 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
         if (caseId.value === id && currentTasks?.caseId === id) collaboration.value = currentTasks
       }
       if (caseId.value === id) collaborationError.value = openingTask ? openingChecklistError(cause) : 'No se pudo guardar. Actualice el expediente y verifique los permisos.'
+      if (caseId.value === id) toast.error('No se pudieron guardar los cambios.', collaborationError.value)
     }
   }
   finally {
@@ -1435,6 +1448,7 @@ async function saveCostCheck() {
       checkError.value = cause instanceof ApiError && cause.code === 'OPERATIONS_CASE_VERSION_CONFLICT'
         ? 'El expediente cambió desde que abrió el rubro. Sus datos siguen en el formulario. Revise el costo vigente antes de confirmar.'
         : cause instanceof Error ? cause.message : 'No se pudo guardar la validación.'
+    if (caseId.value === draft.caseId && auth.userId === actor) toast.error('No se pudo validar el costo.', checkError.value)
   } finally { checkBusy.value = false; costBatchBusy.value = false }
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
@@ -2175,12 +2189,16 @@ async function saveAssociatedTeams() {
     associatedTeamsSnapshot.value = saved
     associatedTeamsEditing.value = false; associatedTeamsDraft.value = []
     await load(true)
-    if (record.value?.id === id && record.value.version >= saved.version) message.value = 'Equipos asociados actualizados.'
+    if (record.value?.id === id && record.value.version >= saved.version) {
+      message.value = 'Equipos asociados actualizados.'
+      toast.success(message.value)
+    }
   } catch (cause) {
     if (id !== caseId.value || actor !== auth.userId) return
     associatedTeamsError.value = cause instanceof Error ? cause.message : 'No se pudieron guardar los equipos.'
     if (cause instanceof ApiError && cause.code === 'OPERATIONS_CASE_VERSION_CONFLICT') associatedTeamsStale.value = true
     if (cause instanceof ApiError && cause.code === 'OPERATIONS_ASSOCIATED_TEAM_NO_AVAILABLE_OPERATOR') associatedTeamsError.value = 'El equipo no tiene un operativo disponible en el pool de asignación.'
+    toast.show(originPlanningFailure(cause, associatedTeamsError.value))
   } finally { if (id === caseId.value && actor === auth.userId) associatedTeamsBusy.value = false }
 }
 function originProviderOptions(key: 'carrier' | 'agent') {
@@ -2271,9 +2289,18 @@ async function savePolCorrection() {
   if(!id||!payload||!polCorrectionAllowed.value||polCorrectionBusy.value) return
   polCorrectionBusy.value=true;polCorrectionError.value=''
   try {
-    await operationsApi.updateOriginPlanning(id,payload)
-    if(caseId.value===id&&auth.userId===actor) { polCorrectionDraft.value=null; await load(true); message.value='POL rectificado y auditado.' }
-  } catch(cause) { if(caseId.value===id&&auth.userId===actor) polCorrectionError.value=workflowFailure(cause) }
+    const saved = await operationsApi.updateOriginPlanning(id,payload)
+    if(caseId.value===id&&auth.userId===actor) {
+      polCorrectionDraft.value=null
+      toast.show(originPlanningFeedback(saved.warnings))
+      await load(true)
+    }
+  } catch(cause) {
+    if(caseId.value===id&&auth.userId===actor) {
+      polCorrectionError.value=workflowFailure(cause)
+      toast.show(originPlanningFailure(cause, polCorrectionError.value))
+    }
+  }
   finally { if(caseId.value===id&&auth.userId===actor) polCorrectionBusy.value=false }
 }
 watch([caseId,()=>auth.userId],()=>{polCorrectionDraft.value=null;polCorrectionCatalog.value=[];polCorrectionBusy.value=false;polCorrectionError.value=''})
@@ -2593,7 +2620,7 @@ async function startOriginEditing(general?: true | MouseEvent) {
 }
 async function finishOriginEditing() {
   if (originPlanningSaving.value || cargoBusy.value) return
-  if (originSaveError.value) { error.value = originSaveError.value; return }
+  if (originSaveError.value) { error.value = originSaveError.value; toast.error('No se pudieron guardar los cambios.', error.value); return }
   if (originCanSave.value) await saveOriginPlanning(!generalEditing.value && originGcfDirty.value ? originGcfMode.value : undefined)
   if (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !originGcfDirty.value && !originAutosaveFailed.value) { originEditing.value = false; generalEditing.value = false }
 }
@@ -2750,10 +2777,9 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
   if (isGeneral ? !canEditGeneral.value : !canEditOriginPlanning.value) return
   const detail = record.value
   if (!detail || !originEditing.value || (!isGeneral && level('COORDINACION_ORIGEN') !== 'EDITABLE') || (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
-  if (!originPickupSaveReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
+  if (!originPickupSaveReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; toast.error('No se pudieron guardar los cambios.', error.value); return }
   const actor = auth.userId
   const stageId = selectedRoutingId.value
-  const progressVersion = origin.value?.progress?.version ?? 0
   let retrySave = false
   originPlanningSaving.value = true
   originAutosaveFailed.value = false
@@ -2763,6 +2789,8 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
       retrySave = !retry && await refreshOriginSnapshot(true) && selectedRoutingId.value === stageId
     } finally { originPlanningSaving.value = false }
     if (retrySave) await saveOriginPlanning(gcfMode, true)
+    else if (caseId.value === detail.id && auth.userId === actor && error.value)
+      toast.warning('Revisa los cambios antes de volver a guardar.', error.value)
     return
   }
   try {
@@ -2853,23 +2881,24 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
       reviewRouteOpen.value = false
       if (record.value?.id === detail.id && record.value.version < saved.version)
         record.value = { ...record.value, version: saved.version }
-      if (isGeneral) {
-        originEditing.value = false; generalEditing.value = false
-        await load(true, undefined, true)
-        if (record.value?.id === detail.id && record.value.version >= saved.version) message.value = 'Expediente actualizado. Revise itinerario y alertas comerciales.'
-      } else {
-        originEditing.value = false
-        resetCargoDraft()
-        await load(true, undefined, true)
-        if (record.value?.id === detail.id && record.value.version >= saved.version)
-          message.value = 'Datos de Coordinación Origen actualizados.'
+      originEditing.value = false
+      generalEditing.value = false
+      error.value = ''
+      if (!isGeneral) resetCargoDraft()
+      toast.show(originPlanningFeedback(saved.warnings))
+      const scroll = window.scrollY
+      const tab = selectedTab.value
+      await load(true, undefined, true)
+      if (caseId.value === detail.id && auth.userId === actor && selectedTab.value === tab) {
+        await nextTick()
+        window.scrollTo({ top: scroll, behavior: 'instant' })
       }
     }
   } catch (cause) {
     if (caseId.value === detail.id && auth.userId === actor && selectedRoutingId.value === stageId) {
       originAutosaveFailed.value = true
       const code = cause instanceof ApiError ? cause.code : ''
-      error.value = code === 'OPERATIONS_GCF_REFERENCE_CONFLICT' ? 'El GCF ya está asignado o pertenece a un consolidado propio.' :
+      const detailMessage = code === 'OPERATIONS_GCF_REFERENCE_CONFLICT' ? 'El GCF ya está asignado o pertenece a un consolidado propio.' :
         code === 'OPERATIONS_GCF_REFERENCE_INVALID' ? 'Ingrese una referencia GCF válida.' :
         code === 'OPERATIONS_ORIGIN_ROUTE_COUNTRY_REVIEW_REQUIRED' ? 'El cambio de país requiere revisión de equipos y destino.' :
         code === 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario existente requiere revisión antes de cambiar la ruta.' :
@@ -2881,27 +2910,24 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
         code === 'OPERATIONS_ORIGIN_CATALOG_INVALID' ? 'Seleccione un tipo o tamaño vigente del catálogo de equipos.' :
         code === 'OPERATIONS_CARGO_TEAM_REQUIRED' ? 'Seleccione el equipo operativo responsable en el detalle de mercancía.' :
         code === 'OPERATIONS_CARGO_DETAIL_EQUIPMENT_REVIEW_REQUIRED'  ? 'El cambio de equipo requiere conciliar las mercancías asignadas.' :
-        code === 'ROUTING_PLAN_REVIEW_REQUIRED' ? 'El cambio altera una ruta que requiere revisión. Sus datos siguen en el formulario.' :
+        code === 'ROUTING_PLAN_REVIEW_REQUIRED' ? 'El cambio altera una ruta que requiere revisión. Sus datos siguen en el formulario. ' +
+          (((cause as ApiError).data as { reviewReasons?: string[] } | undefined)?.reviewReasons?.map(reason => routingReviewMessage(reason)).join(' ') ?? '') :
         code === 'OPERATIONS_RELATIONAL_CARGO_NOT_RECONCILED' ? 'La mercancía requiere conciliación antes de editarla.' :
-        cause instanceof ApiError && cause.status === 409 && code ? cause.message + ' (' + code + ')' :
-        cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'
-      const recoverable = code === 'OPERATIONS_CASE_VERSION_CONFLICT' || code === 'ORIGIN_VERSION_CONFLICT'
-      if (recoverable && !retry)
-        retrySave = await refreshOriginSnapshot(true) && selectedRoutingId.value === stageId &&
-          (record.value?.version !== detail.version || (origin.value?.progress?.version ?? 0) !== progressVersion)
-      if (recoverable && retry)
-        error.value = 'El expediente volvió a cambiar. Sus cambios siguen disponibles para guardar.'
+        getApiErrorMessage(cause, 'Revisa los datos y vuelve a intentarlo.')
+      const feedback = originPlanningFailure(cause, detailMessage)
+      error.value = feedback.message ?? feedback.title
+      toast.show(feedback)
+      if (feedback.type === 'warning') await refreshOriginSnapshot(true)
     }
   } finally {
     originPlanningSaving.value = false
     if (caseId.value === detail.id && auth.userId === actor) {
       if (originRealtimePending) {
         originRealtimePending = false
-        if (!retrySave) void refreshOriginSnapshot()
+        void refreshOriginSnapshot()
       }
     }
   }
-  if (retrySave) await saveOriginPlanning(gcfMode, true)
 }
 const weightUnitOptions = [{ label: 'KG', value: 'KG' }, { label: 'LB', value: 'LB' }]
 function weightKg(value: unknown, unit: unknown): number | null {
@@ -3079,10 +3105,12 @@ async function persistCustomerChange() {
       accountName.value = result.accountName
       changeCustomerOpen.value = false
       changeCustomerDraft.value = null
+      toast.success('Cliente actualizado.')
       await load(true)
     }
   } catch (cause) {
     changeCustomerError.value = cause instanceof Error ? cause.message : 'No se pudo modificar el cliente.'
+    if (record.value?.id === d.caseId) toast.error('No se pudo modificar el cliente.', changeCustomerError.value)
   } finally { changeCustomerBusy.value = false }
 }
 watch(() => record.value?.accountId, (account, previous) => {
@@ -3602,10 +3630,11 @@ async function submitTransitForm() {
     await load(true)
     if (caseId.value===id && auth.userId===actor) {
       message.value=handoff ? 'Transferencia a Destino registrada.' : arrival ? 'Llegada real confirmada. Ahora puedes transferir el expediente cuando corresponda.' : 'Seguimiento guardado y auditado.'
+      toast.success(message.value)
       if (handoff && hasAuthorizedDestination.value) selectCaseTab('DESTINO')
     }
   } catch (cause) {
-    if (caseId.value===id && auth.userId===actor) transitFormError.value=workflowFailure(cause)
+    if (caseId.value===id && auth.userId===actor) { transitFormError.value=workflowFailure(cause); toast.error(transitFormError.value) }
   } finally { if (caseId.value===id && auth.userId===actor) transitBusy.value=false }
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
@@ -3895,6 +3924,8 @@ async function saveDestinationCommon(validate=false) {
         message.value = validate && saved.validated === false
           ? 'Avance guardado. Validación pendiente: ' + (pending.join('; ') || 'revisa los requisitos del checklist.')
           : validate ? 'Gestiones de Destino validadas.' : 'Avance de Destino guardado.'
+        if (validate && saved.validated === false) toast.warning(message.value)
+        else toast.success(message.value)
         return
       } catch (cause) {
         if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT') throw cause
@@ -3904,7 +3935,7 @@ async function saveDestinationCommon(validate=false) {
       }
     }
   } catch (cause) {
-    if (current()) commonSaveError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el avance.'
+    if (current()) { commonSaveError.value = getApiErrorMessage(cause, 'No se pudo guardar el avance.'); toast.error(commonSaveError.value) }
   } finally { commonSaveBusy.value=false }
 }
 async function startDestinationCommon(section:DestinationCommonSection) {
@@ -3986,9 +4017,15 @@ async function saveDestinationDraft() {
     if (caseId.value!==draft.caseId || auth.userId!==actor) return
     destinationDraft.value = null
     await load(true)
-    if (caseId.value===draft.caseId && auth.userId===actor) message.value = 'Avance de destino guardado sin cerrar la etapa.'
+    if (caseId.value===draft.caseId && auth.userId===actor) {
+      message.value = 'Avance de destino guardado sin cerrar la etapa.'
+      toast.success(message.value)
+    }
   } catch {
-    if (caseId.value===draft.caseId && auth.userId===actor) destinationDraftError.value = 'No se pudo guardar el avance. Revisa la versión y el perfil autorizado.'
+    if (caseId.value===draft.caseId && auth.userId===actor) {
+      destinationDraftError.value = 'No se pudo guardar el avance. Revisa la versión y el perfil autorizado.'
+      toast.error(destinationDraftError.value)
+    }
   } finally { destinationDraftBusy.value = false }
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
@@ -4093,11 +4130,12 @@ async function submitWorkflowAction() {
     await load(true)
     if (caseId.value === id && auth.userId === actor) {
       message.value = 'Etapa actualizada y auditada.'
+      toast.success(action.kind === 'ARRIVAL' ? 'Recepción confirmada.' : message.value)
       if (action.kind === 'ARRIVAL' && selectedTab.value === 'TRANSITO' && itineraryCurrent.value?.panamaHandoff && hasAuthorizedDestination.value)
         selectCaseTab('DESTINO')
     }
   } catch (cause) {
-    if (caseId.value === id && auth.userId === actor) workflowError.value = workflowFailure(cause)
+    if (caseId.value === id && auth.userId === actor) { workflowError.value = workflowFailure(cause); toast.error(workflowError.value) }
   } finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
 async function prepareWorkflow() {
@@ -5402,12 +5440,14 @@ async function confirmOriginDeparture() {
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
     if (caseId.value === id && auth.userId === actor) message.value = 'Salida confirmada. El trámite continúa según su ruta operativa.'
+    if (caseId.value === id && auth.userId === actor) toast.success('Zarpe confirmado.')
   } catch (cause) {
     if (caseId.value !== id || auth.userId !== actor) return
     const code = cause instanceof ApiError ? cause.code : ''
     originDepartureError.value = code === 'DEPARTURE_ALREADY_CONFIRMED' ? 'Otro operador ya confirmó la salida. La fecha que ingresaste se conservó.' :
       code === 'ORIGIN_VERSION_CONFLICT' ? 'El trámite volvió a cambiar. La fecha que ingresaste se conservó.' :
       code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de salida válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Hay requisitos operativos pendientes. Revísalos antes de confirmar la salida.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : cause instanceof Error ? cause.message : 'No se pudo confirmar la salida.'
+    toast.error('No se pudo confirmar el zarpe.', originDepartureError.value)
   } finally { if (caseId.value === id && auth.userId === actor) originDepartureBusy.value = false }
 }
 const linkedCaseDocuments = computed(() => {
@@ -5497,11 +5537,11 @@ async function uploadCaseDocuments() {
       registered++
       documentUploadCompleted.value = documentUploadedNames.value.length
       // Refresh only the document projection; don't navigate or reload the page.
-      const documents = await operationsApi.caseDocumentsV2(id)
+      const documents = await operationsApi.caseDocumentsV2(id).catch(() => null)
       if (!current()) return
-      if (documents.caseId === id) protectedDocuments.value = documents
+      if (documents?.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null }
+    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; toast.success(documentUploadMessage.value); documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
@@ -5511,6 +5551,7 @@ async function uploadCaseDocuments() {
       ? 'El archivo ya se cargó. Reintente registrar su asociación sin volver a subirlo.'
       : 'No se pudo completar la carga. Revise el expediente documental antes de reintentar.')
       + (diagnostic ? ' (' + diagnostic + ')' : '')
+    if (current()) toast.error(documentUploadError.value)
   } finally {
     if (current()) {
       documentUploadBusy.value = false
@@ -6125,8 +6166,10 @@ async function saveEdit() {
     })
     await load(true)
     message.value = 'Cambios de Aperturas guardados y auditados correctamente.'
+    toast.success('Cambios guardados correctamente.')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'No se pudo actualizar el expediente. Actualice antes de volver a intentarlo.'
+    toast.error('No se pudieron guardar los cambios.', error.value)
   } finally { saving.value = false }
 }
 async function saveOriginStatus() {
@@ -6139,8 +6182,10 @@ async function saveOriginStatus() {
     await operationsApi.updateOriginStatus(record.value.id, originStatus.value, origin.value.progress?.version ?? 0, selectedOriginStageId.value)
     await load(true)
     message.value = 'Estado de Coordinación Origen actualizado y auditado.'
+    toast.success(message.value)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'No se pudo guardar el estado de Origen.'
+    toast.error(error.value)
   } finally { savingOrigin.value = false }
 }
 async function retryCommercialReviewDelivery() {
@@ -6269,11 +6314,16 @@ async function requestCommercialReview() {
     if (active()) message.value = result.kind === 'existing' || result.kind === 'sent' && result.response.duplicate
       ? 'La revisión ya está registrada. No se creó otra solicitud.'
       : 'Diferencias registradas; solicitud registrada para envío a Pricing.'
+    if (active()) {
+      if (result.kind === 'existing' || result.kind === 'sent' && result.response.duplicate) toast.info(message.value)
+      else toast.success(message.value)
+    }
   } catch (cause) {
     if (active()) {
       reviewDraftChanged.value = true
       reviewFeedback.value = cause instanceof Error ? cause.message : 'No se pudo enviar la revisión. Intente nuevamente.'
       error.value = reviewFeedback.value
+      toast.error('No se pudo enviar la revisión a Pricing.', reviewFeedback.value)
     }
   } finally {
     if (generation === reviewGeneration) requestingReview.value = false
