@@ -35,9 +35,9 @@ function iconByType(type: ToastType) {
               aria-hidden="true"
               class="mt-0.5 h-5 w-5 shrink-0"
               :class="[
-                toast.type === 'success' && 'text-green-500',
-                toast.type === 'error' && 'text-red-500',
-                toast.type === 'warning' && 'text-yellow-500',
+                toast.type === 'success' && 'text-green-700 dark:text-green-400',
+                toast.type === 'error' && 'text-red-700 dark:text-red-400',
+                toast.type === 'warning' && 'text-amber-700 dark:text-amber-400',
                 toast.type === 'info' && 'text-[var(--dh-primary)]',
               ]"
             />
@@ -47,7 +47,7 @@ function iconByType(type: ToastType) {
                 {{ toast.title }}
               </h4>
 
-              <p v-if="toast.message" class="mt-1 text-xs leading-5 text-[var(--dh-text-muted)]">
+              <p v-if="toast.message" class="mt-1 text-sm leading-5 text-[var(--dh-text)]">
                 {{ toast.message }}
               </p>
             </div>
@@ -55,7 +55,7 @@ function iconByType(type: ToastType) {
             <button
               type="button"
               :aria-label="t('common.close')"
-              class="-m-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1 text-[var(--dh-text-muted)] hover:bg-black/5 dark:hover:bg-white/10"
+              class="-m-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1 text-[var(--dh-text)] hover:bg-black/5 dark:hover:bg-white/10"
               @click="toastStore.remove(toast.id)"
             >
               <X aria-hidden="true" class="h-4 w-4" />
