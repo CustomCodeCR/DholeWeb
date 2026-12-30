@@ -1043,8 +1043,9 @@ const quoteLinkBusy = ref(false)
 const quoteLinkMessage = ref('')
 const quoteLinkError = ref('')
 const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK', 'PENDING_ACCEPTED_LINK', 'PENDING_INDIVIDUAL_UNLINK'].includes(quote.status)))
+const canManageQuoteLink = computed(() => auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
 const canLinkQuote = computed(() => record.value?.apertureType === 'MANUAL' && !record.value.sourceQuoteId &&
-  !['CANCELLED','COMPLETED'].includes(record.value.status) && auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
+  !['CANCELLED','COMPLETED'].includes(record.value.status) && canManageQuoteLink.value)
 watch([caseId, () => record.value?.accountId], () => { quoteSearch.value = ''; quoteCandidates.value = []; quoteSelection.value = ''; quoteLinkError.value = ''; quoteLinkMessage.value = '' })
 async function searchAcceptedQuotes() {
   const detail = record.value
@@ -1063,19 +1064,24 @@ async function searchAcceptedQuotes() {
   finally { quoteLinkBusy.value = false }
 }
 async function requestQuoteLink() {
+  if (!quoteSelection.value || !canLinkQuote.value || pendingQuoteLink.value) return
+  await submitQuoteLink(quoteSelection.value)
+}
+async function submitQuoteLink(rateId: string, reconcile = false) {
   const detail = record.value
-  if (!detail || !quoteSelection.value || !canLinkQuote.value || quoteLinkBusy.value || pendingQuoteLink.value) return
+  if (!detail || !canManageQuoteLink.value || quoteLinkBusy.value) return
   quoteLinkBusy.value = true; quoteLinkError.value = ''; quoteLinkMessage.value = ''
   try {
-    const rateId = quoteSelection.value
-    const result = await operationsApi.linkQuote(detail.id, rateId, detail.version)
+    const result = reconcile
+      ? await operationsApi.changeAcceptedQuoteLink(detail.id, rateId, detail.version, false, true)
+      : await operationsApi.linkQuote(detail.id, rateId, detail.version)
     if (caseId.value !== detail.id) return
     quoteLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada; pendiente de confirmación de Pricing.'
     quoteSelection.value = ''; quoteCandidates.value = []
     await load(true)
     for (let attempt = 0; result.requestId && attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 1500))
-      if (caseId.value !== detail.id) return
+      if (caseId.value !== detail.id || leaving || record.value?.sourceQuoteOptionId === rateId && !pendingQuoteLink.value) return
       const status = await operationsApi.pricingQuoteLinkStatus(result.requestId, rateId)
       if (status.status === 'LINK_REJECTED') {
         quoteLinkMessage.value = ''
@@ -7376,17 +7382,19 @@ watch(() => route.query.commercialReview, value => {
               </DhCard>
             </div>
           </template>
-          <p v-if="quoteLinkMessage" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ quoteLinkMessage }}</p>
-          <p v-if="quoteLinkError" role="alert" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ quoteLinkError }}</p>
         </DhCard>
         <DhCard :icon="FileText" class="col-span-full min-w-0 [&>header]:mb-3" padding="sm" title="Cotización vinculada" subtitle="Referencia comercial original e independiente del trámite.">
+          <p v-if="quoteLinkMessage && !record.sourceQuoteId" role="status" class="mb-2 text-xs text-[var(--dh-text-muted)]">{{ quoteLinkMessage }}</p>
+          <p v-if="quoteLinkError" role="alert" class="mb-2 text-xs text-[var(--dh-text-muted)]">{{ quoteLinkError }}</p>
           <p v-if="record.apertureType === 'MANUAL' && record.sourceQuoteId" class="mb-3 text-xs text-[var(--dh-text-muted)]">Los rubros representan la QUO completa, no una distribución financiera por IDTRA. Los datos de apertura manual se mantienen separados.</p>
           <div v-for="quote in workspace.quotes" :key="quote.id" class="mb-2 rounded-xl border border-[var(--dh-border)] p-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0">
-                <p class="break-words font-black">{{ quote.quoteNumber || (quote.status === 'PENDING_LINK' ? 'Solicitud de vinculación' : 'Solicitud no confirmada') }}</p>
+                <p class="break-words font-black">{{ quote.quoteNumber || (['PENDING_LINK', 'PENDING_ACCEPTED_LINK'].includes(quote.status) ? 'Solicitud de vinculación' : 'Solicitud no confirmada') }}</p>
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ quote.status === 'ACCEPTED' ? 'Revisión ' + quote.snapshotVersion : ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK', 'PENDING_ACCEPTED_LINK', 'PENDING_INDIVIDUAL_UNLINK'].includes(quote.status) ? 'Pendiente de confirmación' : ['REPLACED_OPERATIONAL', 'UNLINKED_OPERATIONAL', 'UNLINKED_RESERVATION', 'REPLACED', 'UNLINK_CONFIRMED'].includes(quote.status) ? 'Histórico · Sin vínculo actual' : 'Vinculación rechazada' }}</p>
               </div>
+              <DhButton v-if="canManageQuoteLink && !['CANCELLED', 'COMPLETED'].includes(record.status) && ['PENDING_LINK', 'PENDING_ACCEPTED_LINK'].includes(quote.status)" size="sm" variant="secondary"
+                label="Verificar vínculo" :loading="quoteLinkBusy" @click="submitQuoteLink(quote.quoteOptionId || quote.quoteId, true)" />
               <RouterLink :to="`/pricing/rates/${quote.quoteOptionId || quote.quoteId}/wizard?mode=view`" class="text-sm font-bold text-[var(--dh-primary)] hover:underline">Ver en Pricing</RouterLink>
             </div>
 
