@@ -1118,6 +1118,7 @@ export interface UpdateRateRequest extends Omit<
   extraDetails: UpsertRateExtraDetailRequest[]
   removedExtraDetailIds: string[]
   replaceExtraDetails?: boolean
+  saveAsDraft?: boolean
   expectedRevisionNumber?: number
   expectedOperationsReviewVersion?: number
   modificationRequestId?: string | null

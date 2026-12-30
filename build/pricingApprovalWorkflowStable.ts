@@ -87,7 +87,7 @@ function patchWizard(source: string) {
   code = replaceOne(
     code,
     "            <DhButton variant=\"secondary\" :loading=\"downloadingQuote\" :disabled=\"downloadingQuote\" @click=\"downloadCurrentQuote\">\n              Descargar cotización PDF\n            </DhButton>",
-    "            <DhButton variant=\"secondary\" :loading=\"downloadingQuote\" :disabled=\"downloadingQuote || !canDownloadCurrentQuote\" @click=\"downloadCurrentQuote\">\n              {{ canDownloadCurrentQuote ? 'Descargar cotización PDF' : 'PDF disponible después de aprobación' }}\n            </DhButton>",
+    "            <DhButton variant=\"secondary\" :loading=\"downloadingQuote\" :disabled=\"downloadingQuote || !canDownloadCurrentQuote\" @click=\"downloadCurrentQuote\">\n              {{ canDownloadCurrentQuote ? 'Descargar cotización PDF' : 'PDF disponible al finalizar y aprobar la cotización' }}\n            </DhButton>",
     'wizard pdf button',
   )
 
@@ -104,7 +104,7 @@ function patchWizard(source: string) {
     "              <div class=\"flex flex-wrap gap-2\">\n                <DhButton v-if=\"isMasterTariff\" @click=\"applyMasterTariff\">Aplicar a cliente</DhButton>\n                <template v-else>\n                  <DhButton\n                    v-if=\"editingRate.status === 'PendingApproval' && canApproveLowMargin\"\n                    :loading=\"approvalSaving\"\n                    :disabled=\"!canApproveCurrentRate || approvalSaving\"\n                    @click=\"approveCurrentRate\"\n                  >Aprobar margen</DhButton>\n                  <DhButton\n                    v-if=\"editingRate.status === 'ApprovedByManagement' && canUpdateRateStatus\"\n                    :disabled=\"!canOpenApprovedRate || commercialStatusSaving\"\n                    @click=\"openApprovedRate\"\n                  >Poner en abierta</DhButton>\n                  <DhButton variant=\"secondary\" :disabled=\"!canMarkSent || commercialStatusSaving\" @click=\"markCurrentRateSent\">Enviada</DhButton>\n                  <DhButton :disabled=\"!canAcceptOrReject || commercialStatusSaving\" @click=\"startCommercialDecision('accept')\">Aceptada</DhButton>\n                  <DhButton variant=\"danger\" :disabled=\"!canAcceptOrReject || commercialStatusSaving\" @click=\"startCommercialDecision('reject')\">Rechazada</DhButton>\n                </template>\n              </div>"
 
   const currentResendCommercialAction =
-    "<DhButton size=\"sm\" variant=\"secondary\" :disabled=\"(!canMarkSent && !canResendPendingReapproval) || commercialStatusSaving\" @click=\"markCurrentRateSent\">{{ canResendPendingReapproval ? 'Reenviar al vendedor' : editingRate.pendingReapproval ? 'Enviar revisión' : 'Enviada' }}</DhButton>"
+    "<DhButton v-if=\"canMarkSent || canResendPendingReapproval\" size=\"sm\" variant=\"secondary\" :disabled=\"commercialStatusSaving\" @click=\"markCurrentRateSent\">{{ canResendPendingReapproval ? 'Reenviar al vendedor' : editingRate.pendingReapproval ? 'Enviar revisión' : 'Enviada' }}</DhButton>"
   const currentApprovalActions =
     "                  <DhButton\n" +
     "                    v-if=\"editingRate.status === 'PendingApproval' && canApproveLowMargin\"\n" +

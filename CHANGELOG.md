@@ -1,3 +1,7 @@
+## [7.47.40] - 2026-12-30
+
+- Permite editar, guardar y finalizar borradores existentes desde el wizard de Pricing.
+
 ## [7.47.39] - 2026-12-30
 
 - Usa las medidas operativas confirmadas y el volumen cobrable persistido en revisiones LCL.
