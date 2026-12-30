@@ -1,3 +1,7 @@
+## [7.47.35] - 2026-12-29
+
+- Muestra la revisión elegible y utiliza el diagnóstico de Pricing para las acciones operativas de la vista completa.
+
 ## [7.47.34] - 2026-12-29
 
 - Muestra CARGA URGENTE junto a la identificación, con el estado operativo visible, en el dashboard y la cola de Aperturas.
