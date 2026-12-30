@@ -49,7 +49,7 @@ function patchWizard(source: string) {
   code = replaceOne(
     code,
     `const router = useRouter()`,
-    `const route = useRoute()\nconst router = useRouter()\nconst refreshingDuplicatedRate = computed(() => route.query.duplicateReview === '1')\nconst duplicateSourceRateId = computed(() => typeof route.query.duplicateFrom === 'string' ? route.query.duplicateFrom : '')\nconst duplicateValidFrom = computed(() => typeof route.query.validFrom === 'string' ? route.query.validFrom : '')\nconst duplicateValidTo = computed(() => typeof route.query.validTo === 'string' ? route.query.validTo : '')\nconst creatingFromDuplicate = computed(() =>\n  refreshingDuplicatedRate.value && Boolean(duplicateSourceRateId.value) && !props.rateId,\n)`,
+    `const route = useRoute()\nconst router = useRouter()\nconst refreshingDuplicatedRate = computed(() => route.query.duplicateReview === '1' && !props.rateId)\nconst duplicateSourceRateId = computed(() => typeof route.query.duplicateFrom === 'string' ? route.query.duplicateFrom : '')\nconst duplicateValidFrom = computed(() => typeof route.query.validFrom === 'string' ? route.query.validFrom : '')\nconst duplicateValidTo = computed(() => typeof route.query.validTo === 'string' ? route.query.validTo : '')\nconst creatingFromDuplicate = computed(() =>\n  refreshingDuplicatedRate.value && Boolean(duplicateSourceRateId.value) && !props.rateId,\n)`,
     'wizard duplicate review state',
   )
 
@@ -98,7 +98,7 @@ function patchWizard(source: string) {
   code = replaceOne(
     code,
     hydrationStepAnchor,
-    `    if (refreshingDuplicatedRate.value && (creatingFromDuplicate.value || rate.status !== 'Draft') && rate.shipmentMode === 'Fcl') {\n      // La tarifa fuente solo sirve para prellenar la configuración previa al flete.\n      // No se conserva ningún snapshot comercial de pantalla 5 en adelante.\n      form.selectedImportRateId = ''\n      form.manualRate = false\n      form.freightCost = 0\n      form.freightSale = 0\n      form.freeDays = 0\n      form.transitDays = 0\n      form.agentId = ''\n      form.carrierId = ''\n      rateLines.value = []\n      // Extra container freight belongs to the previous quote, not the duplicate.\n      fclExtraContainers.value.forEach((row) => {\n        row.freightCostAmount = 0\n        row.freightSaleAmount = 0\n        row.freightTouched = false\n      })\n      form.manualRate = false\n      step.value = 3\n      toastStore.info(\n        'Revise los datos de la tarifa duplicada',\n        creatingFromDuplicate.value\n          ? 'Se copiaron la ruta, el equipo y los datos de carga. Revise la pantalla 3 antes de continuar; el flete marítimo se seleccionará nuevamente en pantalla 5.'\n          : 'Revise la ruta, el equipo, el Incoterm y los servicios antes de continuar. El flete marítimo deberá seleccionarse nuevamente en pantalla 5.',\n      )\n    } else {\n${hydrationStepAnchor}\n    }`,
+    `    if (refreshingDuplicatedRate.value && rate.shipmentMode === 'Fcl') {\n      // La tarifa fuente solo sirve para prellenar la configuración previa al flete.\n      // No se conserva ningún snapshot comercial de pantalla 5 en adelante.\n      form.selectedImportRateId = ''\n      form.manualRate = false\n      form.freightCost = 0\n      form.freightSale = 0\n      form.freeDays = 0\n      form.transitDays = 0\n      form.agentId = ''\n      form.carrierId = ''\n      rateLines.value = []\n      // Extra container freight belongs to the previous quote, not the duplicate.\n      fclExtraContainers.value.forEach((row) => {\n        row.freightCostAmount = 0\n        row.freightSaleAmount = 0\n        row.freightTouched = false\n      })\n      form.manualRate = false\n      step.value = 3\n      toastStore.info(\n        'Revise los datos de la tarifa duplicada',\n        creatingFromDuplicate.value\n          ? 'Se copiaron la ruta, el equipo y los datos de carga. Revise la pantalla 3 antes de continuar; el flete marítimo se seleccionará nuevamente en pantalla 5.'\n          : 'Revise la ruta, el equipo, el Incoterm y los servicios antes de continuar. El flete marítimo deberá seleccionarse nuevamente en pantalla 5.',\n      )\n    } else {\n${hydrationStepAnchor}\n    }`,
     'wizard hydration navigation',
   )
 
@@ -165,7 +165,7 @@ function patchWizard(source: string) {
 }
 
 async function saveRate() {
-  if (refreshingDuplicatedRate.value && !isSavedDraft.value && shipmentModeForApi.value === 'Fcl' && hasInternationalTransportService.value && !hasNewDuplicatedFclFreight()) {
+  if (refreshingDuplicatedRate.value && shipmentModeForApi.value === 'Fcl' && hasInternationalTransportService.value && !hasNewDuplicatedFclFreight()) {
     step.value = multiCarrierSelectionMode.value && !selectedCarrierRoutes.value.length ? 5 : 6
     toastStore.warning(
       'Complete el nuevo flete marítimo',
