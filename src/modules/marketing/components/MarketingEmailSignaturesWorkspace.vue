@@ -25,6 +25,8 @@ const canEdit = computed(() => auth.hasScope('dhole.content.signatures.edit'))
 const canDelete = computed(() => auth.hasScope('dhole.content.signatures.delete'))
 const rows = ref<SignatureRecord[]>([])
 const total = ref(0), page = ref(1), pageSize = ref(25), search = ref('')
+const listQuery = computed(() => ({ search: search.value.trim(), page: page.value, size: pageSize.value }))
+let listRequest: { query: typeof listQuery.value; controller: AbortController } | undefined
 const loading = ref(false), saving = ref(false), exporting = ref(false), detailLoading = ref(false)
 const listError = ref(''), formError = ref('')
 const open = ref(false), recordId = ref(''), revision = ref(0)
@@ -45,7 +47,7 @@ const pngSize = computed(() => new Intl.NumberFormat(locale.locale, {
 }).format((preparedPng.value?.size ?? 0) / 1000))
 const canExport = computed(() => canPrepare.value && !!preparedPng.value && !exporting.value)
 const renderer = ref<Awaited<ReturnType<typeof createSignatureRenderer>> | null>(null)
-let listSequence = 0, canvasSequence = 0, detailSequence = 0
+let canvasSequence = 0, detailSequence = 0
 const columns = computed<DhTableColumn<SignatureRecord>[]>(() => [
   { key: 'name', label: tr('Colaborador', 'Employee') },
   { key: 'job', label: tr('Puesto', 'Job title') },
@@ -78,22 +80,36 @@ function signatureError(error: unknown, operation: 'list' | 'detail' | 'create' 
   if (status === undefined || status >= 500) return tr('No se pudo conectar con el servicio de firmas. Los cambios no se han confirmado.', 'Could not connect to the signature service. Changes have not been confirmed.')
   return tr('No se pudo completar la operación de firmas.', 'Could not complete the signature operation.')
 }
-async function load() {
-  const sequence = ++listSequence
-  if (!canView.value) { rows.value = []; total.value = 0; return }
+async function load(invalidated = false) {
+  if (!canView.value) return
+  const query = listQuery.value
+  if (!invalidated && listRequest?.query === query) return
+  listRequest?.controller.abort()
+  const controller = new AbortController()
+  listRequest = { query, controller }
   loading.value = true; listError.value = ''
   try {
-    const result = await SignatureService.list(search.value, page.value, pageSize.value)
-    if (sequence !== listSequence || !canView.value) return
+    const result = await SignatureService.list(query.search, query.page, query.size, controller.signal)
+    if (controller.signal.aborted || query !== listQuery.value || !canView.value) return
+    const lastPage = Math.max(1, Math.ceil(result.totalCount / query.size))
+    if (query.page > lastPage) {
+      page.value = lastPage
+      return
+    }
     rows.value = result.items; total.value = result.totalCount
-    if (page.value > 1 && !rows.value.length) page.value = Math.max(1, Math.ceil(total.value / pageSize.value))
   } catch (error) {
-    if (sequence !== listSequence) return
+    if (controller.signal.aborted || query !== listQuery.value || !canView.value) return
     rows.value = []; total.value = 0
     listError.value = signatureError(error, 'list')
     toast.error(tr('Error al consultar firmas','Could not load signatures'), listError.value)
-  } finally { if (sequence === listSequence) loading.value = false }
+  } finally {
+    if (listRequest?.controller === controller) {
+      listRequest = undefined
+      loading.value = false
+    }
+  }
 }
+watch(listQuery, () => void load())
 async function start(row?: SignatureRecord) {
   if (saving.value || exporting.value || open.value || !canView.value || (row ? !canDetail.value : !canCreate.value)) return
   const sequence = ++detailSequence
@@ -149,7 +165,7 @@ async function save() {
       form.value = toForm(result); initial.value = JSON.stringify(form.value)
     } else clearDetail()
     toast.success(tr('Firma guardada.', 'Signature saved.'))
-    await load()
+    await load(true)
   } catch (error) {
     formError.value = signatureError(error, revision.value ? 'update' : 'create')
     toast.error(tr('No se guardó la firma','Signature not saved'), formError.value)
@@ -162,7 +178,7 @@ async function deleteSignature() {
     await SignatureService.remove(row.id, row.revision)
     pendingDelete.value = null
     toast.success(tr('Firma eliminada.', 'Signature deleted.'))
-    await load()
+    await load(true)
   } catch (error) { toast.error(tr('No se eliminó la firma','Signature not deleted'), signatureError(error, 'delete')) }
 }
 watch(canvas, async (element) => {
@@ -225,15 +241,19 @@ function clearDetail() {
   form.value = empty(); initial.value = ''; recordId.value = ''; revision.value = 0; formError.value = ''
 }
 watch(canView, allowed => {
-  if (!allowed) { ++listSequence; rows.value = []; total.value = 0; loading.value = false; clearDetail(); pendingDelete.value = null }
+  if (!allowed) {
+    listRequest?.controller.abort()
+    listRequest = undefined
+    rows.value = []; total.value = 0; loading.value = false; clearDetail(); pendingDelete.value = null
+  }
   else void load()
 })
 watch(canDetail, allowed => { if (!allowed && (revision.value > 0 || detailLoading.value)) clearDetail() })
 watch(canCreate, allowed => { if (!allowed && open.value && !revision.value) clearDetail() })
 function reconcile() { if (!open.value) void load() }
-useRealtimeListRefresh({ prefixes: ['/api/content/email-signatures'], refresh: () => canSubscribe.value ? load() : undefined, isEditing: () => open.value || pendingDelete.value !== null })
+useRealtimeListRefresh({ prefixes: ['/api/content/email-signatures'], refresh: () => canSubscribe.value ? load(true) : undefined })
 onMounted(() => { void load(); window.addEventListener('online', reconcile); window.addEventListener('focus', reconcile) })
-onBeforeUnmount(() => { ++listSequence; ++canvasSequence; ++detailSequence; window.removeEventListener('online', reconcile); window.removeEventListener('focus', reconcile) })
+onBeforeUnmount(() => { listRequest?.controller.abort(); ++canvasSequence; ++detailSequence; window.removeEventListener('online', reconcile); window.removeEventListener('focus', reconcile) })
 </script>
 
 <template>
@@ -245,7 +265,7 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; ++detailSequence; wind
       <div class="min-w-0 flex-1">
         <DhSearchInput :model-value="search" :placeholder="tr('Buscar por nombre, correo o puesto', 'Search name, email or title')" @update:model-value="value => { page = 1; search = value }" />
       </div>
-      <DhButton :label="tr('Actualizar','Refresh')" :icon="RefreshCw" variant="secondary" :loading="loading" @click="load" />
+      <DhButton :label="tr('Actualizar','Refresh')" :icon="RefreshCw" variant="secondary" :loading="loading" @click="load()" />
       <DhButton v-if="canCreate" :label="tr('Nueva firma','New signature')" :icon="Plus" @click="start()" />
     </DhCard>
     <p v-if="listError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ listError }}</p>
@@ -258,7 +278,9 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; ++detailSequence; wind
         </div>
       </template>
     </DhDataTable>
-    <DhPagination v-if="!listError" v-model:page="page" :page-size="pageSize" :total="total" @update:page-size="value => { page = 1; pageSize = value }" />
+    <DhPagination v-if="!listError" v-model:page="page" :page-size="pageSize" :total="total"
+      :page-size-options="[10, 25, 50, 100]" :visible-count="loading ? 0 : rows.length"
+      @update:page-size="value => { page = 1; pageSize = value }" />
   </div>
   <DhModal :open="open && canView && (revision ? canDetail : canCreate)" :title="revision ? tr('Firma del colaborador','Employee signature') : tr('Nueva firma','New signature')" size="xl" @close="close">
     <div class="grid gap-5 lg:grid-cols-2">

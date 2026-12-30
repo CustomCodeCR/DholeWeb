@@ -13,9 +13,9 @@ type SignatureWrite = SignatureData & { id: string; revision: number }
 type SignaturePage = { items: SignatureRecord[]; totalCount: number }
 const path = '/api/content/email-signatures'
 export const SignatureService = {
-  async list(search: string, page: number, size: number): Promise<SignaturePage> {
+  async list(search: string, page: number, size: number, signal?: AbortSignal): Promise<SignaturePage> {
     const params = new URLSearchParams({ search, offset: String((page - 1) * size), limit: String(size) })
-    return unwrapApiResponse<SignaturePage>(await fetchClient<SignaturePage>(path + '?' + params, { method: 'GET' }))
+    return unwrapApiResponse<SignaturePage>(await fetchClient<SignaturePage>(path + '?' + params, { method: 'GET', signal }))
   },
   async get(id: string): Promise<SignatureRecord> {
     return unwrapApiResponse<SignatureRecord>(await fetchClient<SignatureRecord>(path + '/' + encodeURIComponent(id), { method: 'GET' }))
