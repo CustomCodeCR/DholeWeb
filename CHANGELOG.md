@@ -1,3 +1,7 @@
+## [7.47.44] - 2026-12-30
+
+- Muestra el detalle financiero de la alternativa y revisión de QUO vinculadas al IDTRA.
+
 ## [7.47.43] - 2026-12-30
 
 - Recupera la apariencia histórica de los toast y habilita la rectificación auditada de POL.
