@@ -45,7 +45,7 @@ interface Draft {
   validFrom: string; validUntil: string; notes: string; isActive: boolean
   carrierCode: string; incotermCode: string; serviceCodes: string[]
 }
-const props = defineProps<{ accountId: string }>()
+const props = defineProps<{ accountId: string; hasCustomerRelationship: boolean }>()
 const router = useRouter()
 const auth = useAuthStore()
 const canEdit = computed(() => auth.hasScope('crm.account.update'))
@@ -437,14 +437,15 @@ function scopeText(rate: Rate): string {
     <template v-if="loaded">
       <CrmPreferentialRouteBuilder v-if="canEdit" ref="routeEditor" :account-id="accountId"
         :category-type="category.type" :category-code="category.code"
+        :show-category="hasCustomerRelationship"
         :costs="costs" :rates="rates" :can-read-pricing-concepts="canReadPricingConcepts"
         :costs-loading="costsLoading" @saved="reload" />
       <section class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 sm:p-5">
         <div class="mb-4 flex flex-wrap items-center gap-2">
           <ShieldCheck class="h-4 w-4 text-[var(--dh-primary)]" />
-          <h3 class="text-sm font-extrabold">Categoría comercial de la cuenta</h3>
+          <h3 class="text-sm font-extrabold">{{ hasCustomerRelationship ? 'Categoría comercial de la cuenta' : 'Condiciones comerciales' }}</h3>
         </div>
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div v-if="hasCustomerRelationship" class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p class="text-sm">Categoría de la cuenta:
             <strong>{{ categoryLabel(category.type, category.code) }}</strong>.
           </p>

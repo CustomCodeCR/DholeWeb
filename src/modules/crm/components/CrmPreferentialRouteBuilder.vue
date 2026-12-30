@@ -28,7 +28,7 @@ type SavedRate = {
   updatedAt?: string | null
 }
 const props = defineProps<{
-  accountId: string; categoryType: string; categoryCode: string
+  accountId: string; categoryType: string; categoryCode: string; showCategory: boolean
   costs: CostSelectDto[]; rates: SavedRate[]
   canReadPricingConcepts: boolean; costsLoading: boolean
 }>()
@@ -490,7 +490,7 @@ async function saveManual() {
       <DhSelect :model-value="route.shipment" label="Embarque" :options="options"
         placeholder="" @update:model-value="route.shipment = String($event) as PreferentialShipment" />
 
-      <label class="route-label">Tipo de cliente
+      <label v-if="showCategory" class="route-label">Tipo de cliente
         <input class="route-input" :value="categoryLabel" readonly />
         <span class="text-[11px] font-normal normal-case tracking-normal">
           Se utiliza la categoría comercial de esta cuenta.
