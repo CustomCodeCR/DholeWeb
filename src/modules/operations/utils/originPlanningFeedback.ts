@@ -9,7 +9,7 @@ export function originPlanningFeedback(warnings?: string[]): Feedback {
     ? {
       type: 'warning',
       title: 'Cambios guardados. Existen requisitos operativos pendientes de completar.',
-      message: warnings.map(routingReviewMessage).join(' '),
+      message: warnings.map(reason => routingReviewMessage(reason)).join(' '),
     }
     : { type: 'success', title: 'Cambios guardados correctamente.' }
 }

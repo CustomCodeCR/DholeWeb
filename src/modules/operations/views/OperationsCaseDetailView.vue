@@ -2911,7 +2911,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
         code === 'OPERATIONS_CARGO_TEAM_REQUIRED' ? 'Seleccione el equipo operativo responsable en el detalle de mercancía.' :
         code === 'OPERATIONS_CARGO_DETAIL_EQUIPMENT_REVIEW_REQUIRED'  ? 'El cambio de equipo requiere conciliar las mercancías asignadas.' :
         code === 'ROUTING_PLAN_REVIEW_REQUIRED' ? 'El cambio altera una ruta que requiere revisión. Sus datos siguen en el formulario. ' +
-          (((cause as ApiError).data as { reviewReasons?: string[] } | undefined)?.reviewReasons?.map(routingReviewMessage).join(' ') ?? '') :
+          (((cause as ApiError).data as { reviewReasons?: string[] } | undefined)?.reviewReasons?.map(reason => routingReviewMessage(reason)).join(' ') ?? '') :
         code === 'OPERATIONS_RELATIONAL_CARGO_NOT_RECONCILED' ? 'La mercancía requiere conciliación antes de editarla.' :
         getApiErrorMessage(cause, 'Revisa los datos y vuelve a intentarlo.')
       const feedback = originPlanningFailure(cause, detailMessage)

@@ -7,12 +7,13 @@ import vm from 'node:vm'
 const source = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 const block = source.slice(source.indexOf("const customerStatusDraft = ref('')"), source.indexOf('const collaborationTasks'))
 function fixture() {
-  const calls = [], watchers = [], guards = {}, listeners = new Map()
+  const calls = [], notifications = [], watchers = [], guards = {}, listeners = new Map()
   const ref = value => ({ value })
   const initial = { caseId: 'case', body: 'initial', version: 1, history: [], people: {} }
   const ctx = {
     ref, computed: fn => ({ get value() { return fn() } }), watch: (source, cb) => watchers.push([source, cb]),
     trackingBusy: ref(false), trackingDirty: ref(false), caseId: ref('case'), ApiError: class extends Error {}, record: ref({ id: 'case', version: 1, updatedAtUtc: '2026-12-17T00:00:00Z' }),
+    toast: { success: title => notifications.push(['success', title]), error: title => notifications.push(['error', title]) },
     auth: { userId: 'actor', sessionId: 'session' }, sequence: 1,
     operationsApi: {
       async saveCustomerStatus(id, body) { calls.push(['save', id, body]); return { version: 2 } },
@@ -27,7 +28,7 @@ function fixture() {
   vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { updateCustomerStatusDraft, persistCustomerStatus, discardCustomerStatusDraft, customerStatusDraft, customerStatusDirty, customerStatusSaving, customerStatusError, resetCustomerStatus, resolveCustomerStatusLeave, customerStatusLeaveOpen, refreshCustomerStatus, statusSnapshot })', ctx)
   ctx.statusSnapshot.value = initial
   watchers[0][1](initial)
-  return { ctx, calls, guards, listeners, watchers }
+  return { ctx, calls, notifications, guards, listeners, watchers }
 }
 test('typing, reverting, navigation and unmount never persist', async () => {
   const { ctx, calls, guards, listeners } = fixture()
@@ -54,20 +55,21 @@ test('typing, reverting, navigation and unmount never persist', async () => {
   assert.equal(calls.length, 0)
 })
 test('one explicit save, no concurrent or automatic follow-up write; updates confirmed clock', async () => {
-  const { ctx, calls } = fixture()
+  const { ctx, calls, notifications } = fixture()
   ctx.updateCustomerStatusDraft('changed')
   const saving = ctx.persistCustomerStatus()
   assert.equal(ctx.customerStatusSaving.value, true)
   ctx.updateCustomerStatusDraft('new draft while saving')
   await ctx.persistCustomerStatus()
   await saving
+  assert.deepEqual(notifications, [['success', 'Estado del cliente actualizado.']])
   assert.equal(calls.filter(c => c[0] === 'save').length, 1)
   assert.equal(ctx.customerStatusDirty.value, true)
   assert.equal(ctx.customerStatusDraft.value, 'new draft while saving')
   assert.equal(ctx.record.value.updatedAtUtc, '2026-12-18T00:00:00Z')
 })
 test('failed save keeps draft; retry is manual; no-op and denied save never send a request', async () => {
-  const { ctx, calls } = fixture()
+  const { ctx, calls, notifications } = fixture()
   await ctx.persistCustomerStatus()
   assert.equal(calls.length, 0)
   ctx.updateCustomerStatusDraft('changed')
@@ -77,6 +79,7 @@ test('failed save keeps draft; retry is manual; no-op and denied save never send
   assert.equal(ctx.customerStatusDraft.value, 'changed')
   assert.equal(ctx.customerStatusDirty.value, true)
   assert.notEqual(ctx.customerStatusError.value, '')
+  assert.deepEqual(notifications, [['error', ctx.customerStatusError.value]])
   ctx.operationsApi.saveCustomerStatus = save
   await ctx.persistCustomerStatus()
   assert.equal(ctx.customerStatusDirty.value, false)
