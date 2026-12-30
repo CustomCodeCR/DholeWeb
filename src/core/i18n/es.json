@@ -1,6 +1,7 @@
 {
   "toast": {
     "actions": {
+      "notificationDeliveryFailed": "La notificación no se pudo entregar",
       "quoteLinking": "Vinculando cotización al trámite…",
       "quoteLinked": "Cotización vinculada al trámite",
       "quoteLinkPending": "Vínculo recibido. Pendiente de confirmación de Pricing.",

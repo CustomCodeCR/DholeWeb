@@ -1,6 +1,7 @@
 {
   "toast": {
     "actions": {
+      "notificationDeliveryFailed": "The notification could not be delivered",
       "quoteLinking": "Linking quote to case…",
       "quoteLinked": "Quote linked to case",
       "quoteLinkPending": "Link request received. Awaiting confirmation from Pricing.",

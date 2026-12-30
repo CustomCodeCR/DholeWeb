@@ -25,7 +25,7 @@ Impeccable se aplicó en modo Operate. Se revisaron superficie sólida, contrast
 | Auth | `/login`, `/change-password` | Acceso | `LoginView`, `ChangeTemporaryPasswordView` | Iniciar sesión, cambiar contraseña | Sí | Sí | Estado del botón | Conectado y existente | Pendiente funcional |
 | Operations | `/operations/cases/new`, `/operations/cases/:id/edit` | Captura | `OperationsManualCreateView` | Crear, guardar, cargar y quitar adjuntos | Sí. Abrir expediente tras crear | Sí | Crear y cargar | Conectado | Fixture de guardar existente, API real pendiente |
 | Operations | `/operations/apertures`, `/operations/cases/:id` | Aperturas y validación | `OperationsAperturesView`, `OperationsApertureValidationPanel` | Crear, asignar, aprobar y devolver | Sí | Sí | Estado del botón | Conectado | Pendiente funcional |
-| Operations | `/operations/cases` | Listado y administración | `OperationsCasesView` | Cancelar trámite, cambiar consecutivo IDTRA o GCF | Sí | Sí | Estado del botón | Conectado | Regresiones de cancelación según build |
+| Operations | `/operations/cases` | Listado y administración | `OperationsCasesView` | Cancelar trámite, cambiar consecutivo IDTRA o GCF | Sí | Sí | Estado del botón | Conectado | Regresión de cancelación, API real pendiente |
 | Operations | `/operations/cases/:id` | Resumen y Origen | `OperationsCaseDetailView` | Guardar origen, confirmar zarpe, cambiar prioridad, asignación, cliente y estado | Sí | Sí, parte heredado | Estado del botón | Existente | Pendiente funcional |
 | Operations | `/operations/cases/:id` | QUO y costos | `OperationsCaseDetailView` | Vincular QUO, registrar cambios de servicios, validar costos, enviar y reintentar revisión | Sí e información de cola | Sí, parte heredado | Vinculación y estado del botón | Conectado y existente. Falta verificar lote con fallo parcial | Pendiente funcional |
 | Operations | `/operations/cases/:id` | Tránsito y HUB | `OperationsCaseDetailView` | Guardar planes, vincular consolidado, registrar revisión, guardar estimaciones | Sí | Sí | Estado del botón | Conectado. Falta revisar todos los comandos de movimiento | Pendiente funcional |
@@ -49,6 +49,14 @@ Impeccable se aplicó en modo Operate. Se revisaron superficie sólida, contrast
 | Dashboard, AuditLogs y Reports | `/home`, `/auditlogs/events`, `/reports/templates*` | Workspace, auditoría y plantillas | Vistas de dashboard, auditoría y reportes | Consultas, exportación, diseño de reportes | Parcial, existente | Parcial, existente | Distinto por flujo | Pendiente revisión de exportaciones y consultas silenciosas | Pendiente funcional |
 | Agent, AI, Scraping, Marketing, Origin público y laboratorio | Rutas del inventario | Superficies adicionales | Vistas específicas | Creación, edición, ejecución y exportación donde apliquen | Parcial, existente | Parcial, existente | Distinto por flujo | Pendiente revisión por acción | Pendiente funcional |
 | Dynamics | `/dynamics` | Integración | Vista existente | Fuera del alcance de cambio | — | — | — | Excluido por solicitud | — |
+
+## Validación local
+
+- `pnpm build` ejecuta TypeScript, las regresiones del proyecto y el build de Vite. Las pruebas nuevas de feedback se ejecutan en esa cadena.
+- Las pruebas focales cubren los cambios de apertura, marca bilingüe, cancelación, destino, reconciliación de eventos y el contrato del store de toast. Se ejecutaron también las suites de CRM y del administrador de APIs.
+- Chromium comprobó las cuatro combinaciones de tema y escenario de la evidencia. Se verificaron tres tarjetas visibles, foco conservado, clics en el toast sobre un modal prioritario, cierre manual, acción contextual, detalle de traza, compatibilidad responsive y movimiento reducido.
+- La regresión de routing de Operations usa el portal rediseñado y comprueba deduplicación, mensajes, iconos, posición, superposición y conservación del desplazamiento. Se ejecuta localmente con `DHOLE_CHROME=/usr/bin/chromium`.
+- La revisión usa procedimientos y datos de prueba locales. Falta verificar con usuarios, permisos, estados y respuestas reales en staging. La versión candidata `7.47.45` queda pendiente de coordinación con el manifiesto de DholeSystem y del gate de versión para integrar en `develop`.
 
 ## Inventario del router
 

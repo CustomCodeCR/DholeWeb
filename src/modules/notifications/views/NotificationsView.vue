@@ -157,7 +157,10 @@ async function createNotification() {
       maxAttempts: Math.min(20, Math.max(1, Number(form.value.maxAttempts) || 3)),
       recipients: [{ userId: form.value.channel === 'System' && isGuid(form.value.recipientAddress) ? form.value.recipientAddress : null, address: form.value.recipientAddress.trim(), displayName: form.value.recipientName || null }],
     })
-    if (message.status === 'Sent') toast.success(t('toast.actions.notificationSent'))
+    if (message?.status === 'Sent') toast.success(t('toast.actions.notificationSent'))
+    else if (message?.status === 'Failed' || message?.status === 'DeadLetter')
+      toast.error(t('toast.actions.notificationDeliveryFailed'))
+    else if (message?.status === 'Cancelled') toast.warning(t('notifications.toasts.cancelledTitle'))
     else toast.info(t('toast.actions.notificationQueued'))
     createOpen.value = false
     page.value = 1
