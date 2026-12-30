@@ -13,6 +13,7 @@ import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhTextarea, DhMultiSe
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
+import OperationsQuoteFinancialDetail from '../components/OperationsQuoteFinancialDetail.vue'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useOperationsCostStore } from '../stores/operationsCostStore'
@@ -1688,6 +1689,10 @@ const visibleComparisonRows = computed(() => comparisonRows.value.filter(row => 
 const confirmedHold = computed(() => isOperationsCaseOnHold(record.value?.status))
 const canOpenComparison = computed(() => ['EDITABLE', 'READ_ONLY'].includes(level('QUO')))
 const selectedContacts = computed(() => new Set(Array.isArray(openingData.value.contactIds) ? openingData.value.contactIds.map(String) : []))
+const financialQuote = computed(() => workspace.value?.quotes.find(quote =>
+  quote.isPrimary && (quote.status === 'ACCEPTED' || quote.status === 'LINKED') &&
+  quote.quoteId === record.value?.sourceQuoteId && quote.quoteOptionId === record.value?.sourceQuoteOptionId &&
+  quote.snapshotVersion > 0))
 const quoteData = computed(() => mergeCommercialOpening({}, workspace.value?.commercialData, supplemental.value))
 const quoteFieldGroups = computed(() => [
   { title: 'Información comercial', fields: [['Cliente', 'clientName'], ['Ejecutivo comercial', 'executiveName'], ['Tipo de embarque', 'shipmentType'], ['Transporte', 'transportType'], ['Incoterm', 'incoterm'], ['Operación', 'provenance']] },
@@ -7522,6 +7527,13 @@ watch(() => route.query.commercialReview, value => {
           <DhCard title="Condiciones operativas" padding="sm" class="col-span-full min-w-0 [&>header]:mb-3"><dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="field in quoteOverviewFields" :key="field.label"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="text-sm font-semibold break-words">{{ field.value }}</dd></div></dl><p v-if="!quoteOverviewFields.length" class="text-sm text-[var(--dh-text-muted)]">Sin datos disponibles</p></DhCard>
           <DhCard title="Mercancía y servicios" padding="sm" class="col-span-full min-w-0 [&>header]:mb-3"><p v-if="readable(quoteData.cargoDescription)" class="text-sm font-semibold break-words">{{ readable(quoteData.cargoDescription) }}</p><p v-if="quoteEquipment.length" class="mt-1 text-sm">{{ quoteEquipment.join(' · ') }}</p><p v-if="Number(quoteData.weightValue) > 0" class="mt-1 text-sm">{{ readable(quoteData.weightValue) }} {{ readable(quoteData.weightUnit) || 'kg' }}</p><p v-if="Number(quoteData.packageCount) > 0" class="mt-1 text-sm">{{ readable(quoteData.packageCount) }} bultos</p><p v-if="Number(quoteData.volumeValue) > 0" class="mt-1 text-sm">{{ readable(quoteData.volumeValue) }} {{ readable(quoteData.volumeUnit) || 'CBM' }}</p><div v-if="quoteServices.length" class="mt-2 flex flex-wrap gap-1"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div></DhCard>
         </template>
+        <OperationsQuoteFinancialDetail
+          v-if="quoSection === 'detail' && financialQuote?.quoteOptionId &&
+            auth.hasScope('dhole.operations.costs.view') && auth.hasScope('operations.cost.read') && auth.hasScope('operations.finance.manage')"
+          :key="auth.sessionId ?? undefined" :case-id="record.id" :case-version="record.version"
+          :quote-id="financialQuote.quoteId" :option-id="financialQuote.quoteOptionId" :revision="financialQuote.snapshotVersion"
+          class="col-span-full min-w-0"
+        />
         <template v-if="workspace.commercialData && quoSection === 'detail'">
           <DhCard v-for="group in quoteFieldGroups" :key="group.title" :title="group.title" padding="sm" class="col-span-full min-w-0 [&>header]:mb-3" data-quo-field-group>
             <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
