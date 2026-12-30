@@ -2587,7 +2587,7 @@ const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveId
 const persistedIdtraContext = computed(() => !!editingRate.value && !props.sellerRequestMode && !props.sellerEditRequestId &&
   !props.rateRequestId && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value)
 const persistedIdtra = usePricingIdtraLookup(() => ({
-  accountId: editingRate.value?.clientAccountId,
+  accountId: editingRate.value?.operationsLinkAccountId,
   modality: editingRate.value?.operationsLinkModality,
   rateId: editingRate.value?.id,
   allowed: persistedIdtraContext.value && !editingRate.value?.operationsLinkReason,
@@ -2611,12 +2611,13 @@ const pendingIdtraReferences = computed(() => new Set([
   ...persistedIdtraCurrent.value.filter(item => item.linkPending).map(item => idtraIdentity(item.idtra)),
 ]).size)
 let persistedIdtraGeneration = 0
+const verifiedReconciliation = ref<PricingIdtraCandidate | null>(null)
 async function refreshPersistedIdtra() {
   const rate = editingRate.value
   const generation = ++persistedIdtraGeneration
-  if (!rate?.clientAccountId || !rate.operationsLinkModality || !canManagePersistedIdtra.value) { persistedIdtraCurrent.value = []; return }
+  if (!rate?.operationsLinkAccountId || !rate.operationsLinkModality || !canManagePersistedIdtra.value) { persistedIdtraCurrent.value = []; return }
   try {
-    const rows = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, rate.operationsLinkModality, '', rate.id, true, true)
+    const rows = await operationsApi.pricingIdtraCandidates(rate.operationsLinkAccountId, rate.operationsLinkModality, '', rate.id, true, true)
     if (generation === persistedIdtraGeneration) {
       persistedIdtraCurrent.value = rows
       persistedIdtraReadError.value = ''
@@ -2625,9 +2626,10 @@ async function refreshPersistedIdtra() {
     if (generation === persistedIdtraGeneration) persistedIdtraReadError.value = operationsLookupFailureLabel(error)
   }
 }
-watch([() => editingRate.value?.id, canManagePersistedIdtra], () => {
+watch([() => editingRate.value?.id, () => editingRate.value?.operationsLinkAccountId, canManagePersistedIdtra], () => {
   persistedIdtraCurrent.value = []
   verifiedDetached.value = new Set()
+  verifiedReconciliation.value = null
   persistedIdtraMessage.value = ''
   persistedIdtraReadError.value = ''
   void refreshPersistedIdtra()
@@ -2644,6 +2646,7 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
   try {
     const result = await operationsApi.changeAcceptedQuoteLink(target.id, rate.id, target.version, unlink, reconcile)
     if (editingRate.value?.id !== rate.id) return
+    verifiedReconciliation.value = null
     persistedIdtra.clear()
     persistedIdtraMessage.value = result.requestId ? 'Solicitud registrada. Pendiente de confirmación.' : 'Vínculo verificado en Operations.'
     await refreshPersistedIdtra()
@@ -2674,18 +2677,20 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
 
 async function verifyPersistedIdtra(reference: string) {
   const rate = editingRate.value
-  if (!rate?.clientAccountId || !rate.operationsLinkModality || !canManagePersistedIdtra.value || persistedIdtraSaving.value) return
+  if (!rate?.operationsLinkAccountId || !rate.operationsLinkModality || !canManagePersistedIdtra.value || persistedIdtraSaving.value) return
   persistedIdtraError.value = ''
   persistedIdtraMessage.value = ''
+  verifiedReconciliation.value = null
   try {
-    const result = await operationsApi.verifyPricingIdtra(rate.clientAccountId, rate.operationsLinkModality, reference, rate.id)
+    const result = await operationsApi.verifyPricingIdtra(rate.clientAccountId || rate.clientLeadId || rate.operationsLinkAccountId, rate.operationsLinkModality, reference, rate.id)
     if (editingRate.value?.id !== rate.id) return
     if (result.candidate && ['ACCEPTED', 'IDTRA_UNLINKED', 'IDTRA_REPAIRABLE'].includes(result.state)) {
       if (result.state === 'ACCEPTED' && confirmedRateIdtra(rate).split(', ').some(id => idtraIdentity(id) === idtraIdentity(reference))) {
         persistedIdtraMessage.value = 'Vínculo verificado en Operations.'
         return
       }
-      await savePersistedIdtra(result.candidate, false, true)
+      verifiedReconciliation.value = result.candidate
+      persistedIdtraMessage.value = pricingIdtraLinkError({ code: result.identityStatus ?? result.state })
       return
     }
     if (result.state === 'IDTRA_PREVIOUSLY_UNLINKED') verifiedDetached.value.add(idtraIdentity(reference))
@@ -10702,6 +10707,9 @@ onMounted(async () => {
                 <DhButton v-if="canManagePersistedIdtra" size="sm" variant="secondary" label="Verificar IDTRA" :aria-label="'Verificar ' + reference" :disabled="persistedIdtraSaving" @click="verifyPersistedIdtra(reference)" />
               </li>
             </ul>
+            <DhButton v-if="canManagePersistedIdtra && verifiedReconciliation" size="sm" variant="secondary"
+              :label="'Conciliar ' + verifiedReconciliation.idtra" :disabled="persistedIdtraSaving"
+              @click="verifiedReconciliation && savePersistedIdtra(verifiedReconciliation, false, true)" />
             <DhButton v-if="canManagePersistedIdtra && persistedIdtraSearch.trim()" size="sm" variant="ghost" label="Verificar IDTRA" :disabled="persistedIdtraSaving" @click="verifyPersistedIdtra(persistedIdtraSearch)" />
           </DhCard>
 

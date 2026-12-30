@@ -1,3 +1,7 @@
+## [7.47.37] - 2026-12-29
+
+- Usa la cuenta CRM resuelta para vincular cotizaciones y permite verificar referencias históricas antes de conciliarlas.
+
 ## [7.47.36] - 2026-12-29
 
 - Restaura la paginación, los filtros y el contador de firmas de correo, con tamaños de 10, 25, 50 y 100 registros.
