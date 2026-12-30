@@ -1,3 +1,7 @@
+## [7.47.34] - 2026-12-29
+
+- Muestra CARGA URGENTE junto a la identificación, con el estado operativo visible, en el dashboard y la cola de Aperturas.
+
 ## [7.47.33] - 2026-12-29
 
 - Muestra la acción de urgencia junto a Actualizar y el indicador CARGA URGENTE en el expediente y el listado.
