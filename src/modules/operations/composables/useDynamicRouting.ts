@@ -1,4 +1,5 @@
 import { computed, reactive, watch } from 'vue'
+import { useToastStore } from '@/core/stores/toastStore'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { operationsApi } from '../services/operationsApi'
 import { isRoutingPreparationReceipt, orderedRoutingStages, routingActionAllowed, routingCommandVersions, routingPreviewCurrent, routingProposalKey,
@@ -179,12 +180,17 @@ export function useDynamicRouting(deps: Dependencies) {
         await api.routingStageCommand(c.id,stage.id,retry)
       }
       if(!valid(token,key)) return
-      state.pending=null; state.notice='Movimiento confirmado por el servidor.'
+      state.pending=null
+      state.notice = action === 'ADVANCE' ? 'Etapa transferida.' : action === 'ASSIGN' ? 'Operativo asignado.' :
+        completed ? 'Tarea completada.' : 'Tarea reabierta.'
+      useToastStore().success(state.notice)
       if(check) { delete state.evidence[checkKey(stage,check)]; delete state.actual[checkKey(stage,check)] }
       await refresh(); if(valid(token,key)) await deps.refreshCase()
     } catch(cause) {
       if(!valid(token,key)) return
       state.error=failure(cause)
+      if (cause instanceof ApiError && cause.code === 'OPERATIONS_CASE_VERSION_CONFLICT') useToastStore().warning(state.error)
+      else useToastStore().error('No se pudo completar la acción.', state.error)
       if(cause instanceof ApiError && cause.status && cause.status<500) state.pending=null
       if(cause instanceof ApiError && [401,403,404,409].includes(cause.status ?? 0)) { await refresh(); if(valid(token,key)) await deps.refreshCase() }
     } finally { if(valid(token,key)) state.busy=false }
