@@ -1,3 +1,7 @@
+## [7.47.42] - 2026-12-30
+
+- Restaura las notificaciones de Operations y actualiza el expediente al guardar la planificación.
+
 ## [7.47.41] - 2026-12-30
 
 - Muestra y valida Categoría y Ejecutivo de ventas según la relación Cliente en formularios y fichas CRM.
