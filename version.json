@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.41",
-  "ecosystemVersion": "7.47.41",
-  "releaseId": "DH-20261230-CRM-CLIENT-RELATIONSHIPS-74741",
+  "version": "7.47.42",
+  "ecosystemVersion": "7.47.42",
+  "releaseId": "DH-20261230-OPERATIONS-PLANNING-74742",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261230-CRM-CLIENT-RELATIONSHIPS-74741"
+  "businessReleaseId": "DH-20261230-OPERATIONS-PLANNING-74742"
 }

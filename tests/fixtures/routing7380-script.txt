@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, nextTick } from 'vue'
+import { computed, onMounted, ref, nextTick, markRaw } from 'vue'
 import { Check, Plus, RefreshCw, Save, Trash2 } from 'lucide-vue-next'
 import { DhBadge,DhButton,DhInput,DhSelect,DhTextarea } from '../../src/shared/components/atoms'
 import { DhCard, DhTabs } from '../../src/shared/components/molecules'
@@ -6,6 +6,14 @@ import { useDynamicRouting } from '../../src/modules/operations/composables/useD
 import { operationsStageState } from "../../src/modules/operations/utils/caseOverview"
 import { orderedRoutingStages, routingAssignmentPendingMessage, routingTransferReason } from '../../src/modules/operations/utils/routingContract'
 import { formatCaseLastUpdate } from '../../src/modules/operations/utils/caseLastUpdate'
+import DhToastContainer from '../../src/shared/components/containers/DhToastContainer.vue'
+import DhModalContainer from '../../src/shared/components/containers/DhModalContainer.vue'
+import { useToastStore } from '../../src/core/stores/toastStore'
+import { useModalStore } from '../../src/core/stores/modalStore'
+import { ApiError, NetworkError } from '../../src/core/api/apiErrorHandler'
+import { originPlanningFeedback, originPlanningFailure } from '../../src/modules/operations/utils/originPlanningFeedback'
+const toast = useToastStore()
+const modal = useModalStore()
 const selectedTab='APERTURAS'
 const summarySteps=[
   {key:'origin',label:'Origen',location:'Alajuela, Costa Rica',state:'current',hint:'En ejecución',team:'Regional',progress:20},
@@ -73,6 +81,7 @@ onMounted(async()=>{
   expect(!document.querySelector('[data-routing-check]'),'duplicate checklist is absent')
   await click('Transferir / finalizar etapa')
   await waitFor(()=>calls.length===1&&!routing.state.busy&&!routing.state.loading&&control.value===12,'transfer receipt')
+  expect(toast.items.some(item=>item.type==='success'&&item.title==='Etapa transferida.'),'transfer toast')
   expect(calls[0][0]==='hub-1'&&calls[0][1].expectedCaseVersion===11&&calls[0][1].expectedStageVersion===2,'authoritative command versions')
   await click('Revisar itinerario')
   await click('Añadir tramo')
@@ -95,6 +104,42 @@ onMounted(async()=>{
   expect(timeline.map(item=>item.querySelector('p')?.textContent).join(',')==='Origen,Tránsito,Destino','timeline order')
   expect(timeline[0].textContent.includes('Alajuela, Costa Rica')&&timeline[2].textContent.includes('Ciudad de Guatemala'),'timeline locations')
   expect(document.documentElement.scrollWidth<=window.innerWidth+2,'horizontal overflow')
+  for (const item of toast.items) toast.remove(item.id)
+  const feedbacks = [
+    [originPlanningFeedback(), 'success', 'Cambios guardados correctamente.'],
+    [originPlanningFeedback(['ONWARD_SCOPE_UNRESOLVED']), 'warning', 'pendientes de completar'],
+    ...[400, 409, 500, 502].map(status => [originPlanningFailure(
+      new ApiError('Respuesta', '/origin/planning', 'POST', status, status === 409 ? 'ROUTING_PLAN_REVIEW_REQUIRED' : undefined),
+      'Detalle de la respuesta'), 'error', 'Detalle de la respuesta']),
+    [originPlanningFailure(new ApiError('Conflicto', '/origin/planning', 'POST', 409, 'OPERATIONS_CASE_VERSION_CONFLICT'), ''), 'warning', 'otro usuario'],
+    [originPlanningFailure(new NetworkError('/origin/planning', 'POST', new Error('offline')), ''), 'error', 'Tus cambios permanecen'],
+    [{type:'info',title:'Solicitud en cola'}, 'info', 'Solicitud en cola'],
+  ]
+  const portal = document.querySelector('[aria-live="polite"].fixed')
+  expect(portal?.parentElement===document.body,'global toast portal')
+  document.querySelector('main').style.minHeight='2200px'
+  const checklist=document.createElement('aside')
+  checklist.setAttribute('aria-label','Checklist del equipo')
+  document.querySelector('main').append(checklist)
+  window.scrollTo({top:1200,behavior:'instant'})
+  expect(window.scrollY>=1000,'scroll reached bottom of form')
+  const scroll=window.scrollY
+  modal.open({title:'Editar planificación',component:markRaw({render:()=>null})})
+  for (const [feedback,type,label] of feedbacks) {
+    toast.show(feedback)
+    toast.show(feedback)
+    await nextTick()
+    const item=portal.querySelector('article:last-child')
+    const rect=item.getBoundingClientRect()
+    expect(toast.items.length===1&&toast.items[0].type===type,'toast type and deduplication')
+    expect(item.textContent.includes(label)&&item.querySelector('svg'),'message and type icon')
+    expect(rect.top>=0&&rect.right<=window.innerWidth&&getComputedStyle(portal).position==='fixed','visible in viewport')
+    expect(Number(getComputedStyle(portal).zIndex)>Number(getComputedStyle(document.querySelector('[data-dh-overlay="modal"]')).zIndex),'above modal')
+    expect(window.scrollY===scroll,'scroll unchanged')
+    item.querySelector('button[aria-label="Cerrar"]').click()
+    expect(!toast.items.length,'manual dismissal')
+  }
+  modal.close()
   document.body.dataset.result='passed'
  }catch(cause){document.body.dataset.result='failed:'+String(cause)}
 })
