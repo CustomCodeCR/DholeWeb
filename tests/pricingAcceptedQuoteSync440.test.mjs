@@ -44,3 +44,16 @@ test('P9 displays separate linked IDTRAs with individual navigation and separate
   assert.match(active, /unverifiedHistoricalIdtras/)
   assert.doesNotMatch(active, /linkedOperationsCases.map\(item => item.idtra\).join/)
 })
+
+test('full read-only wizard uses backend eligibility for authorized operational actions', () => {
+  const lookup = active.slice(active.indexOf('const persistedIdtraContext'), active.indexOf('const persistedIdtraSaving'))
+  assert.match(lookup, /modality: editingRate.value\?\.operationsLinkModality/)
+  assert.match(lookup, /!editingRate.value\?\.operationsLinkReason/)
+  assert.doesNotMatch(lookup, /viewOnly|AcceptedByClient|selectedRateId/)
+  const fullView = active.slice(active.indexOf('step === 9 && viewOnly && editingRate'), active.indexOf('title="Ruta, proveedor y servicios"'))
+  assert.match(fullView, /v-if="persistedIdtraBlocked"/)
+  assert.match(fullView, /v-if="canSeePersistedIdtraActions && persistedIdtraContext"/)
+  assert.match(fullView, /label="Vincular IDTRA"/)
+  assert.match(fullView, /label="Verificar IDTRA"/)
+  assert.match(fullView, /label="Desvincular"/)
+})
