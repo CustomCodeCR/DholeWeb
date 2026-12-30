@@ -1,3 +1,7 @@
+## [7.47.36] - 2026-12-29
+
+- Restaura la paginación, los filtros y el contador de firmas de correo, con tamaños de 10, 25, 50 y 100 registros.
+
 ## [7.47.35] - 2026-12-29
 
 - Muestra la revisión elegible y utiliza el diagnóstico de Pricing para las acciones operativas de la vista completa.

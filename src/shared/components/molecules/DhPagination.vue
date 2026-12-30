@@ -2,12 +2,19 @@
 import { computed } from 'vue'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
-const props = withDefaults(defineProps<{ page: number; pageSize: number; total: number }>(), { pageSize: 10 })
+const props = withDefaults(defineProps<{
+  page: number
+  pageSize: number
+  total: number
+  pageSizeOptions?: readonly number[]
+  visibleCount?: number
+}>(), { pageSize: 10, pageSizeOptions: () => [10, 25, 50] })
 const emit = defineEmits<{ 'update:page': [value: number]; 'update:pageSize': [value: number] }>()
 const { t, locale } = useI18n()
-const sizes = computed(() => [...new Set([10, 25, 50, props.pageSize])].sort((a,b) => a-b))
-const first = computed(() => props.total ? Math.min((props.page - 1) * props.pageSize + 1, props.total) : 0)
-const last = computed(() => Math.min(props.page * props.pageSize, props.total))
+const sizes = computed(() => [...new Set([...props.pageSizeOptions, props.pageSize])].sort((a,b) => a-b))
+const offset = computed(() => (props.page - 1) * props.pageSize)
+const first = computed(() => props.total && props.visibleCount !== 0 ? Math.min(offset.value + 1, props.total) : 0)
+const last = computed(() => props.visibleCount === 0 ? 0 : Math.min(offset.value + (props.visibleCount ?? props.pageSize), props.total))
 function totalPages() { return Math.max(1, Math.ceil(props.total / props.pageSize)) }
 function go(page: number) { if (page < 1 || page > totalPages()) return; emit('update:page', page) }
 </script>

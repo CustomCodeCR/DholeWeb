@@ -2,11 +2,68 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
+import { setImmediate } from 'node:timers/promises'
 import ts from 'typescript'
+import { computed, effectScope, nextTick, ref, watch } from 'vue'
 const root = new URL('../src/modules/marketing/signatures/', import.meta.url)
 const renderer = fs.readFileSync(new URL('signatureRenderer.ts', root), 'utf8')
 const artwork = fs.readFileSync(new URL('signatureArtwork.ts', root), 'utf8')
 const images = fs.readFileSync(new URL('signatureImages.ts', root), 'utf8')
+
+test('reloads server pages, ignores superseded results and recovers after deletion', async () => {
+  const view = fs.readFileSync(new URL('../components/MarketingEmailSignaturesWorkspace.vue', root), 'utf8')
+  const source = view.split('</script>')[0].replace(/^<script.*>\n|^import .*\n/gm, '')
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const requests = []
+  let refresh
+  const scope = effectScope()
+  try {
+    const { page, pageSize, search, rows, total, load } = scope.run(() => vm.runInNewContext(
+      js + '\n({ page, pageSize, search, rows, total, load })',
+      {
+        computed, ref, watch, AbortController,
+        onMounted: fn => fn(), onBeforeUnmount() {},
+        window: { addEventListener() {} },
+        useLocale: () => ({ locale: 'es' }),
+        useAuthStore: () => ({ hasScope: () => true }),
+        useToastStore: () => ({}),
+        useRealtimeListRefresh: options => { refresh = options.refresh },
+        SignatureService: {
+          list: (search, page, size, signal) => new Promise(resolve => {
+            requests.push({ query: [search, page, size], signal, resolve })
+          }),
+        },
+      },
+    ))
+    assert.deepEqual(requests[0].query, ['', 1, 25])
+    await load()
+    assert.equal(requests.length, 1)
+
+    page.value = 2
+    await nextTick()
+    assert.deepEqual(requests[1].query, ['', 2, 25])
+    assert.ok(requests[0].signal.aborted)
+    requests[1].resolve({ items: [{ id: 'page-2' }], totalCount: 26 })
+    requests[0].resolve({ items: [{ id: 'stale' }], totalCount: 45 })
+    await setImmediate()
+    assert.equal(rows.value[0].id, 'page-2')
+    assert.equal(total.value, 26)
+
+    void refresh()
+    requests[2].resolve({ items: [], totalCount: 25 })
+    await setImmediate()
+    assert.equal(page.value, 1)
+    assert.deepEqual(requests[3].query, ['', 1, 25])
+
+    pageSize.value = 100
+    search.value = '  ventas  '
+    await nextTick()
+    assert.deepEqual(requests[4].query, ['ventas', 1, 100])
+    assert.equal(requests.length, 5)
+  } finally {
+    scope.stop()
+  }
+})
 test('preserves source vector lettering and original artwork', () => {
   assert.match(renderer, /fitted\(a, 600, 108\)/)
   assert.match(renderer, /fitted\(b, 535, 108\)/)
