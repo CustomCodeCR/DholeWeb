@@ -7353,7 +7353,7 @@ watch(() => route.query.commercialReview, value => {
               <DhButton type="submit" label="Buscar" :loading="quoteLinkBusy" :disabled="!quoteSearch.trim()" />
             </form>
             <div v-if="quoteCandidates.length" class="mt-3 space-y-3">
-              <DhSelect searchable v-model="quoteSelection" label="Cotización" placeholder="Seleccionar QUO" :options="quoteCandidates.map(rate => ({ value: rate.id, label: [rate.quoNumber || rate.rateCode, rate.polName + ' → ' + (rate.podName || rate.poeName), rate.idtraNumber].filter(Boolean).join(' · ') }))" />
+              <DhSelect searchable v-model="quoteSelection" label="Cotización" placeholder="Seleccionar QUO" :options="quoteCandidates.map(rate => ({ value: rate.id, label: [rate.quoNumber || rate.rateCode, rate.revisionNumber && 'REV ' + rate.revisionNumber, rate.polName + ' → ' + (rate.podName || rate.poeName), rate.idtraNumber].filter(Boolean).join(' · ') }))" />
               <DhCard v-if="selectedQuoteCandidate" padding="sm">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>

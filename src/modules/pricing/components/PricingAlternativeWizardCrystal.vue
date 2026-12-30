@@ -2584,16 +2584,22 @@ const saveIdtra = usePricingIdtraLookup(() => ({
 }))
 const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,
   selection: saveIdtraSelection, chosen: saveIdtraChosen, busy: saveIdtraBusy, error: saveIdtraError } = saveIdtra
+const persistedIdtraContext = computed(() => !!editingRate.value && !props.sellerRequestMode && !props.sellerEditRequestId &&
+  !props.rateRequestId && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value)
 const persistedIdtra = usePricingIdtraLookup(() => ({
   accountId: editingRate.value?.clientAccountId,
-  modality: editingRate.value ? pricingIdtraMode(editingRate.value) : null,
+  modality: editingRate.value?.operationsLinkModality,
   rateId: editingRate.value?.id,
-  allowed: editingRate.value?.status === 'AcceptedByClient' && !!editingRate.value.quoNumber && !props.sellerRequestMode && !props.sellerEditRequestId &&
-    !props.rateRequestId && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value &&
-    (!savedQuoteGroup.value || savedQuoteGroup.value.selectedRateId === editingRate.value?.id),
+  allowed: persistedIdtraContext.value && !editingRate.value?.operationsLinkReason,
 }))
-const { allowed: canManagePersistedIdtra, search: persistedIdtraSearch, candidates: persistedIdtraCandidates,
-  selection: persistedIdtraSelection, chosen: persistedIdtraChosen, busy: persistedIdtraBusy, error: persistedIdtraError } = persistedIdtra
+const { authorized: canSeePersistedIdtraActions, allowed: canManagePersistedIdtra, search: persistedIdtraSearch,
+  candidates: persistedIdtraCandidates, selection: persistedIdtraSelection, chosen: persistedIdtraChosen,
+  busy: persistedIdtraBusy, error: persistedIdtraError } = persistedIdtra
+const persistedIdtraBlocked = computed(() => {
+  if (!persistedIdtraContext.value || !canSeePersistedIdtraActions.value || canManagePersistedIdtra.value) return ''
+  const code = editingRate.value?.operationsLinkReason
+  return code ? pricingIdtraLinkError({ code }) : 'No se pudo verificar la elegibilidad operativa de la cotización.'
+})
 const persistedIdtraSaving = ref(false)
 const persistedIdtraCurrent = ref<PricingIdtraCandidate[]>([])
 const persistedIdtraMessage = ref('')
@@ -2608,9 +2614,9 @@ let persistedIdtraGeneration = 0
 async function refreshPersistedIdtra() {
   const rate = editingRate.value
   const generation = ++persistedIdtraGeneration
-  if (!rate?.clientAccountId || !canManagePersistedIdtra.value) { persistedIdtraCurrent.value = []; return }
+  if (!rate?.clientAccountId || !rate.operationsLinkModality || !canManagePersistedIdtra.value) { persistedIdtraCurrent.value = []; return }
   try {
-    const rows = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, pricingIdtraMode(rate), '', rate.id, true, true)
+    const rows = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, rate.operationsLinkModality, '', rate.id, true, true)
     if (generation === persistedIdtraGeneration) {
       persistedIdtraCurrent.value = rows
       persistedIdtraReadError.value = ''
@@ -2668,11 +2674,11 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
 
 async function verifyPersistedIdtra(reference: string) {
   const rate = editingRate.value
-  if (!rate?.clientAccountId || !canManagePersistedIdtra.value || persistedIdtraSaving.value) return
+  if (!rate?.clientAccountId || !rate.operationsLinkModality || !canManagePersistedIdtra.value || persistedIdtraSaving.value) return
   persistedIdtraError.value = ''
   persistedIdtraMessage.value = ''
   try {
-    const result = await operationsApi.verifyPricingIdtra(rate.clientAccountId, pricingIdtraMode(rate), reference, rate.id)
+    const result = await operationsApi.verifyPricingIdtra(rate.clientAccountId, rate.operationsLinkModality, reference, rate.id)
     if (editingRate.value?.id !== rate.id) return
     if (result.candidate && ['ACCEPTED', 'IDTRA_UNLINKED', 'IDTRA_REPAIRABLE'].includes(result.state)) {
       if (result.state === 'ACCEPTED' && confirmedRateIdtra(rate).split(', ').some(id => idtraIdentity(id) === idtraIdentity(reference))) {
@@ -10649,13 +10655,14 @@ onMounted(async () => {
             </template>
             <p v-if="editingRate.status !== 'AcceptedByClient' && !confirmedOperationsReferences.length && !pendingIdtraReferences" class="text-sm text-[var(--dh-text-muted)]">Se genera automáticamente al aceptar.</p>
             <p v-if="editingRate.status === 'AcceptedByClient' && !confirmedOperationsReferences.length && !persistedIdtraCurrent.some(row => row.confirmed) && !pendingIdtraReferences && operationsIdtraState !== 'loading'" class="text-sm text-[var(--dh-text-muted)]">Apertura aún no confirmada por Operations.</p>
-            <form v-if="canManagePersistedIdtra" class="mb-4 space-y-2" @submit.prevent="persistedIdtra.lookup">
+            <p v-if="persistedIdtraBlocked" role="status" class="mb-2 text-sm">{{ persistedIdtraBlocked }}</p>
+            <form v-if="canSeePersistedIdtraActions && persistedIdtraContext" class="mb-4 space-y-2" @submit.prevent="persistedIdtra.lookup">
               <div class="flex flex-wrap items-end gap-2">
-                <div class="min-w-0 flex-1"><DhInput v-model="persistedIdtraSearch" label="Buscar IDTRA" placeholder="IDTRA12964, IDTRA999.12964 o 12964" /></div>
-                <DhButton size="sm" type="submit" variant="secondary" label="Buscar" :loading="persistedIdtraBusy" :disabled="persistedIdtraBusy || !persistedIdtraSearch.trim()" />
+                <div class="min-w-0 flex-1"><DhInput v-model="persistedIdtraSearch" :disabled="!canManagePersistedIdtra" label="Buscar IDTRA" placeholder="IDTRA12964, IDTRA999.12964 o 12964" /></div>
+                <DhButton size="sm" type="submit" variant="secondary" label="Buscar" :loading="persistedIdtraBusy" :disabled="!canManagePersistedIdtra || persistedIdtraBusy || !persistedIdtraSearch.trim()" />
               </div>
               <DhSelect v-if="persistedIdtraCandidates.length" v-model="persistedIdtraSelection" searchable label="Expediente" :options="persistedIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
-              <DhButton v-if="persistedIdtraChosen" size="sm" type="button" label="Vincular expediente" :disabled="persistedIdtraSaving" @click="savePersistedIdtra(persistedIdtraChosen)" />
+              <DhButton size="sm" type="button" label="Vincular IDTRA" :disabled="!canManagePersistedIdtra || !persistedIdtraChosen || persistedIdtraSaving" @click="persistedIdtraChosen && savePersistedIdtra(persistedIdtraChosen)" />
             </form>
             <p v-if="persistedIdtraError || persistedIdtraReadError" role="alert" class="mb-2 text-sm">{{ persistedIdtraError || persistedIdtraReadError }}</p>
             <p v-if="!canManagePersistedIdtra && operationsIdtraState === 'error'" role="alert" class="mb-2 text-sm">{{ operationsIdtraError }}</p>

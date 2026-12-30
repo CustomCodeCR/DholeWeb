@@ -3,7 +3,7 @@ import type { RateDto } from '@/core/interfaces/pricing'
 
 // Explicit operational DTO, never the financial RateDto routes.
 export type OperationsQuoteSummary = Pick<RateDto,
-  'id' | 'rateCode' | 'quoNumber' | 'clientName' | 'clientAccountId' | 'idtraNumber' |
+  'id' | 'rateCode' | 'quoNumber' | 'revisionNumber' | 'clientName' | 'clientAccountId' | 'idtraNumber' |
   'polName' | 'poeName' | 'podName' | 'shipmentMode' | 'status'>
 export interface OperationsConsolidation { id: string; number: number; name: string; isActive: boolean; booking?: string | null; etd?: string | null; carrierId?: string | null; carrierName?: string | null; containerName?: string | null; polName?: string | null; poeName?: string | null }
 export type OperationsQuoteDetail = OperationsQuoteSummary & { consolidationId?: string | null; consolidationNumber?: number | null; consolidationReference?: string | null } & Pick<RateDto,

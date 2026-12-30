@@ -35,12 +35,12 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
     const value = context()
     return JSON.stringify([value.accountId, value.modality, value.allowed, value.rateId])
   })
+  const authorized = computed(() => ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
+    && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
+    && auth.hasScope('operations.pricing.quote.link'))
   const allowed = computed(() => {
     const value = context()
-    return value.allowed && !!value.accountId && !!value.modality
-      && ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
-      && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
-      && auth.hasScope('operations.pricing.quote.link')
+    return authorized.value && value.allowed && !!value.accountId && !!value.modality
   })
   const chosen = computed(() => candidates.value.find(row => row.id === selection.value))
   let generation = 0
@@ -73,19 +73,22 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
     if (!allowed.value || !rateId) throw new Error('No se permite vincular el IDTRA.')
     return reservePricingIdtra(rateId, target, context().previousIdtra)
   }
-  return { allowed, search, candidates, selection, chosen, busy, error, clear, lookup, reserve }
+  return { authorized, allowed, search, candidates, selection, chosen, busy, error, clear, lookup, reserve }
 }
 
 export function pricingIdtraLinkError(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code ?? '') : ''
   const labels: Record<string, string> = {
     QUOTE_NOT_FOUND: 'No se encontró la cotización.',
-    QUOTE_NOT_ACCEPTED: 'La cotización debe estar aceptada y tener una opción comercial seleccionada.',
+    QUOTE_NOT_ACCEPTED: 'La revisión vigente de la cotización debe estar aceptada.',
+    QUOTE_ACCEPTANCE_DATE_MISSING: 'La cotización figura como aceptada y requiere verificar su fecha de aceptación.',
+    QUOTE_NOT_AVAILABLE_FOR_ACCOUNT: 'No hay una cotización disponible con esa referencia para el cliente del expediente.',
     QUOTE_COMPANY_MISMATCH: 'La cotización pertenece a otro contexto operativo.',
     QUOTE_CUSTOMER_MISMATCH: 'El cliente CRM de la cotización no coincide con el expediente.',
     QUOTE_MODALITY_MISMATCH: 'La modalidad o el tipo de embarque de la cotización no coincide con el expediente.',
     QUOTE_OPTION_NOT_SELECTED: 'La opción comercial de la cotización no fue seleccionada.',
     IDTRA_NOT_FOUND: 'El expediente no existe en Operations.',
+    IDTRA_REPAIRABLE: 'El expediente existe y su vínculo puede conciliarse.',
     IDTRA_UNLINKED: 'El expediente existe y está disponible para vincular.',
     IDTRA_BINDING_INCONSISTENT: 'La referencia operativa requiere revisión antes de vincular.',
     IDTRA_PREVIOUSLY_UNLINKED: 'Este vínculo se desvinculó anteriormente.',
