@@ -1,3 +1,7 @@
+## [7.47.43] - 2026-12-30
+
+- Recupera la apariencia histórica de los toast y habilita la rectificación auditada de POL.
+
 ## [7.47.42] - 2026-12-30
 
 - Restaura las notificaciones de Operations y actualiza el expediente al guardar la planificación.
