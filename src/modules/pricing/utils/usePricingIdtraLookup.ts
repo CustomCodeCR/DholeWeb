@@ -9,8 +9,9 @@ import { executeOperationalIdtraChange, type OperationalIdtraCandidate as Candid
 // Wait for both projections; a durable 202 alone is not confirmation.
 export async function changePricingIdtra(rateId: string, target: Candidate | null) {
   const rate = await PricingService.getRate(rateId)
-  if (!rate.clientAccountId) throw new Error('La QUO no tiene una cuenta CRM vinculada.')
-  const current = () => operationsApi.pricingIdtraCandidates(rate.clientAccountId!, pricingIdtraMode(rate), '', rateId, true)
+  const accountId = rate.operationsLinkAccountId ?? rate.clientAccountId
+  if (!accountId) throw new Error('La QUO no tiene una cuenta CRM vinculada.')
+  const current = () => operationsApi.pricingIdtraCandidates(accountId, pricingIdtraMode(rate), '', rateId, true)
   return executeOperationalIdtraChange(target, current, () => PricingService.getRate(rateId),
     (selected, previousId, unlink) => operationsApi.linkQuote(selected.id, rateId, selected.version, false, undefined,
       { expectedPreviousCaseId: previousId, unlink }),
@@ -63,8 +64,8 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
       if (request !== generation) return
       candidates.value = rows
       if (!rows.length) error.value = 'No se encontraron expedientes compatibles.'
-    } catch {
-      if (request === generation) error.value = 'No se pudieron consultar los IDTRA autorizados.'
+    } catch (cause) {
+      if (request === generation) error.value = pricingIdtraLinkError(cause)
     } finally {
       if (request === generation) busy.value = false
     }
@@ -84,6 +85,13 @@ export function pricingIdtraLinkError(error: unknown): string {
     QUOTE_ACCEPTANCE_DATE_MISSING: 'La cotización figura como aceptada y requiere verificar su fecha de aceptación.',
     QUOTE_NOT_AVAILABLE_FOR_ACCOUNT: 'No hay una cotización disponible con esa referencia para el cliente del expediente.',
     QUOTE_COMPANY_MISMATCH: 'La cotización pertenece a otro contexto operativo.',
+    CRM_ACCOUNT_REFERENCE_MISSING: 'Falta una referencia de cuenta CRM verificable.',
+    CRM_ACCOUNT_NOT_FOUND: 'CRM no encontró una cuenta activa para esta referencia.',
+    CRM_ACCOUNT_IDENTITY_AMBIGUOUS: 'CRM encontró referencias de cuenta contradictorias.',
+    CRM_IDENTITY_UNAVAILABLE: 'No se pudo verificar la identidad en CRM. Intente nuevamente.',
+    CRM_CANONICAL_MATCH: 'CRM confirmó que ambas referencias pertenecen a la misma cuenta.',
+    CRM_LEGACY_REFERENCE_VERIFIED: 'CRM verificó la equivalencia de la referencia histórica.',
+    CRM_CUSTOMER_SNAPSHOT_STALE: 'CRM confirmó la cuenta. La ficha histórica está desactualizada.',
     QUOTE_CUSTOMER_MISMATCH: 'El cliente CRM de la cotización no coincide con el expediente.',
     QUOTE_MODALITY_MISMATCH: 'La modalidad o el tipo de embarque de la cotización no coincide con el expediente.',
     QUOTE_OPTION_NOT_SELECTED: 'La opción comercial de la cotización no fue seleccionada.',

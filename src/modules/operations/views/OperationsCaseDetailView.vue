@@ -1045,18 +1045,21 @@ const quoteLinkError = ref('')
 const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK', 'PENDING_ACCEPTED_LINK', 'PENDING_INDIVIDUAL_UNLINK'].includes(quote.status)))
 const canLinkQuote = computed(() => record.value?.apertureType === 'MANUAL' && !record.value.sourceQuoteId &&
   !['CANCELLED','COMPLETED'].includes(record.value.status) && auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
-watch(caseId, () => { quoteSearch.value = ''; quoteCandidates.value = []; quoteSelection.value = ''; quoteLinkError.value = ''; quoteLinkMessage.value = '' })
+watch([caseId, () => record.value?.accountId], () => { quoteSearch.value = ''; quoteCandidates.value = []; quoteSelection.value = ''; quoteLinkError.value = ''; quoteLinkMessage.value = '' })
 async function searchAcceptedQuotes() {
   const detail = record.value
   if (!detail || !quoteSearch.value.trim() || quoteLinkBusy.value) return
   quoteLinkBusy.value = true; quoteSelection.value = ''; quoteCandidates.value = []; quoteLinkError.value = ''; quoteLinkMessage.value = ''
   try {
     const result = await operationsQuoteApi.search(quoteSearch.value.trim(), detail.accountId, detail.pricingLinkMode ?? detail.modalityCode)
-    if (caseId.value !== detail.id) return
+    if (caseId.value !== detail.id || record.value?.accountId !== detail.accountId) return
     quoteCandidates.value = result.items
     if (!quoteCandidates.value.length) quoteLinkMessage.value = pricingIdtraLinkError({ code: result.reason || 'QUOTE_NOT_FOUND' })
     else if (quoteCandidates.value.length === 1) quoteSelection.value = quoteCandidates.value[0]!.id
-  } catch (error) { quoteLinkError.value = operationsLookupFailureLabel(error) }
+  } catch (error) {
+    if (caseId.value === detail.id && record.value?.accountId === detail.accountId)
+      quoteLinkError.value = pricingIdtraLinkError(error)
+  }
   finally { quoteLinkBusy.value = false }
 }
 async function requestQuoteLink() {

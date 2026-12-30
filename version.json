@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.36",
-  "ecosystemVersion": "7.47.36",
-  "releaseId": "DH-20261229-EMAIL-SIGNATURES-PAGINATION-74736",
+  "version": "7.47.37",
+  "ecosystemVersion": "7.47.37",
+  "releaseId": "DH-20261229-QUO-IDTRA-CRM-74737",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261229-EMAIL-SIGNATURES-PAGINATION-74736"
+  "businessReleaseId": "DH-20261229-QUO-IDTRA-CRM-74737"
 }
