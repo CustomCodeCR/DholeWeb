@@ -1,3 +1,7 @@
+## [7.47.47] - 2026-12-31
+
+- Separa familias y versiones documentales, recupera registros pendientes y actualiza el expediente sin bloquear la navegación.
+
 ## [7.47.46] - 2026-12-31
 
 - Presenta todas las etapas transversales del plan persistido con su propia identidad.

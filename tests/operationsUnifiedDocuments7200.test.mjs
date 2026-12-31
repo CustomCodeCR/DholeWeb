@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 const view = source('modules/operations/views/OperationsCaseDetailView.vue')
 const viewer = source('modules/storage/components/StorageFileViewer.vue')
@@ -26,7 +27,7 @@ test('multi-format intake does not depend on preview; each file has its own clas
   assert.doesNotMatch(queue,/previewMimes|previewableFileName/)
   assert.match(view,/const documentTypeCode = documentFileType\(file\)/)
   assert.match(view,/documentFileTypes.set\(file, String\(\$event/)
-  assert.match(view,/masterDocumentId: documentFileMaster\(file\)/)
+  assert.match(view,/masterDocumentId: family\?\.value \|\| documentFileMaster\(file\)/)
 })
 test('protected preview accepts only sanitized representations, with a separate authorized original download', () => {
   assert.match(viewer,/getOperationsDocumentPreview\(props.operationsOwnerStageId, props.id\)/)
@@ -70,4 +71,35 @@ test('upload comments are per-file with general fallback and rendered only on au
   assert.match(view, /comment: documentFileComment\(file\) \|\| null/)
   assert.match(view, /row\.operational\?\.comment/)
   assert.match(view, /filterDocumentRegistry\(unifiedRegistryRows\.value, documentTypeFilter\.value, documentSearch\.value, protectedDocumentRows\.value\)/)
+})
+
+test('a recovered document association allows navigation and real stage edits still block it', () => {
+  const select = view.slice(view.indexOf('function selectCaseTab('), view.indexOf('function openStageCosts('))
+    .replace('key: string','key')
+  const state = Object.fromEntries([
+    'commonDraft', 'destinationDraft', 'transitFormOpen', 'originEditing', 'originSaveDirty',
+    'originPlanningSaving', 'originPlanningDirty', 'weightDirty', 'cargoEdit', 'originGcfDirty', 'legDirty', 'legSaving', 'standardHubDraft', 'cargoBusy', 'documentationEditing',
+    'documentOnlyAccess', 'openingCompleted', 'selectedRoutingStage', 'costWorkspaceStageId', 'editing',
+  ].map(key => [key, { value: false }]))
+  Object.assign(state, {
+    routingTabStages: { value: [{ id: 'stage', kind: 'ORIGIN' }] },
+    selectedRoutingId: { value: 'stage' }, selectedTab: { value: 'COORDINACION_ORIGEN' },
+    documentUploadPending: { value: { storageFileId: 'existing-asset' } },
+    documentUploadFiles: { value: [] }, documentUploadBusy: { value: false },
+    routing: { state: { busy: false } }, error: { value: '' },
+    level: () => 'EDITABLE', tabs: [{ code: 'RESUMEN' }, { code: 'QUO' }],
+    originPartialSnapshot: false,
+  })
+  const navigate = runInNewContext(select + '\nselectCaseTab', state)
+  state.originEditing.value = true
+  state.originSaveDirty.value = true
+  navigate('RESUMEN')
+  assert.equal(state.selectedTab.value, 'COORDINACION_ORIGEN')
+  assert.match(state.error.value, /Guarde o cancele/)
+  state.originSaveDirty.value = false
+  navigate('RESUMEN')
+  navigate('QUO')
+  assert.equal(state.selectedTab.value, 'QUO')
+  assert.equal(state.error.value, '')
+  assert.equal(state.documentUploadPending.value.storageFileId, 'existing-asset')
 })
