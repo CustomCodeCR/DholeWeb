@@ -6,8 +6,8 @@ const sync = readFileSync(new URL('../src/core/composables/useUserProfileSync.ts
 test('profile requests enforce independent scopes and recheck after token refresh', () => {
   for (const key of ['view', 'preferencesEdit', 'imagesView', 'imagesEdit', 'imagesDelete'])
     assert.ok(service.includes('PROFILE_SCOPES.' + key))
-  assert.ok(service.includes('requireProfileScope(scope)'))
+  assert.ok(service.includes('!auth.hasScope(scope)'))
   assert.ok(service.includes('error instanceof ProfilePermissionError'))
-  assert.ok(sync.includes('!canUseProfile(PROFILE_SCOPES.imagesView)'))
-  assert.ok(sync.includes('!canUseProfile(PROFILE_SCOPES.view)'))
+  assert.ok(sync.includes('!canReadProfile(PROFILE_SCOPES.imagesView)'))
+  assert.ok(sync.includes('!canReadProfile(PROFILE_SCOPES.view)'))
 })

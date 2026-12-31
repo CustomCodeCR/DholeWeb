@@ -39,6 +39,7 @@ const isPublicRoute = computed(() => router.currentRoute.value.meta.public === t
 const isEmbedded = new URLSearchParams(window.location.search).get('dhEmbed') === '1'
 useUserProfileSync(() => !isPublicRoute.value)
 const profileSaveFailed = () => toastStore.warning(t('appearance.profileSaveFailed'), t('appearance.profileSaveRetry'))
+const profileLoadFailed = () => toastStore.warning(t('personalThemes.failed'))
 
 function handleAuthExpired() {
   // Public origin pages must never redirect to Login because they intentionally work
@@ -93,6 +94,7 @@ onMounted(() => {
   uninstallNativeValidation = installNativeFormValidation()
   mascot.start()
   window.addEventListener('dhole:profile:save-failed', profileSaveFailed)
+  window.addEventListener('dhole:profile:load-failed', profileLoadFailed)
   brandingStore.applyCachedOrDefault()
 
   // The public origin page is a deliberately isolated surface: no Pricing offline
@@ -157,6 +159,7 @@ onBeforeUnmount(() => {
   uninstallNativeValidation?.()
   mascot.stop()
   window.removeEventListener('dhole:profile:save-failed', profileSaveFailed)
+  window.removeEventListener('dhole:profile:load-failed', profileLoadFailed)
   if (!isPublicRoute.value && !isEmbedded) void stopNotificationRealtime()
   ;(window as Window & { __dholeConnectivityCleanup?: () => void }).__dholeConnectivityCleanup?.()
   window.removeEventListener('dhole:auth:expired', handleAuthExpired)

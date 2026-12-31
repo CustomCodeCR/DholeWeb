@@ -1,7 +1,7 @@
 // src/core/stores/themeStore.ts
 
 import { defineStore } from 'pinia'
-import { currentProfileIdentity, queueProfileSection, type ProfilePatch } from '@/core/services/userProfileService'
+import { type ProfilePatch } from '@/core/services/userProfileService'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -24,11 +24,6 @@ function normalizeLiquidBlur(value: unknown): number {
   return Math.min(MAX_LIQUID_BLUR, Math.max(MIN_LIQUID_BLUR, Math.round(parsed)))
 }
 
-function readLiquidBlur(): number {
-  const saved = localStorage.getItem(LIQUID_BLUR_STORAGE_KEY)
-  return saved === null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(saved)
-}
-
 function applyLiquidBlur(value: number) {
   const blur = normalizeLiquidBlur(value)
   const strongBlur = Math.round(blur * 1.23)
@@ -42,13 +37,19 @@ function normalizeGlassOpacity(value: unknown): number {
   return Number.isFinite(parsed) ? Math.min(100, Math.max(0, Math.round(parsed))) : DEFAULT_GLASS_OPACITY
 }
 
+export function glassSurfaceWeights(opacity: number) {
+  return {
+    '--dh-glass-base-weight': `${opacity < 50 ? 70 + opacity * 0.6 : 100}%`,
+    '--dh-glass-solid-weight': `${Math.max(0, (opacity - 50) * 2)}%`,
+  }
+}
+
 function applyGlass(enabled: boolean, opacity: number, blur: number) {
   const root = document.documentElement
   root.classList.toggle('dh-glass-disabled', !enabled)
   // Midpoint preserves the original theme-specific surface. The lower half
   // retains at least 70% of that surface for legibility.
-  root.style.setProperty('--dh-glass-base-weight', `${opacity < 50 ? 70 + opacity * 0.6 : 100}%`)
-  root.style.setProperty('--dh-glass-solid-weight', `${Math.max(0, (opacity - 50) * 2)}%`)
+  for (const [name, weight] of Object.entries(glassSurfaceWeights(opacity))) root.style.setProperty(name, weight)
   applyLiquidBlur(enabled ? blur : 0)
 }
 
@@ -92,13 +93,8 @@ function readTextColors(): Record<TextColorMode, string | null> {
       : getSystemTheme()
     if (!colors[currentTheme]) {
       colors[currentTheme] = legacyColor
-      localStorage.setItem(
-        currentTheme === 'light' ? TEXT_COLOR_LIGHT_STORAGE_KEY : TEXT_COLOR_DARK_STORAGE_KEY,
-        legacyColor,
-      )
     }
   }
-  localStorage.removeItem(TEXT_COLOR_STORAGE_KEY)
   return colors
 }
 
@@ -108,11 +104,11 @@ function getSystemTheme(): 'light' | 'dark' {
 
 export const useThemeStore = defineStore('theme', {
   state: () => ({
-    mode: (localStorage.getItem(STORAGE_KEY) as ThemeMode) || 'system',
-    liquidBlur: readLiquidBlur(),
-    glassEnabled: localStorage.getItem(GLASS_ENABLED_KEY) !== 'false',
-    glassOpacity: normalizeGlassOpacity(localStorage.getItem(GLASS_OPACITY_KEY)),
-    textColors: readTextColors(),
+    mode: 'system' as ThemeMode,
+    liquidBlur: DEFAULT_LIQUID_BLUR,
+    glassEnabled: true,
+    glassOpacity: DEFAULT_GLASS_OPACITY,
+    textColors: { light: null, dark: null } as Record<TextColorMode, string | null>,
     systemTheme: getSystemTheme(),
   }),
 
@@ -132,13 +128,23 @@ export const useThemeStore = defineStore('theme', {
       this.textColors = { light: normalizeTextColor(colors?.light), dark: normalizeTextColor(colors?.dark) }
       this.applyTheme()
     },
-    importLegacyPreferences() {
+    readLegacyAppearance() {
       const mode = localStorage.getItem(STORAGE_KEY)
       const blur = localStorage.getItem(LIQUID_BLUR_STORAGE_KEY)
-      const data = { mode: mode === 'light' || mode === 'dark' ? mode : 'system',
-        liquidBlur: blur == null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(blur), glassEnabled: localStorage.getItem(GLASS_ENABLED_KEY) !== 'false', glassOpacity: normalizeGlassOpacity(localStorage.getItem(GLASS_OPACITY_KEY)), textColors: readTextColors() }
-      this.applyProfile(data)
-      queueProfileSection('theme', data)
+      const legacy: ProfilePatch = {}
+      if (mode === 'light' || mode === 'dark' || mode === 'system') legacy.mode = mode
+      if (blur !== null) legacy.liquidBlur = normalizeLiquidBlur(blur)
+      const glass = localStorage.getItem(GLASS_ENABLED_KEY)
+      if (glass !== null) legacy.glassEnabled = glass !== 'false'
+      const opacity = localStorage.getItem(GLASS_OPACITY_KEY)
+      if (opacity !== null) legacy.glassOpacity = normalizeGlassOpacity(opacity)
+      const colors = readTextColors()
+      if (colors.light || colors.dark) legacy.textColors = {
+        ...legacy.textColors as Record<string, unknown>,
+        ...(colors.light ? { light: colors.light } : {}),
+        ...(colors.dark ? { dark: colors.dark } : {}),
+      }
+      return legacy
     },
     applyTheme() {
       if (!systemThemeListenerInitialized) {
@@ -157,60 +163,5 @@ export const useThemeStore = defineStore('theme', {
       applyTextColor(this.textColors[theme])
     },
 
-    setTheme(mode: ThemeMode) {
-      this.mode = mode
-      if (!currentProfileIdentity()) localStorage.setItem(STORAGE_KEY, mode)
-      queueProfileSection('theme', { mode })
-      this.applyTheme()
-    },
-
-    toggleTheme() {
-      this.setTheme(this.resolvedTheme === 'dark' ? 'light' : 'dark')
-    },
-
-    setLiquidBlur(value: number) {
-      this.liquidBlur = normalizeLiquidBlur(value)
-      if (!currentProfileIdentity()) localStorage.setItem(LIQUID_BLUR_STORAGE_KEY, String(this.liquidBlur))
-      queueProfileSection('theme', { liquidBlur: this.liquidBlur })
-      applyGlass(this.glassEnabled, this.glassOpacity, this.liquidBlur)
-    },
-
-    setGlassEnabled(enabled: boolean) {
-      this.glassEnabled = enabled
-      if (!currentProfileIdentity()) localStorage.setItem(GLASS_ENABLED_KEY, String(enabled))
-      queueProfileSection('theme', { glassEnabled: enabled })
-      applyGlass(enabled, this.glassOpacity, this.liquidBlur)
-    },
-
-    setGlassOpacity(value: number) {
-      this.glassOpacity = normalizeGlassOpacity(value)
-      if (!currentProfileIdentity()) localStorage.setItem(GLASS_OPACITY_KEY, String(this.glassOpacity))
-      queueProfileSection('theme', { glassOpacity: this.glassOpacity })
-      applyGlass(this.glassEnabled, this.glassOpacity, this.liquidBlur)
-    },
-
-    resetLiquidBlur() {
-      this.setLiquidBlur(DEFAULT_LIQUID_BLUR)
-    },
-
-    setTextColor(mode: TextColorMode, value: string) {
-      const color = normalizeTextColor(value)
-      if (!color) return
-      this.textColors = { ...this.textColors, [mode]: color }
-      if (!currentProfileIdentity()) localStorage.setItem(
-        mode === 'light' ? TEXT_COLOR_LIGHT_STORAGE_KEY : TEXT_COLOR_DARK_STORAGE_KEY, color,
-      )
-      queueProfileSection('theme', { textColors: this.textColors })
-      if (this.resolvedTheme === mode) applyTextColor(color)
-    },
-
-    resetTextColor(mode: TextColorMode) {
-      this.textColors = { ...this.textColors, [mode]: null }
-      if (!currentProfileIdentity()) localStorage.removeItem(
-        mode === 'light' ? TEXT_COLOR_LIGHT_STORAGE_KEY : TEXT_COLOR_DARK_STORAGE_KEY,
-      )
-      queueProfileSection('theme', { textColors: this.textColors })
-      if (this.resolvedTheme === mode) applyTextColor(null)
-    },
   },
 })
