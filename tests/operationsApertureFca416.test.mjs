@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 const opening = readFileSync(new URL('../src/modules/operations/views/OperationsManualCreateView.vue', import.meta.url), 'utf8')
-test('WHS applies to consolidated cargo and FCA regardless of equipment, including air', () => {
+test('WHS is available for FCA and required only for consolidated cargo or a registered warehouse', () => {
   assert.match(opening, /requiresWarehouse = computed\(\(\) => \['LCL', 'LTL'\]\.includes\(effectiveShipment\.value\)/)
   assert.match(opening, /selectedIncoterm\.value === 'FCA'\)/)
   assert.ok(opening.includes('label="WHS global"'))

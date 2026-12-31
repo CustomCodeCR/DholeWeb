@@ -1,3 +1,7 @@
+## [7.47.46] - 2026-12-31
+
+- Presenta todas las etapas transversales del plan persistido con su propia identidad.
+
 ## [7.47.45] - 2026-12-31
 
 - Rediseña el proveedor de toast de DholeWeb, normaliza los errores de acciones y amplía el feedback contextual de expedientes, revisiones, proveedores, adjuntos y preferencias comerciales. Distingue solicitudes recibidas de resultados confirmados y coordina el gate con DholeSystem.
