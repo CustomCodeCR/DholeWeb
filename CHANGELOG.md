@@ -1,3 +1,7 @@
+## [7.48.3] - 2026-12-31
+
+- Muestra en Tránsito los tramos previstos del plan persistido y conserva las acciones de los tramos registrados.
+
 ## [7.48.1] - 2026-12-31
 
 - Muestra la identidad de carga y el historial documental según la clasificación del catálogo.
