@@ -262,7 +262,7 @@ function hydrateQuoteOpening(rate: OperationsQuoteDetail) {
   const agent = quoteCatalogItem('agents', rate.agentId, rate.agentCode, rate.agentName)
   if (agent && eligibleAgents.value.some(item => item.id === agent.id)) setProvider('agent', agent.id)
   else if (rate.agentId || rate.agentName) warnings.push('Agente')
-  if (rate.warehouseId && requiresWarehouse.value) {
+  if (rate.warehouseId) {
     const whs = quoteCatalogItem('warehouses', rate.warehouseId)
     if (whs && warehouseOptions.value.some(option => option.value === whs.id)) {
       selectedWarehouse.value = whs.id
@@ -817,7 +817,8 @@ const selectedIncoterm = computed(() => form.value.incoterm
   ? normalizeIncotermCode(form.value.incoterm, form.value.incotermName)
   : '')
 const requiresWarehouse = computed(() => ['LCL', 'LTL'].includes(effectiveShipment.value) ||
-  selectedIncoterm.value === 'FCA')
+  Boolean(selectedWarehouse.value || form.value.warehouseAddress.trim() || form.value.whsName.trim()))
+const showWarehouse = computed(() => requiresWarehouse.value || selectedIncoterm.value === 'FCA')
 const showCarrier = computed(() => editingId.value ? isMaritime.value : effectiveShipment.value === 'FCL')
 const showPod = computed(() => isMaritime.value || (!!editingId.value && form.value.transportType === 'ROAD'))
 const clientCountry = computed(() => resolveCrmCountryCode(form.value.clientCountryId, currentCatalog('countries')) ||
@@ -2425,8 +2426,8 @@ onMounted(async () => {
               </div>
             </div>
           </div>
-          <DhCard v-if="requiresWarehouse" title="WHS · Almacén de origen" :icon="Package" padding="sm" class="space-y-3">
-            <p class="text-xs text-[var(--dh-text-muted)]">Selecciona primero el agente de origen y luego el WHS. Los almacenes sin propietario registrado se identifican por separado.</p>
+          <DhCard v-if="showWarehouse" title="WHS · Almacén de origen" :icon="Package" padding="sm" class="space-y-3">
+            <p class="text-xs text-[var(--dh-text-muted)]">Si el alcance incluye un WHS, selecciona primero el agente de origen y luego el almacén.</p>
             <DhSelect v-if="!editingId" searchable :disabled="!selectedPol || catalogLoading" :model-value="form.agentId"
               :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen"
               placeholder="Seleccionar agente" @update:model-value="setProvider('agent', String($event || ''))" />
@@ -2494,9 +2495,9 @@ onMounted(async () => {
                 </div>
               </div>
               <DhSelect v-if="showCarrier" searchable :model-value="form.carrierId" :options="providerOptions('carriers', form.carrierReference, form.carrierId)" label="Naviera" placeholder="Por confirmar" @update:model-value="setProvider('carrier', String($event || ''))" />
-              <DhSelect v-if="editingId || !requiresWarehouse" searchable :disabled="!selectedPol" :model-value="form.agentId" :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen" placeholder="Por confirmar" @update:model-value="setProvider('agent', String($event || ''))" />
-              <p v-if="(editingId || !requiresWarehouse) && selectedPol && !eligibleAgents.length && !catalogLoading" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">No hay agentes activos con cobertura para el país de origen. Puede confirmarse en Coordinación Origen.</p>
-              <div v-if="!editingId && requiresWarehouse" class="text-sm"><span class="text-xs font-semibold text-[var(--dh-text-muted)]">Agente de origen (paso 1)</span><p class="font-semibold">{{ form.agentReference || 'Por seleccionar' }}</p></div>
+              <DhSelect v-if="editingId || !showWarehouse" searchable :disabled="!selectedPol" :model-value="form.agentId" :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen" placeholder="Por confirmar" @update:model-value="setProvider('agent', String($event || ''))" />
+              <p v-if="(editingId || !showWarehouse) && selectedPol && !eligibleAgents.length && !catalogLoading" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">No hay agentes activos con cobertura para el país de origen. Puede confirmarse en Coordinación Origen.</p>
+              <div v-if="!editingId && showWarehouse" class="text-sm"><span class="text-xs font-semibold text-[var(--dh-text-muted)]">Agente de origen (paso 1)</span><p class="font-semibold">{{ form.agentReference || 'Por seleccionar' }}</p></div>
               <DhSelect v-if="editingId && isMaritime && deliveryRequired" searchable v-model="form.haulageMode" :options="[{ value: 'Merchant', label: 'Merchant Haulage' }, { value: 'Carrier', label: 'Carrier Haulage' }]" label="Transporte en destino" placeholder="Por confirmar" />
               <OperationsAirlineSelect v-if="form.transportType === 'AIR'" :model-value="form.airlineId || ''"
                 :saved-name="form.airline" :disabled="saving" @update:model-value="form.airlineId = $event || null" />
