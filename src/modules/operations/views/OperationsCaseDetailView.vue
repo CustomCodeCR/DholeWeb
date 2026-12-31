@@ -5157,7 +5157,7 @@ const documentGenerateError = ref('')
 const documentGeneratedFile = ref<File | null>(null)
 const documentGeneratedUrl = ref('')
 const documentGeneratedVersion = ref<number | null>(null)
-const previewFile = ref<(StorageFileDescriptor & { operationsOwnerStageId?: string }) | null>(null)
+const previewFile = ref<(StorageFileDescriptor & { operationsOwnerStageId?: string; uploadedByName?: string; uploadedAtUtc?: string }) | null>(null)
 let previewSequence = 0
 const documentAccept = '.doc,.docx,.xls,.xlsx,.pdf,.jpg,.jpeg,.png,.webp,.gif,.tiff,.tif,.bmp,.heic,.heif,.docm,.dot,.dotx,.dotm,.xlsm,.xlsb,.xlt,.xltx,.xltm,.xlw,.pptx,.ppt,.pptm,.pps,.ppsx,.ppsm,.txt,.rtf,.csv,.tsv,.log,.odt,.ods,.odp,.eml,.msg,.mht,.mhtml,.vcf,.ics,.ico,.svg,.zip,.rar,.7z,.tar,.gz,.xml,.json,.edi,.dat,.djvu,.xps,.oxps,.wps,.wks,.wpd,.123,.dbf,.sxw,.sxc,.sxi,.dwg,.dxf,.ai,.eps,.psd,.mp3,.wav,.m4a,.ogg,.mp4,.mov,.avi,.wmv,.mkv'
 const uploadableFileName = (name: string) => documentAccept.split(',').includes(name.slice(name.lastIndexOf('.')).toLowerCase()) && name.lastIndexOf('.') > 0
@@ -5166,7 +5166,7 @@ function closeDocumentPreview() { ++previewSequence; previewFile.value = null }
 function previewProtectedDocument(row: OperationalDocumentRow) {
   if (!protectedDocumentRows.value.some(r => r.id === row.id && r.storageFileId === row.storageFileId && r.ownerStageId === row.ownerStageId)) return
   closeDocumentPreview()
-  previewFile.value = { id: row.storageFileId, fileName: row.fileName, contentType: row.mimeType, operationsOwnerStageId: row.storageOwnerStageId }
+  previewFile.value = { id: row.storageFileId, fileName: row.fileName, contentType: row.mimeType, operationsOwnerStageId: row.storageOwnerStageId, uploadedByName: row.uploadedByName || row.uploadedBy || undefined, uploadedAtUtc: row.uploadedAtUtc }
 }
 async function previewLinkedDocument(item: { storageId: string | null; fileName: string }) {
   if (!item.storageId || !linkedCaseDocuments.value.some(entry => entry.item.storageId === item.storageId)) return
@@ -5401,9 +5401,9 @@ const documentOwnerOptions = computed(() => documentSecurityOwners.value.map(own
 }))
 const documentNextVersion = computed(() => {
   const owner = documentSelectedOwner.value
-  if (!owner || !documentUploadType.value) return null
+  if (!owner || !documentDefinition(documentUploadType.value)?.versioned) return null
   return protectedDocuments.value?.nextVersions?.find(sequence => sequence.documentTypeCode === documentUploadType.value &&
-    sequence.departmentCode === owner.departmentCode && sequence.planStageId === (owner.planStageId ?? null))?.nextVersionNumber ?? 1
+    sequence.departmentCode === owner.departmentCode && (sequence.scopeStageId ? sequence.scopeStageId === (owner.planStageId ?? owner.stageId) : sequence.planStageId === (owner.planStageId ?? null)))?.nextVersionNumber ?? 1
 })
 const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTypes || []).filter(type => documentDefinition(type) && !documentDefinition(type)?.legacy).map(type => ({
   value: type, label: documentLabel(type),
@@ -5754,7 +5754,7 @@ watch([caseId, () => auth.userId], () => {
 })
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value))
 const isLatestDocumentVersion = (row: OperationalDocumentRow) => isLatestOperationalDocumentVersion(protectedDocuments.value, caseId.value, row)
-const previewImageRows = computed(() => protectedDocumentRows.value.filter(row => row.documentTypeCode === 'IMAGES' && isLatestDocumentVersion(row)))
+const previewImageRows = computed(() => protectedDocumentRows.value.filter(row => row.documentTypeCode === 'IMAGES'))
 const previewImageIndex = computed(() => previewImageRows.value.findIndex(row => row.storageFileId === previewFile.value?.id && row.storageOwnerStageId === previewFile.value?.operationsOwnerStageId))
 function navigatePreviewImage(delta: number) {
   if (previewImageIndex.value < 0) return
@@ -5763,9 +5763,9 @@ function navigatePreviewImage(delta: number) {
 }
 function uploadOwnerForDocument(row: OperationalDocumentRow) {
   return documentSecurityOwners.value.find(owner => owner.departmentCode === row.departmentCode &&
-    (row.planStageId ? owner.stageId === row.effectiveOwnerStageId : !owner.planStageId))
+    (row.planStageId ? owner.stageId === row.effectiveOwnerStageId : owner.stageId === row.ownerStageId))
 }
-const canReplaceDocument = (row: OperationalDocumentRow) => row.canReplace && documentTypeOptions.value.some(type => type.value === row.documentTypeCode) &&
+const canReplaceDocument = (row: OperationalDocumentRow) => row.versioned && row.canReplace && documentTypeOptions.value.some(type => type.value === row.documentTypeCode) &&
   !!uploadOwnerForDocument(row) && !documentUploadBusy.value && !documentGenerateBusy.value &&
   !documentUploadPending.value && !documentUploadFiles.value.length
 function openDocumentReplacement(row: OperationalDocumentRow) {
@@ -5938,7 +5938,7 @@ const sharedStageRouteFields = computed(() => {
 })
 const protectedDocumentColumns: DhTableColumn<DocumentRegistryRow>[] = [
   { key: 'fileName', group: 'Documento', label: 'Documento', width: '35%' }, { key: 'area', group: 'Documento', label: 'Área', width: '15%' },
-  { key: 'version', group: 'Documento', label: 'Versión', align: 'center' }, { key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' },
+  { key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' },
   { key: 'uploadedAtUtc', group: 'Carga documental', label: 'Fecha de carga' }, { key: 'actions', label: 'Acciones', width: '1%' },
 ]
 async function downloadProtectedDocument(row: OperationalDocumentRow) {
@@ -9390,7 +9390,7 @@ watch(() => route.query.commercialReview, value => {
               </template>
             </DhModal>
             <DhModal :open="!!documentRemovalTarget || !!openingRemovalTarget" :title="documentRemovalMode === 'version' ? 'Eliminar versión' : openingRemovalTarget ? 'Eliminar documento de Aperturas' : 'Eliminar familia documental'" size="md" priority @close="!documentRemovalBusy && (documentRemovalTarget = null, openingRemovalTarget = null)">
-              <p class="text-sm">{{ documentRemovalTarget?.fileName || openingRemovalTarget?.fileName }} · {{ documentRemovalTarget ? documentLabel(documentRemovalTarget.documentTypeCode) + ' · V' + documentaryVersion(documentRemovalTarget) : openingRemovalTarget?.label }}. {{ documentRemovalMode === 'version' ? 'Se eliminará la versión seleccionada.' : openingRemovalTarget ? 'Se retirará la referencia del trámite.' : 'Se retirarán todas las versiones de esta familia.' }} Se conservará el historial.</p>
+              <p class="text-sm">{{ documentRemovalTarget?.fileName || openingRemovalTarget?.fileName }} · {{ documentRemovalTarget ? documentLabel(documentRemovalTarget.documentTypeCode) + (documentRemovalTarget.versioned ? ' · v' + documentaryVersion(documentRemovalTarget) : '') : openingRemovalTarget?.label }}. {{ documentRemovalMode === 'version' ? (documentRemovalTarget?.versioned ? 'Se eliminará la versión seleccionada.' : 'Se eliminará el documento seleccionado.') : openingRemovalTarget ? 'Se retirará la referencia del trámite.' : 'Se retirarán todas las versiones de esta familia.' }} Se conservará el historial.</p>
               <DhTextarea v-model="documentRemovalReason" label="Motivo de eliminación (opcional)" :rows="3" :disabled="documentRemovalBusy" />
               <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
               <template #footer><DhButton variant="danger" label="Confirmar eliminación" :loading="documentRemovalBusy" :disabled="documentRemovalReason.trim().length > 500" @click="removeCaseDocument" /></template>
@@ -9400,7 +9400,7 @@ watch(() => route.query.commercialReview, value => {
               <DhDataTable :sticky-actions="false" :row-clickable="false" :columns="[{key:'versionNumber',label:'Versión'},{key:'fileName',label:'Documento'},{key:'uploadedByName',label:'Subido por'},{key:'uploadedAtUtc',label:'Fecha de carga'},{key:'actions',label:'Acciones'}]" :rows="documentHistoryVersions" empty-text="Sin versiones registradas." compact>
                 <template #cell-versionNumber="{ row }">v{{ documentaryVersion(row) }} · {{ isCurrentRegistryVersion(row) ? 'Vigente' : 'Histórica' }}</template>
                 <template #cell-fileName="{ row }"><p class="max-w-64 break-words">{{ row.fileName }}</p><p v-if="row.comment" class="max-w-64 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-muted)]">{{ row.comment }}</p></template>
-                <template #cell-uploadedByName="{ row }">{{ row.uploadedByName || 'No registrado' }}</template>
+                <template #cell-uploadedByName="{ row }">{{ row.uploadedByName || row.uploadedBy || 'No registrado' }}</template>
                 <template #cell-uploadedAtUtc="{ row }">{{ formatCaseLastUpdate(row.uploadedAtUtc) }}</template>
                 <template #cell-actions="{ row }">
                   <div class="flex items-center gap-1 whitespace-nowrap">
@@ -9496,10 +9496,10 @@ watch(() => route.query.commercialReview, value => {
                       </summary>
                       <p class="whitespace-pre-wrap break-words">{{ row.operational.comment }}</p>
                     </details>
+                    <p v-if="row.operational?.versioned" class="mt-1 text-xs text-[var(--dh-text-muted)]">Versión v{{ documentaryVersion(row.operational) }}</p>
                   </div>
                 </div>
               </template>
-              <template #cell-version="{ row }">{{ row.operational ? 'v' + documentaryVersion(row.operational) : '—' }}</template>
               <template #cell-uploadedAtUtc="{ row }"><span class="whitespace-nowrap">{{ row.uploadedAtUtc ? formatCaseLastUpdate(row.uploadedAtUtc) : '—' }}</span></template>
               <template #cell-actions="{ row }">
                 <div class="flex items-center gap-1 whitespace-nowrap">
@@ -9507,8 +9507,8 @@ watch(() => route.query.commercialReview, value => {
                   <DhButton :icon="Download" size="sm" variant="ghost" title="Descargar" aria-label="Descargar" :loading="row.operational != null && protectedDownloadBusy === row.operational.id" :disabled="!!protectedDownloadBusy || (!row.operational && !row.linked?.item.storageId)" @click="row.operational ? downloadProtectedDocument(row.operational) : row.linked && (row.linked.source === 'Apertura' ? downloadDocument(row.linked.item) : downloadQuoteDocument(row.linked.item))" />
                   <template v-if="row.operational">
                     <DhButton v-if="canReplaceDocument(row.operational)" :icon="Plus" size="sm" variant="ghost" title="Agregar versión" aria-label="Agregar versión" @click="openDocumentReplacement(row.operational)" />
-                    <DhButton :icon="History" size="sm" variant="ghost" title="Historial de versiones" aria-label="Historial de versiones" @click="documentHistoryTarget = row.operational" />
-                    <DhButton v-if="canRemoveDocumentVersion(row.operational)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar versión" aria-label="Eliminar versión" @click="openDocumentRemoval(row.operational, 'version')" />
+                    <DhButton v-if="row.operational.versioned" :icon="History" size="sm" variant="ghost" title="Historial de versiones" aria-label="Historial de versiones" @click="documentHistoryTarget = row.operational" />
+                    <DhButton v-if="canRemoveDocumentVersion(row.operational)" :icon="Trash2" size="sm" variant="ghost" :title="row.operational.versioned ? 'Eliminar versión' : 'Eliminar documento'" :aria-label="row.operational.versioned ? 'Eliminar versión' : 'Eliminar documento'" @click="openDocumentRemoval(row.operational, 'version')" />
                   </template>
                   <DhButton v-else-if="row.linked && canRemoveOpeningDocument(row.linked)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar documento de Aperturas" aria-label="Eliminar documento de Aperturas" @click="documentRemovalMode = 'document'; openingRemovalTarget = { id: row.linked.item.storageId!, fileName: row.fileName, label: row.type }; documentRemovalReason = ''; protectedDownloadError = ''" />
                 </div>
@@ -9680,7 +9680,11 @@ watch(() => route.query.commercialReview, value => {
                 <span class="text-sm text-[var(--dh-text-muted)]">{{ previewImageIndex + 1 }} de {{ previewImageRows.length }}</span>
                 <DhButton label="Siguiente" variant="secondary" size="sm" :disabled="previewImageIndex === previewImageRows.length - 1" @click="navigatePreviewImage(1)" />
               </div>
-              <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
+              <p v-if="previewFile?.uploadedAtUtc" class="mb-2 text-sm text-[var(--dh-text-muted)]">
+                {{ previewFile.uploadedByName || 'No registrado' }} · {{ formatCaseLastUpdate(previewFile.uploadedAtUtc) }}
+              </p>
+              <StorageFileViewer v-if="previewFile" :key="previewFile.id" :id="previewFile.id" :file-name="previewFile.fileName"
+                :content-type="previewFile.contentType" :extension="previewFile.extension" :operations-owner-stage-id="previewFile.operationsOwnerStageId" />
             </DhModal>
   </div>
 </template>
