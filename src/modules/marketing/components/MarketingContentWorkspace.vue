@@ -426,7 +426,7 @@ async function saveAndPublish() {
       toastStore.success(tr(`${props.singular} publicada`, `${props.singular} published`))
     } else {
       await ContentService.submitEditor(id)
-      toastStore.success(tr(`${props.singular} enviada a aprobación`, `${props.singular} sent for approval`))
+      toastStore.info(tr(`${props.singular} enviada a aprobación`, `${props.singular} sent for approval`))
     }
     editorOpen.value = false
     resetForm()

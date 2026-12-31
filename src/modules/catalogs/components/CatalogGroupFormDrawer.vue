@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { DhButton, DhInput, DhSwitch } from '@/shared/components/atoms'
 import { useDrawerStore } from '@/core/stores/drawerStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { CONFIG_SCOPES } from '@/core/auth/scopes'
 import { CatalogGroupsService } from '@/core/services/catalogGroupsService'
@@ -58,11 +58,11 @@ async function save() {
       })
     }
 
-    toastStore.success('Guardado', 'Catálogo guardado correctamente.')
+    toastStore.success(toastText('actions.catalogSaved'))
     await props.onSaved?.()
     drawerStore.close()
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo guardar el catálogo.')
+    toastStore.backendError(error, undefined, toastText('actions.catalogSaveFailed'))
   } finally {
     loading.value = false
   }

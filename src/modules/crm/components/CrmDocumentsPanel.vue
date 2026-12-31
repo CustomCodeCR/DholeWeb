@@ -5,6 +5,8 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { StorageService, storagePreviewKind } from '@/core/services/storageService'
 import type { StorageFileDto } from '@/core/interfaces/storage'
 import { useModalStore } from '@/core/stores/modalStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
 import { crmPath, crmRequest, crmError } from '../services/crmApi'
 import CrmFileDropzone from './CrmFileDropzone.vue'
@@ -13,6 +15,7 @@ type CrmDocumentKind = 'account' | 'lead' | 'contact' | 'activity' | 'followup' 
 const props = defineProps<{ kind: CrmDocumentKind; recordId: string }>()
 const auth = useAuthStore()
 const modal = useModalStore()
+const toast = useToastStore()
 const files = ref<StorageFileDto[]>([])
 const selectedFiles = ref<File[]>([])
 const loading = ref(false)
@@ -20,7 +23,6 @@ const uploading = ref(false)
 const uploadProgress = ref({ done: 0, total: 0 })
 const downloading = ref('')
 const error = ref('')
-const notice = ref('')
 const recordMayUpload = ref(false)
 let refreshSequence = 0
 const canView = computed(() => auth.hasScope('storage.files.view'))
@@ -39,7 +41,6 @@ async function refresh() {
   const kind = props.kind
   files.value = []
   recordMayUpload.value = false
-  notice.value = ''
   error.value = ''
   if (!validRecord.value) return
   loading.value = true
@@ -65,7 +66,7 @@ async function upload() {
   uploading.value = true
   uploadProgress.value = { done: 0, total: selectedFiles.value.length }
   error.value = ''
-  notice.value = ''
+  const progress = toast.loading(toastText('actions.documentsUploading'))
   try {
     // Recheck authorization at save time, not only when the panel was opened.
     const access = await crmRequest<{ canUpload: boolean }>(
@@ -81,9 +82,20 @@ async function upload() {
       selectedFiles.value = selectedFiles.value.filter(item => item !== file)
       uploadProgress.value.done++
     }
+    toast.update(progress, {
+      type: 'success',
+      title: toastText('actions.documentsRegistered'),
+      message: toastText('actions.documentsCount', { count: uploadProgress.value.done }),
+    })
     await refresh()
-    notice.value = 'Documentos adjuntados correctamente.'
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) {
+    const title = toastText('actions.documentUploadFailed')
+    const details = normalizeToastError(cause, title)
+    const count = uploadProgress.value.done
+    const message = count ? toastText('actions.documentsPartial', { count }) + ' ' + details.message : details.message
+    error.value = message
+    toast.update(progress, { type: 'error', title, message, traceId: details.traceId })
+  }
   finally { uploading.value = false }
 }
 function canPreview(file: StorageFileDto): boolean {
@@ -109,8 +121,14 @@ async function download(file: StorageFileDto) {
   if (!canDownload.value || downloading.value) return
   downloading.value = file.id
   error.value = ''
-  try { await StorageService.downloadFile({ id: file.id, fileName: file.originalFileName }) }
-  catch (cause) { error.value = crmError(cause) }
+  try {
+    await StorageService.downloadFile({ id: file.id, fileName: file.originalFileName })
+    toast.success(toastText('actions.documentDownload'))
+  } catch (cause) {
+    const title = toastText('actions.documentDownloadFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
+  }
   finally { downloading.value = '' }
 }
 watch(() => [props.kind, props.recordId], () => void refresh(), { immediate: true })
@@ -128,7 +146,6 @@ watch(() => [props.kind, props.recordId], () => void refresh(), { immediate: tru
         :disabled="loading || uploading" @click="refresh"><RefreshCw class="mr-1 inline h-3.5 w-3.5" />Actualizar</button>
     </div>
     <p v-if="error" role="alert" class="text-xs text-red-500">{{ error }}</p>
-    <p v-if="notice" role="status" class="text-xs text-emerald-500">{{ notice }}</p>
     <p v-if="loading" class="text-xs text-[var(--dh-text-muted)]">Consultando documentos…</p>
     <ul v-else-if="files.length" class="space-y-2">
       <li v-for="file in files" :key="file.id"

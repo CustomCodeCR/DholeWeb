@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { ref, watch } from 'vue'
 import { DhButton, DhInput, DhSwitch } from '@/shared/components/atoms'
 import CrmPhoneInput from './CrmPhoneInput.vue'
@@ -9,6 +10,8 @@ type ContactDraft = {
   firstName: string; lastName: string; jobTitle: string; email: string; phone: string
   countryId: string; isPrimary: boolean; isOperationsContact: boolean
 }
+const toast = useToastStore()
+
 const props = withDefaults(defineProps<{
   leadId: string; countryId?: string; canCreate: boolean; canEdit: boolean; converted?: boolean
 }>(), { countryId: '', converted: false })
@@ -69,10 +72,14 @@ async function saveContact() {
       await crmRequest(crmPath('leads', props.leadId, 'contacts'),
         'POST', { ...payload, name: null, relationRole: 'CONTACT' })
     }
+    toast.success(editingId.value ? 'Contacto del prospecto actualizado' : 'Contacto agregado al prospecto')
     editorOpen.value = false
     await loadContacts()
     emit('changed')
-  } catch (e) { error.value = crmError(e) }
+  } catch (e) {
+    error.value = crmError(e)
+    toast.backendError(e, 'No se pudo guardar el contacto del prospecto')
+  }
   finally { saving.value = false }
 }
 async function removeContact(contact: CrmRow) {
@@ -80,9 +87,13 @@ async function removeContact(contact: CrmRow) {
   saving.value = true; error.value = ''
   try {
     await crmRequest(crmPath('leads', props.leadId, 'contacts') + '/' + encodeURIComponent(String(contact.id)), 'DELETE')
+    toast.success('Contacto retirado del prospecto')
     await loadContacts()
     emit('changed')
-  } catch (e) { error.value = crmError(e) }
+  } catch (e) {
+    error.value = crmError(e)
+    toast.backendError(e, 'No se pudo retirar el contacto del prospecto')
+  }
   finally { saving.value = false }
 }
 </script>

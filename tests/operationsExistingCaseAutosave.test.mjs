@@ -49,7 +49,7 @@ test('explicit opening save reports validation and server-confirmed changes', ()
 // Execute the real script functions, not a reimplementation, with an API spy.
 function openingHarness({ dirty = false, valid = true, reject = false, pending = false, reviewer = true, complete = true, approvalFails = false, summaryAccess = true, assigned = true } = {}) {
   const ref = value => ({ value })
-  const requests = [], decisions = [], routes = [], order = []
+  const requests = [], decisions = [], routes = [], order = [], feedback = []
   const ctx = {
     editingId: ref('case-123'), editReady: ref(true), hydratedEditActor: 'actor',
     auth: { userId: 'actor' }, canEdit: ref(true), valid: ref(valid),
@@ -60,6 +60,12 @@ function openingHarness({ dirty = false, valid = true, reject = false, pending =
     autosaveState: ref('saved'), error: ref(''), lastAutoSaveAt: ref(''),
     manualSaveMessage: ref(''), saveValidationIssues: ref(['Cantidad de equipos']),
     finalizingOpening: ref(false), openingFieldLabel: x => x,
+    toastText: key => key,
+    toast: {
+      success: key => feedback.push(['success', key]),
+      error: key => feedback.push(['error', key]),
+      backendError: (_cause, _fallback, key) => feedback.push(['error', key]),
+    },
     router: { async replace(route) { routes.push(route); order.push('route') } },
     editTimer: undefined, editWrite: null, clearTimeout, Error, scheduleExistingEdit() {},
     operationsApi: { async updateCase(id, body) {
@@ -78,10 +84,10 @@ function openingHarness({ dirty = false, valid = true, reject = false, pending =
   const persist = editor.slice(editor.indexOf('function persistExistingOpening'), editor.indexOf('watch(existingEditFingerprint'))
   const save = editor.slice(editor.indexOf('async function save()'), editor.indexOf('  if (saving.value || quoteBusy.value', editor.indexOf('async function save()'))) + '\n}'
   const fns = runInNewContext(stripTypeScriptTypes(persist + '\n' + save + '\n;({ persistExistingOpening, save })'), ctx)
-  return { ...fns, ctx, requests, decisions, routes, order }
+  return { ...fns, ctx, requests, decisions, routes, order, feedback }
 }
 test('clicking the single save button issues a versioned PATCH even with a clean autosaved snapshot', async () => {
-  const { save, ctx, requests } = openingHarness()
+  const { save, ctx, requests, feedback } = openingHarness()
   await save()
   assert.equal(requests.length, 1)
   assert.equal(requests[0].id, 'case-123')
@@ -89,6 +95,7 @@ test('clicking the single save button issues a versioned PATCH even with a clean
   assert.equal(requests[0].body.openingData.cargoDescription, 'Carga')
   assert.equal(ctx.existingVersion.value, 8)
   assert.equal(ctx.manualSaveMessage.value, 'Modificaciones guardadas correctamente.')
+  assert.deepEqual(feedback, [['success', 'actions.openingSaved']])
 })
 test('unchanged background autosave makes no request, but dirty background autosave does', async () => {
   const clean = openingHarness()
@@ -99,12 +106,13 @@ test('unchanged background autosave makes no request, but dirty background autos
   assert.equal(dirty.requests.length, 1)
 })
 test('explicit save failure never reports success and preserves the version token', async () => {
-  const { save, ctx, requests } = openingHarness({ reject: true })
+  const { save, ctx, requests, feedback } = openingHarness({ reject: true })
   await save()
   assert.equal(requests.length, 1)
   assert.equal(ctx.existingVersion.value, 7)
   assert.equal(ctx.manualSaveMessage.value, '')
   assert.match(ctx.error.value, /Conflicto de versión/)
+  assert.deepEqual(feedback, [['error', 'actions.openingSaveFailed']])
 })
 test('explicit save with invalid data reports validation instead of sending an invalid PATCH', async () => {
   const { save, ctx, requests } = openingHarness({ valid: false })

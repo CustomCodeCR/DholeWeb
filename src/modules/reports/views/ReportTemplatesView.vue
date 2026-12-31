@@ -18,6 +18,7 @@ import { DhConfirmDialog, DhSearchInput } from '@/shared/components/molecules'
 import { DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { REPORTS_SCOPES } from '@/core/auth/scopes'
 import { ReportsService } from '@/core/services/reportsService'
 import type { ReportFormat, ReportTemplateListDto } from '@/core/interfaces/reports'
@@ -28,6 +29,7 @@ const authStore = useAuthStore()
 const toastStore = useToastStore()
 
 const loading = ref(false)
+const loadError = ref('')
 const templates = ref<ReportTemplateListDto[]>([])
 const search = ref('')
 const total = ref(0)
@@ -81,6 +83,7 @@ const formatOptions = computed(() => [
 async function load() {
   if (!canView.value) { templates.value = []; total.value = 0; return }
   loading.value = true
+  loadError.value = ''
   try {
     const response = await ReportsService.browse({
       pageNumber: page.value,
@@ -91,7 +94,7 @@ async function load() {
     templates.value = response.items
     total.value = response.totalCount ?? response.items.length
   } catch (error) {
-    toastStore.backendError(error, t('reports.toasts.loadError'))
+    if (canView.value) loadError.value = normalizeToastError(error, t('reports.toasts.loadError')).message
   } finally {
     loading.value = false
   }
@@ -251,6 +254,8 @@ onMounted(load)
         />
       </div>
     </section>
+
+    <p v-if="loadError" role="alert" class="text-sm text-[var(--dh-feedback-error)]">{{ loadError }}</p>
 
     <section
       v-if="loading && templates.length === 0"

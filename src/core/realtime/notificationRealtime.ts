@@ -59,7 +59,6 @@ let stopped = true
 let reconnectAttempt = 0
 let reconnectTimer: number | null = null
 let connecting: Promise<void> | null = null
-let lastFailureToastAt = 0
 
 function apiGatewayBaseUrl(): URL | null {
   const configured = String(import.meta.env.VITE_API_URL ?? '').trim()
@@ -390,14 +389,6 @@ async function connect() {
       ws.send(JSON.stringify({ protocol: 'json', version: 1 }) + recordSeparator)
       window.dispatchEvent(new CustomEvent('dhole:notification:realtime-connected'))
     } catch (error) {
-      const now = Date.now()
-      if (now - lastFailureToastAt > 60_000) {
-        lastFailureToastAt = now
-        useToastStore().warning(
-          'Notificaciones en tiempo real desconectadas',
-          'Se reintentará la conexión automáticamente. Las notificaciones siguen disponibles en el historial.',
-        )
-      }
       window.dispatchEvent(new CustomEvent('dhole:notification:realtime-error', { detail: error }))
       if (!(error instanceof SignalRTicketRejected)) scheduleReconnect()
     }

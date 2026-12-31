@@ -5,7 +5,7 @@ import { AlertTriangle, Bot, CheckCircle2, Globe2, KeyRound, Play, RefreshCcw, S
 import { DhBadge, DhButton, DhInput, DhSelect, DhSwitch, DhTextarea } from '@/shared/components/atoms'
 import { DhPageHeader } from '@/shared/components/organisms'
 import { ScrapingService } from '@/core/services/scrapingService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import type {
   ManualWebScrapingRequest,
   ManualWebScrapingResponse,
@@ -223,7 +223,7 @@ async function bootstrapAuthentication() {
     if (!bootstrapResult.value.success) {
       toastStore.error(
         t('scraping.authBootstrapFailed'),
-        bootstrapResult.value.errorMessage || t('scraping.authBootstrapFailedHint'),
+        t('scraping.authBootstrapFailedHint'),
       )
       return
     }
@@ -247,16 +247,18 @@ async function execute() {
 
   try {
     loading.value = true
-    result.value = await ScrapingService.executeManual(buildRequest())
-
-    if (result.value.success === false || result.value.errorMessage) {
-      toastStore.error(t('common.error'), result.value.errorMessage || result.value.message || t('scraping.manualError'))
-      return
-    }
-
-    toastStore.success(t('scraping.manualSuccess'))
-  } catch (error) {
-    toastStore.backendError(error, t('scraping.manualError'))
+    await toastStore.promise(async () => {
+      result.value = await ScrapingService.executeManual(buildRequest())
+      return result.value
+    }, {
+      loading: toastText('actions.scrapingManualRunning'),
+      success: response => response.success === false || response.errorMessage
+        ? { type: 'error', title: t('scraping.manualError') }
+        : { type: 'success', title: t('scraping.manualSuccess') },
+      error: t('scraping.manualError'),
+    })
+  } catch {
+    return
   } finally {
     loading.value = false
   }
@@ -366,7 +368,7 @@ onMounted(loadData)
                 </div>
                 <DhBadge :label="bootstrapSuccess ? t('common.success') : t('common.failed')" :variant="bootstrapSuccess ? 'success' : 'danger'" />
               </div>
-              <p v-if="bootstrapResult.errorMessage" class="mt-3 text-sm font-semibold text-red-400">{{ bootstrapResult.errorMessage }}</p>
+              <p v-if="bootstrapResult.errorMessage" class="mt-3 text-sm font-semibold text-red-400">{{ t('scraping.authBootstrapFailedHint') }}</p>
               <DhButton
                 v-if="bootstrapResult.diagnostics?.length"
                 class="mt-3"
@@ -468,7 +470,7 @@ onMounted(loadData)
 
           <div v-if="result.errorMessage" class="rounded-[22px] border border-red-500/25 bg-red-500/10 p-4">
             <p class="text-xs font-black uppercase tracking-[0.16em] text-red-400">{{ t('common.error') }}</p>
-            <p class="mt-2 text-sm font-semibold text-[var(--dh-text)]">{{ result.errorMessage }}</p>
+            <p class="mt-2 text-sm font-semibold text-[var(--dh-text)]">{{ t('scraping.manualError') }}</p>
           </div>
 
           <div class="grid gap-3 md:grid-cols-4">

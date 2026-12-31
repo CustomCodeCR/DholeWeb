@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -14,6 +15,8 @@ import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
 import { useAuthStore } from '@/core/stores/authStore'
 import { CRM_GRANULAR_SCOPES } from '@/core/auth/scopes'
 import { crmGet, crmPatch, crmRequest, crmError, type CrmRow } from '../services/crmApi'
+
+const toast = useToastStore()
 
 const route = useRoute()
 const router = useRouter()
@@ -108,11 +111,12 @@ async function save() {
           isPrimary: draft.value.isPrimary, isOperationsContact: draft.value.isOperationsContact,
         })
     }
+    toast.success(en.value ? 'Contact updated' : 'Contacto actualizado')
     contactAutosave.commit()
     editOpen.value = false
     await load()
     success.value = en.value ? 'Contact updated.' : 'Contacto actualizado.'
-  } catch (e) { error.value = crmError(e) }
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmContactFailed')) }
   finally { saving.value = false }
 }
 const sourceAccount = computed(() => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, ref, watch } from 'vue'
 import { DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import CrmAddressLocationFields from './CrmAddressLocationFields.vue'
@@ -9,6 +10,8 @@ import CrmVisitMapPicker from './CrmVisitMapPicker.vue'
 import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
 
 type LocationModel = { address: string; latitude: number | null; longitude: number | null }
+const toast = useToastStore()
+
 const props = withDefaults(defineProps<{
   leadId: string; countryId?: string; canManage: boolean; converted?: boolean
 }>(), { countryId: '', converted: false })
@@ -146,10 +149,12 @@ async function save() {
     locationAutosave.commit()
     resetEditor()
     message.value = 'La ubicación quedó registrada en el prospecto.'
+    toast.success(message.value)
     await loadLocations()
     emit('changed')
   } catch (cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo guardar la ubicación del prospecto')
   } finally {
     saving.value = false
   }

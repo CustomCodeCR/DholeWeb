@@ -7,7 +7,7 @@ import { DhCrudToolbar, DhPagination, DhDataTable, type DhTableColumn } from '@/
 import { DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useModalStore } from '@/core/stores/modalStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import { useViewShortcuts } from '@/core/composables/useViewShortcuts'
 import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { PricingService } from '@/core/services/pricingService'
@@ -825,10 +825,17 @@ function confirmDelete() {
       cancelLabel: 'Cancelar',
       danger: true,
       onConfirm: async () => {
-        await PricingService.deleteRates(selectedIds.value)
+        try {
+          await toastStore.promise(() => PricingService.deleteRates(selectedIds.value), {
+            loading: toastText('actions.pricingRatesDeleting'),
+            success: toastText('actions.pricingRatesDeleted'),
+            error: toastText('actions.pricingRatesDeleteFailed'),
+          })
+        } catch {
+          return
+        }
         selectedIds.value = []
         modalStore.close()
-        toastStore.success('Tarifas eliminadas')
         await load()
       },
       onCancel: modalStore.close,

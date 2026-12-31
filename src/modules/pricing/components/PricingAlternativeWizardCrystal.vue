@@ -97,7 +97,8 @@ import { dedupeEquivalentReleaseLines } from '@/modules/pricing/utils/pricingRel
 import { requiresMaritimeCarrier } from '@/modules/pricing/utils/pricingCarrierRequirement'
 import { EmailExtractionService } from '@/core/services/emailExtractionService'
 import { StorageService } from '@/core/services/storageService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { useRequiredFieldFeedback, type RequiredFieldIssue } from '@/core/composables/useRequiredFieldFeedback'
 import { useModalStore } from '@/core/stores/modalStore'
 import PricingCrystalMultiSelect from '@/modules/pricing/components/PricingCrystalMultiSelect.vue'
@@ -2649,12 +2650,17 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
   persistedIdtraSaving.value = true
   persistedIdtraError.value = ''
   persistedIdtraMessage.value = ''
+  const progress = toastStore.loading(unlink ? 'Solicitando desvinculación de IDTRA…' : 'Solicitando vínculo QUO–IDTRA…')
+  let feedback = false
+  let confirmed = false
   try {
     const result = await operationsApi.changeAcceptedQuoteLink(target.id, rate.id, target.version, unlink, reconcile)
     if (editingRate.value?.id !== rate.id) return
     verifiedReconciliation.value = null
     persistedIdtra.clear()
-    persistedIdtraMessage.value = result.requestId ? 'Solicitud registrada. Pendiente de confirmación.' : 'Vínculo verificado en Operations.'
+    persistedIdtraMessage.value = result.requestId
+      ? 'Solicitud QUO–IDTRA registrada. Pendiente de confirmación.'
+      : unlink ? 'IDTRA desvinculado.' : 'Vínculo verificado en Operations.'
     await refreshPersistedIdtra()
     for (let attempt = 0; result.requestId && attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 1500))
@@ -2663,9 +2669,12 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
       if (request.status === 'LINK_REJECTED') {
         persistedIdtraMessage.value = ''
         persistedIdtraError.value = pricingIdtraLinkError({ code: request.reason })
+        toastStore.update(progress, { type: 'error', title: 'Operations rechazó el cambio de vínculo QUO–IDTRA' })
+        feedback = true
         break
       }
       if (request.status === 'ACCEPTED' || request.status === 'UNLINK_CONFIRMED') {
+        confirmed = true
         if (unlink) verifiedDetached.value.add(idtraIdentity(target.idtra))
         persistedIdtraMessage.value = unlink ? 'IDTRA desvinculado.' : 'Vínculo confirmado en Operations.'
         break
@@ -2676,9 +2685,20 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
     editingRate.value = updated
     await refreshPersistedIdtra()
     await refreshOperationsIdtra()
+    if (!feedback) {
+      const pending = result.requestId && !confirmed
+      toastStore.update(progress, { type: pending ? 'info' : 'success', title: persistedIdtraMessage.value })
+      feedback = true
+    }
   } catch (error) {
-    if (editingRate.value?.id === rate.id) persistedIdtraError.value = pricingIdtraLinkError(error)
-  } finally { persistedIdtraSaving.value = false }
+    if (editingRate.value?.id === rate.id) {
+      persistedIdtraError.value = pricingIdtraLinkError(error)
+      if (!feedback) toastStore.backendError(error, unlink ? 'No se pudo confirmar la desvinculación de IDTRA' : 'No se pudo confirmar el vínculo QUO–IDTRA')
+    }
+  } finally {
+    if (!feedback) toastStore.dismiss(progress)
+    persistedIdtraSaving.value = false
+  }
 }
 
 async function verifyPersistedIdtra(reference: string) {
@@ -6369,7 +6389,7 @@ async function markCurrentRateSent() {
     commercialActionError.value = ''
     if (resend) {
       await PricingService.resendRateRevision(rate.id, rate.revisionNumber || 1)
-      toastStore.success('Reenvío solicitado.', 'Se preparó otro correo con el PDF de la revisión para el vendedor.')
+      toastStore.info('Reenvío de revisión solicitado', 'La solicitud quedó registrada para el vendedor.')
     } else {
       await PricingService.setRateStatus(rate.id, { status: 'Sent', expectedRevisionNumber: rate.revisionNumber })
       toastStore.success('Tarifa marcada como enviada.', 'Se preparó el correo con el PDF para el vendedor.')
@@ -6550,8 +6570,9 @@ async function downloadCurrentQuote() {
         : rateDisplayName(editingRate.value),
       { format: 'pdf' },
     )
+    toastStore.success(toastText('actions.pricingQuoteDownload'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo descargar la cotización.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingQuoteDownloadFailed'))
   } finally {
     downloadingQuote.value = false
   }
@@ -6613,8 +6634,9 @@ async function downloadRateLinesExcel() {
     })
 
     if (!downloaded) throw new Error('No se pudo generar el archivo Excel.')
+    toastStore.success(toastText('actions.pricingLinesDownloaded'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudieron descargar todas las líneas de la tarifa en Excel.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingLinesDownloadFailed'))
   } finally {
     downloadingLinesExcel.value = false
   }
@@ -6823,8 +6845,9 @@ async function removeSupportDocument(document: SupportDocument) {
   try {
     await StorageService.deleteFile(document.id)
     supportDocuments.value = supportDocuments.value.filter((item) => item.id !== document.id)
+    toastStore.success(toastText('actions.pricingBackupRemoved'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo eliminar el respaldo.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingBackupRemoveFailed'))
   }
 }
 
@@ -6835,7 +6858,9 @@ async function uploadFinalBackups(event: Event) {
   if (!files.length) return
 
   uploadingFinalBackups.value = true
+  const progress = toastStore.loading(toastText('actions.documentsUploading'))
   let uploadedCount = 0
+  let firstError: ReturnType<typeof normalizeToastError> | undefined
 
   try {
     for (const file of files) {
@@ -6862,17 +6887,18 @@ async function uploadFinalBackups(event: Event) {
         })
         uploadedCount += 1
       } catch (error) {
-        toastStore.backendError(error, `No se pudo subir ${file.name}.`)
+        firstError ??= normalizeToastError(error, toastText('actions.pricingBackupsFailed'))
       }
     }
 
-    if (uploadedCount > 0) {
-      toastStore.success(
-        uploadedCount === 1
-          ? 'Respaldo final agregado.'
-          : `${uploadedCount} respaldos finales agregados.`,
-      )
-    }
+    const failed = files.length - uploadedCount
+    const summary = toastText('actions.pricingBackupsSummary', { uploaded: uploadedCount, failed })
+    toastStore.update(progress, {
+      type: !firstError ? 'success' : uploadedCount ? 'warning' : 'error',
+      title: toastText(firstError ? 'actions.pricingBackupsFailed' : 'actions.pricingBackupsSaved'),
+      message: firstError ? summary + ' ' + firstError.message : summary,
+      traceId: firstError?.traceId,
+    })
   } finally {
     uploadingFinalBackups.value = false
   }
@@ -6914,8 +6940,9 @@ async function downloadFinalBackup(document: SupportDocument) {
       fileName: document.fileName,
       sizeInBytes: document.sizeInBytes,
     })
+    toastStore.success(toastText('actions.pricingBackupDownloaded'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo descargar el respaldo final.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingBackupDownloadFailed'))
   }
 }
 

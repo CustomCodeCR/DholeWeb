@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, ref, watch } from 'vue'
 import { Check, ChevronDown, RotateCcw, Wallet, X } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
 import { crmError, crmPath, crmRequest, crmUuid, type CrmRow } from '../services/crmApi'
 import { CRM_CREDIT_COVERAGE_OPTIONS } from '../model/crmCreditCoverage'
 
+const toast = useToastStore()
 const props = defineProps<{ accountId: string; editable?: boolean }>()
 const emit = defineEmits<{ (e: 'updated'): void }>()
 const auth = useAuthStore()
@@ -163,6 +166,7 @@ async function saveCoverages() {
   const desired = new Map<string, CoverageKind>()
   included.value.forEach(code => desired.set(code, 'INCLUDED'))
   excluded.value.forEach(code => desired.set(code, 'EXCLUDED'))
+  const progress = toast.loading(toastText('actions.crmCoverageSaving'))
   try {
     let current = await crmRequest<CrmRow>(crmPath('credit-profiles', id))
     const previous = coverage.value.filter(x => x.isActive && availableCodes.has(String(x.serviceCode)))
@@ -184,9 +188,13 @@ async function saveCoverages() {
     }
     await refresh()
     success.value = 'Coberturas guardadas en la propuesta pendiente. Requieren aprobación.'
+    toast.update(progress, { type: 'success', title: toastText('actions.crmCoverageSaved') })
     emit('updated')
   } catch (cause) {
-    const problem = crmError(cause)
+    const title = toastText('actions.crmCoverageFailed')
+    const details = normalizeToastError(cause, title)
+    const problem = details.message
+    toast.update(progress, { type: 'error', title, ...details })
     await refresh()
     error.value = problem + '. Se volvieron a cargar los datos del servidor; revisá si hubo cambios parciales.'
   } finally { busy.value = false }
@@ -220,8 +228,9 @@ async function proposeRevision() {
     changeReason.value = ''
     await refresh()
     success.value = 'Revisión creada. La propuesta aprobada sigue vigente hasta una nueva aprobación.'
+    toast.success(toastText('actions.crmCreditRevisionCreated'))
     emit('updated')
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) { const title = toastText('actions.crmCreditRevisionFailed'); error.value = normalizeToastError(cause, title).message; toast.backendError(cause, undefined, title) }
   finally { busy.value = false }
 }
 function approvalCoverageSnapshot() {
@@ -271,8 +280,9 @@ async function resolveCredit(approve: boolean) {
         ' servicios incluidos y ' + (selectedCoverages?.filter(x => x.coverageType === 'EXCLUDED').length ?? 0) +
         ' excluidos. Guardados en CRM.'
       : 'Solicitud de crédito rechazada.'
+    toast.success(toastText(approve ? 'actions.crmCreditApproved' : 'actions.crmCreditRejected'))
     emit('updated')
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) { const title = toastText('actions.crmCreditDecisionFailed'); error.value = normalizeToastError(cause, title).message; toast.backendError(cause, undefined, title) }
   finally { busy.value = false }
 }
 function proposalFailure(cause: unknown): string {
@@ -331,6 +341,7 @@ async function proposeNew() {
   error.value = ''
   success.value = ''
   proposalStatus.value = 'Enviando solicitud al backend de CRM…'
+  const progress = toast.loading(toastText('actions.crmCreditSubmitting'))
   try {
     const created = await crmRequest<CrmRow>(crmPath('accounts', props.accountId, 'credit-profiles'), 'POST', {
       creditEnabled: true, creditDays: totalDays, creditLimit: limit,
@@ -346,6 +357,7 @@ async function proposeNew() {
     proposalStatus.value = 'La propuesta fue creada en CRM. Actualizando condiciones…'
     await refresh()
     success.value = 'Solicitud de crédito registrada en CRM y pendiente de aprobación.'
+    toast.update(progress, { type: 'info', title: toastText('actions.crmCreditReceived') })
     emit('updated')
   } catch (cause) {
     proposalError.value = proposalFailure(cause)
@@ -362,10 +374,16 @@ async function proposeNew() {
         showNewProposal.value = false
         proposalError.value = ''
         success.value = 'Solicitud encontrada en CRM. No se creó un duplicado.'
+        toast.update(progress, { type: 'info', title: toastText('actions.crmCreditExisting') })
         proposalOperationKey.value = crmUuid()
         emit('updated')
       }
     }
+    if (proposalError.value) toast.update(progress, {
+      type: 'error',
+      title: toastText('actions.crmCreditSubmitFailed'),
+      ...normalizeToastError(cause),
+    })
   } finally {
     busy.value = false
     proposalStatus.value = ''

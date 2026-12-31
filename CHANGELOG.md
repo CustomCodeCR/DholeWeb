@@ -1,3 +1,8 @@
+## [7.47.45] - 2026-12-31
+
+- Rediseña el proveedor de toast de DholeWeb, normaliza los errores de acciones y amplía el feedback contextual de expedientes, revisiones, proveedores, adjuntos y preferencias comerciales. Distingue solicitudes recibidas de resultados confirmados y coordina el gate con DholeSystem.
+- Amplía la cobertura del checklist de Apertura, carga y etapas operativas, estados QUO–IDTRA, registros comerciales, importación SRM, firmas y fotos de perfil.
+
 ## [7.47.44] - 2026-12-30
 
 - Muestra el detalle financiero de la alternativa y revisión de QUO vinculadas al IDTRA.

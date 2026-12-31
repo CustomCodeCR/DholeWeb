@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, ref } from 'vue'
 import { Camera, Trash2 } from 'lucide-vue-next'
 import { StorageService } from '@/core/services/storageService'
 import DhStorageImage from '@/shared/components/DhStorageImage.vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { crmError, crmPath, crmRequest, type CrmRow } from '../services/crmApi'
+
+const toast = useToastStore()
 
 const props = defineProps<{ account: CrmRow }>()
 const emit = defineEmits<{ (e: 'updated'): void }>()
@@ -40,15 +43,24 @@ async function upload(event: Event) {
       metadataJson: JSON.stringify({ kind: 'account-logo' }),
     })
     await updateLogo(stored.id)
-  } catch (cause) { error.value = crmError(cause) }
+    toast.success('Logo de la cuenta actualizado')
+  } catch (cause) {
+    error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo actualizar el logo')
+  }
   finally { busy.value = false; input.value = '' }
 }
 async function remove() {
   if (busy.value || !logoId.value || !canEdit.value) return
   busy.value = true
   error.value = ''
-  try { await updateLogo(null) }
-  catch (cause) { error.value = crmError(cause) }
+  try {
+    await updateLogo(null)
+    toast.success('Logo de la cuenta retirado')
+  } catch (cause) {
+    error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo retirar el logo')
+  }
   finally { busy.value = false }
 }
 </script>

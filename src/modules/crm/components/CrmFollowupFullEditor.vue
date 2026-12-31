@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, reactive, ref, watch } from 'vue'
 import { DhButton } from '@/shared/components/atoms'
 import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
 import { crmError, crmPath, crmRequest, fromUtc, toUtc, type CrmRow } from '../services/crmApi'
 
 interface AgendaUser { id: string; displayName?: string; userName?: string }
+const toast = useToastStore()
+
 const props = defineProps<{
   followup: CrmRow
   canManage: boolean
@@ -135,9 +138,11 @@ async function save() {
     })
     draft.commit()
     editing.value = false
+    toast.success('Cambios guardados en el seguimiento')
     emit('saved')
   } catch (cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo guardar el seguimiento')
   } finally {
     saving.value = false
   }

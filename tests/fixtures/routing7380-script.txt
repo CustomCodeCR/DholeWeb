@@ -122,8 +122,8 @@ onMounted(async()=>{
     [originPlanningFailure(new NetworkError('/origin/planning', 'POST', new Error('offline')), ''), 'error', 'Tus cambios permanecen'],
     [{type:'info',title:'Solicitud en cola'}, 'info', 'Solicitud en cola'],
   ]
-  const portal = document.querySelector('[aria-live="polite"].fixed')
-  expect(portal?.parentElement===document.body,'global toast portal')
+  const portal = document.querySelector('.dh-toast-stack')
+  expect(portal?.parentElement===document.body && document.body.querySelector('[aria-live="polite"]'),'global toast portal')
   document.querySelector('main').style.minHeight='2200px'
   const checklist=document.createElement('aside')
   checklist.setAttribute('aria-label','Checklist del equipo')
@@ -136,14 +136,14 @@ onMounted(async()=>{
     toast.show(feedback)
     toast.show(feedback)
     await nextTick()
-    const item=portal.querySelector('article:last-child')
+    const item=portal.querySelector('article:not(.toast-leave-active)')
     const rect=item.getBoundingClientRect()
     expect(toast.items.length===1&&toast.items[0].type===type,'toast type and deduplication')
     expect(item.textContent.includes(label)&&item.querySelector('svg'),'message and type icon')
     expect(rect.top>=0&&rect.right<=window.innerWidth&&getComputedStyle(portal).position==='fixed','visible in viewport')
     expect(Number(getComputedStyle(portal).zIndex)>Number(getComputedStyle(document.querySelector('[data-dh-overlay="modal"]')).zIndex),'above modal')
     expect(window.scrollY===scroll,'scroll unchanged')
-    item.querySelector('button[aria-label="Cerrar"]').click()
+    item.querySelector('button[aria-label="Cerrar notificación"]').click()
     expect(!toast.items.length,'manual dismissal')
   }
   modal.close()
