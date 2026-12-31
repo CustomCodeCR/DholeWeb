@@ -3,6 +3,7 @@ import type { OperationsDocumentsV2, OperationsDocumentVersionV2 } from '../serv
 export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Record<string, unknown> {
   documentId: string
   documentTypeCode: string
+  versioned: boolean
   ownerStageId: string
   effectiveOwnerStageId: string
   planStageId: string | null
@@ -28,17 +29,19 @@ export function operationalDocumentRows(
   response: OperationsDocumentsV2 | null, caseId: string, department?: string,
 ): OperationalDocumentRow[] {
   if (!response?.enabled || response.caseId !== caseId) return []
+  const versionedTypes = new Set(response.documentCatalog?.filter(type => type.versioned).map(type => type.code))
   const seen = new Set<string>()
   const rows: OperationalDocumentRow[] = []
   for (const doc of response.items) {
     if (doc.status === 'REMOVED' || (department && doc.departmentCode !== department)) continue
+    const versioned = versionedTypes.has(doc.documentTypeCode)
     for (const version of doc.versions) {
-      if (seen.has(version.id)) continue
+      if (seen.has(version.id) || version.removedAtUtc || (!versioned && (doc.status === 'ANNULLED' || version.reviewStatus === 'ANNULLED'))) continue
       seen.add(version.id)
-      rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode,
+      rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode, versioned,
         ownerStageId: doc.ownerStageId, effectiveOwnerStageId: doc.effectiveOwnerStageId || doc.ownerStageId,
-        planStageId: doc.planStageId ?? null, sequenceKey: JSON.stringify([doc.sourceCaseId || caseId, doc.documentTypeCode, doc.departmentCode, doc.planStageId ?? null]),
-        departmentCode: version.sequenceNumber != null ? doc.departmentCode : version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
+        planStageId: doc.planStageId ?? null, sequenceKey: versioned ? JSON.stringify([doc.sourceCaseId || caseId, doc.documentTypeCode, doc.departmentCode, doc.planStageId ?? doc.ownerStageId]) : version.id,
+        departmentCode: !versioned || version.sequenceNumber != null ? doc.departmentCode : version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
         canRemoveVersion: version.canRemove === true, storageOwnerStageId: version.storageOwnerStageId || doc.ownerStageId, documentNumber: doc.documentNumber || null, masterDocumentId: doc.masterDocumentId || null, sourceCaseId: doc.sourceCaseId || caseId, linkedCaseIds: doc.linkedCaseIds || [] })
     }
   }
@@ -141,7 +144,7 @@ export function unifiedDocumentRows(
   const seen = new Set(operational.map(row => row.storageFileId.toLowerCase()))
   const rows: DocumentRegistryRow[] = operational.map(row => ({
     id: 'operational:' + row.id, area: operationalDepartmentLabel(row.departmentCode),
-    type: label(row.documentTypeCode), fileName: row.fileName, uploadedBy: row.uploadedByName || 'No registrado', uploadedAtUtc: row.uploadedAtUtc, operational: row, linked: null,
+    type: label(row.documentTypeCode), fileName: row.fileName, uploadedBy: row.uploadedByName || row.uploadedBy || 'No registrado', uploadedAtUtc: row.uploadedAtUtc, operational: row, linked: null,
   }))
   for (const entry of linked) {
     const key = (entry.item.storageId || entry.item.id).toLowerCase()
@@ -171,7 +174,9 @@ export function currentDocumentRegistryRows(response: OperationsDocumentsV2 | nu
   if (!response?.enabled || response.caseId !== caseId) return []
   const current = new Map<string, OperationalDocumentRow>()
   for (const row of rows) {
-    if (row.sequenceNumber == null) {
+    if (!row.versioned) {
+      current.set(row.id, row)
+    } else if (row.sequenceNumber == null) {
       if (isLatestOperationalDocumentVersion(response, caseId, row)) current.set(row.documentId, row)
     } else if (row.sequenceActive && row.sequenceNumber > (current.get(row.sequenceKey)?.sequenceNumber ?? 0)) {
       current.set(row.sequenceKey, row)

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.48.0",
-  "ecosystemVersion": "7.48.0",
-  "releaseId": "DH-20261231-PERSONAL-APPEARANCE-7480",
+  "version": "7.48.1",
+  "ecosystemVersion": "7.48.1",
+  "releaseId": "DH-20261231-DOCUMENT-IDENTITY-VERSIONING-7481",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261231-PERSONAL-APPEARANCE-7480"
+  "businessReleaseId": "DH-20261231-DOCUMENT-IDENTITY-VERSIONING-7481"
 }
