@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, onMounted, ref } from 'vue'
 import { UsersService } from '@/core/services/usersService'
 import type { UserDto } from '@/core/interfaces/users'
@@ -9,6 +10,8 @@ interface ViewerGrant {
   grantedByUserId: string
   createdAt: string
 }
+
+const toast = useToastStore()
 
 const open = ref(false)
 const grants = ref<ViewerGrant[]>([])
@@ -107,10 +110,12 @@ async function grant() {
   try {
     await crmRequest(accessPath() + '/' + encodeURIComponent(selectedUserId.value), 'PUT')
     notice.value = 'Usuario autorizado para todas las cuentas de Castro Fallas.'
+    toast.success(notice.value)
     selectedUserId.value = ''
     await refresh()
   } catch (cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo autorizar el acceso a las cuentas')
   } finally {
     saving.value = false
   }
@@ -124,9 +129,11 @@ async function revoke(userId: string) {
   try {
     await crmRequest(accessPath() + '/' + encodeURIComponent(userId), 'DELETE')
     notice.value = 'Acceso revocado.'
+    toast.success(notice.value)
     await refresh()
   } catch (cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo revocar el acceso a las cuentas')
   } finally {
     saving.value = false
   }

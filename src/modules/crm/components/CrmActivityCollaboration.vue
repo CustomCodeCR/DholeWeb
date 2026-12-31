@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { MessageSquareText, Plus, UsersRound, RefreshCw } from 'lucide-vue-next'
 import { DhButton, DhInput, DhSelect, DhMultiSelect } from '@/shared/components/atoms'
@@ -6,6 +7,8 @@ import { crmError, crmPath, crmRequest, crmUuid, type CrmRow } from '../services
 import { crmAgreementDrafts, type CrmAgreementDraft } from '../model/crmAgreementParser'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
+
+const toast = useToastStore()
 
 const props = defineProps<{
   activityId: string
@@ -50,24 +53,36 @@ async function removeInternalInvitee(participant: CrmRow) {
     await crmRequest(crmPath('activities', props.activityId,
       'participants/' + String(participant.id)), 'DELETE')
     message.value = 'Invitación retirada. Ya no se enviarán sus recordatorios.'
+    toast.success(message.value)
     await load()
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) {
+    error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo retirar la invitación')
+  }
   finally { saving.value = false }
 }
 async function inviteInternalUsers() {
   if (!props.canManage || saving.value || !selectedInternalIds.value.length) return
   saving.value = true
   error.value = ''
+  let invited = 0
   try {
     for (const userId of selectedInternalIds.value) {
       await crmRequest(crmPath('activities',props.activityId,'participants'), 'POST', {
         contactId: null, userId, participantName: null, role: 'RESPONSIBLE',
       }, crmUuid())
+      invited++
     }
     selectedInternalIds.value = []
     message.value = 'Usuarios invitados a esta actividad.'
+    toast.success(message.value)
     await load()
-  } catch (cause) { error.value = crmError(cause); await load() }
+  } catch (cause) {
+    error.value = crmError(cause)
+    if (invited) toast.backendWarning(cause, undefined, `Invitaciones registradas antes del fallo: ${invited}`)
+    else toast.backendError(cause, 'No se pudieron registrar las invitaciones')
+    await load()
+  }
   finally { saving.value = false }
 }
 const loading = ref(false)
@@ -107,10 +122,12 @@ async function scheduleSavedNote() {
       crmPath('activities', props.activityId, 'notes/' + noteToConvert.value + '/commitments'),
       'POST', {commitments}, crmUuid())
     message.value = 'Compromiso(s) agregados al calendario del cliente y vendedor.'
+    toast.success(message.value)
     noteToConvert.value = null
     await load()
   } catch (cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudieron agendar los compromisos de la nota')
   } finally {saving.value = false}
 }
 watch(note, (text) => {
@@ -248,7 +265,10 @@ async function addParticipant() {
     await load()
     message.value = added === 1 ? 'Participante agregado a la actividad.' :
       added + ' participantes agregados a la actividad.'
+    toast.success(message.value)
   } catch (cause) {
+    if (added) toast.backendWarning(cause, undefined, `Participantes agregados antes del fallo: ${added}`)
+    else toast.backendError(cause, 'No se pudieron agregar los participantes')
     // Preserve successful writes and reflect partial completion to avoid retries
     // that would create duplicate participants.
     if (added) await load()
@@ -271,8 +291,12 @@ async function toggleCommitment(item: CrmRow) {
         : { expectedVersion: item.rowVersion, outcome: 'Compromiso cumplido', nextFollowupAt: null },
       crmUuid())
     message.value = completed ? 'Compromiso reabierto.' : 'Compromiso completado.'
+    toast.success(message.value)
     await load()
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) {
+    error.value = crmError(cause)
+    toast.backendError(cause, item.status === 'Completed' ? 'No se pudo reabrir el compromiso' : 'No se pudo completar el compromiso')
+  }
   finally { updatingCommitmentId.value = '' }
 }
 async function addNote() {
@@ -300,9 +324,11 @@ async function addNote() {
     message.value=items.length
       ? 'Observación guardada y '+items.length+' compromiso(s) agregado(s) al calendario del cliente y vendedor.'
       : 'Observación agregada.'
+    toast.success(message.value)
     await load()
   } catch(cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo guardar la observación de la actividad')
   } finally { saving.value = false }
 }
 watch(() => [props.activityId, props.accountId], () => {

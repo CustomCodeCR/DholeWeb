@@ -101,7 +101,6 @@ async function load(invalidated = false) {
     if (controller.signal.aborted || query !== listQuery.value || !canView.value) return
     rows.value = []; total.value = 0
     listError.value = signatureError(error, 'list')
-    toast.error(tr('Error al consultar firmas','Could not load signatures'), listError.value)
   } finally {
     if (listRequest?.controller === controller) {
       listRequest = undefined
@@ -168,7 +167,7 @@ async function save() {
     await load(true)
   } catch (error) {
     formError.value = signatureError(error, revision.value ? 'update' : 'create')
-    toast.error(tr('No se guardó la firma','Signature not saved'), formError.value)
+    toast.backendError(error, tr('No se guardó la firma', 'Signature not saved'))
   } finally { saving.value = false }
 }
 async function deleteSignature() {
@@ -179,7 +178,7 @@ async function deleteSignature() {
     pendingDelete.value = null
     toast.success(tr('Firma eliminada.', 'Signature deleted.'))
     await load(true)
-  } catch (error) { toast.error(tr('No se eliminó la firma','Signature not deleted'), signatureError(error, 'delete')) }
+  } catch (error) { toast.backendError(error, tr('No se eliminó la firma', 'Signature not deleted')) }
 }
 watch(canvas, async (element) => {
   const sequence = ++canvasSequence
@@ -230,6 +229,7 @@ async function exportPng(copy: boolean) {
       const a = document.createElement('a')
       a.href = url; a.download = signatureFilename(savedData); a.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 3000)
+      toast.success(tr('Descarga de la firma iniciada.', 'Signature download started.'))
     }
   } catch (error) { toast.backendError(error, tr('No se pudo exportar. Utiliza Descargar PNG.', 'Could not export. Use Download PNG.')) }
   finally { exporting.value = false }

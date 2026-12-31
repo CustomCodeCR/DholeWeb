@@ -2650,12 +2650,17 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
   persistedIdtraSaving.value = true
   persistedIdtraError.value = ''
   persistedIdtraMessage.value = ''
+  const progress = toastStore.loading(unlink ? 'Solicitando desvinculación de IDTRA…' : 'Solicitando vínculo QUO–IDTRA…')
+  let feedback = false
+  let confirmed = false
   try {
     const result = await operationsApi.changeAcceptedQuoteLink(target.id, rate.id, target.version, unlink, reconcile)
     if (editingRate.value?.id !== rate.id) return
     verifiedReconciliation.value = null
     persistedIdtra.clear()
-    persistedIdtraMessage.value = result.requestId ? 'Solicitud registrada. Pendiente de confirmación.' : 'Vínculo verificado en Operations.'
+    persistedIdtraMessage.value = result.requestId
+      ? 'Solicitud QUO–IDTRA registrada. Pendiente de confirmación.'
+      : unlink ? 'IDTRA desvinculado.' : 'Vínculo verificado en Operations.'
     await refreshPersistedIdtra()
     for (let attempt = 0; result.requestId && attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 1500))
@@ -2664,9 +2669,12 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
       if (request.status === 'LINK_REJECTED') {
         persistedIdtraMessage.value = ''
         persistedIdtraError.value = pricingIdtraLinkError({ code: request.reason })
+        toastStore.update(progress, { type: 'error', title: 'Operations rechazó el cambio de vínculo QUO–IDTRA' })
+        feedback = true
         break
       }
       if (request.status === 'ACCEPTED' || request.status === 'UNLINK_CONFIRMED') {
+        confirmed = true
         if (unlink) verifiedDetached.value.add(idtraIdentity(target.idtra))
         persistedIdtraMessage.value = unlink ? 'IDTRA desvinculado.' : 'Vínculo confirmado en Operations.'
         break
@@ -2677,9 +2685,20 @@ async function savePersistedIdtra(target: PricingIdtraCandidate, unlink = false,
     editingRate.value = updated
     await refreshPersistedIdtra()
     await refreshOperationsIdtra()
+    if (!feedback) {
+      const pending = result.requestId && !confirmed
+      toastStore.update(progress, { type: pending ? 'info' : 'success', title: persistedIdtraMessage.value })
+      feedback = true
+    }
   } catch (error) {
-    if (editingRate.value?.id === rate.id) persistedIdtraError.value = pricingIdtraLinkError(error)
-  } finally { persistedIdtraSaving.value = false }
+    if (editingRate.value?.id === rate.id) {
+      persistedIdtraError.value = pricingIdtraLinkError(error)
+      if (!feedback) toastStore.backendError(error, unlink ? 'No se pudo confirmar la desvinculación de IDTRA' : 'No se pudo confirmar el vínculo QUO–IDTRA')
+    }
+  } finally {
+    if (!feedback) toastStore.dismiss(progress)
+    persistedIdtraSaving.value = false
+  }
 }
 
 async function verifyPersistedIdtra(reference: string) {
@@ -6370,7 +6389,7 @@ async function markCurrentRateSent() {
     commercialActionError.value = ''
     if (resend) {
       await PricingService.resendRateRevision(rate.id, rate.revisionNumber || 1)
-      toastStore.success('Reenvío solicitado.', 'Se preparó otro correo con el PDF de la revisión para el vendedor.')
+      toastStore.info('Reenvío de revisión solicitado', 'La solicitud quedó registrada para el vendedor.')
     } else {
       await PricingService.setRateStatus(rate.id, { status: 'Sent', expectedRevisionNumber: rate.revisionNumber })
       toastStore.success('Tarifa marcada como enviada.', 'Se preparó el correo con el PDF para el vendedor.')

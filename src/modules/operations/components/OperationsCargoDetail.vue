@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import type { CargoMeasurementOverrides } from '@/shared/types/cargoMeasurements'
 
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -33,6 +34,7 @@ import {
   type CargoSnapshot,
 } from '../utils/cargoDetail'
 
+const toast = useToastStore()
 const props = defineProps<{
   caseId: string
   version: number
@@ -750,11 +752,13 @@ async function save(lines: CargoLine[], confirm = false) {
     if (current !== generation || id !== props.caseId) return false
     snapshot.value = result
     notice.value = confirm ? 'Datos de la carga confirmados.' : 'Cambios guardados.'
+    toast.success(confirm ? notice.value : toastText('actions.cargoSaved'))
     emit('saved', result.version)
     return true
   } catch (cause) {
     if (current === generation) {
       if (cause instanceof ApiError && cause.status === 409) stale.value = true
+      toast.backendError(cause, toastText('actions.cargoSaveFailed'))
       const detail = errorText(cause)
       if (editor.value) editorError.value = detail
       else error.value = detail

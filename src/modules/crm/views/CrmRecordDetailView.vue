@@ -611,9 +611,11 @@ async function markCommitmentCompleted(commitment: CrmRow) {
       outcome: 'Compromiso completado desde la actividad principal',
       nextFollowupAt: null,
     }, crmUuid())
+    toast.success('Compromiso de la actividad completado')
     await loadAgendaDetails(record.value, 'activities')
   } catch (cause) {
     agendaDetailsWarning.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo completar el compromiso de la actividad')
   } finally {
     commitmentSaving.value = ''
   }
@@ -1270,8 +1272,14 @@ function savePolicy() {
     channelStrategy: drafts.channelStrategy, frequencyDays: Number(drafts.frequencyDays),
     nextDueAt: toUtc(drafts.date), timezoneId: drafts.timezoneId,
     reminderLeadMinutes: Number(drafts.reminderLeadMinutes), pausedUntil: null,
-  }).then(async () => { await loadRelation(); success.value = t('crm.saved') })
-    .catch(e => { error.value = crmError(e) }).finally(() => { saving.value = false })
+  }).then(async () => {
+    toast.success('Política de seguimiento guardada')
+    await loadRelation()
+    success.value = t('crm.saved')
+  }).catch(e => {
+    error.value = crmError(e)
+    toast.backendError(e, 'No se pudo guardar la política de seguimiento')
+  }).finally(() => { saving.value = false })
 }
 function addService() {
   return createRelation('services', {
