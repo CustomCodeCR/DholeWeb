@@ -315,7 +315,7 @@ export interface OperationsInternalNote {
 }
 export interface OperationsDocumentVersionV2 {
   id: string; versionNumber: number; sequenceNumber?: number | null; sequenceActive?: boolean | null; storageFileId: string; storageArtifactVersionId?: string | null; cargoSnapshotId?: string | null; fileName: string; mimeType: string
-  sizeInBytes?: number | null; uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
+  removedAtUtc?: string | null; sizeInBytes?: number | null; uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
 interface RegisteredOperationsDocument { documentId: string; versionId: string; versionNumber?: number; caseVersion?: number; duplicate: boolean }
 export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
@@ -330,7 +330,7 @@ export type OperationsDocumentDecision = 'APPROVED' | 'REJECTED' | 'CHANGES_REQU
 export interface OperationsDocumentsV2 {
   caseId: string; enabled: boolean; items: OperationsDocumentV2[]
   uploadOwners?: Array<{ stageId: string; departmentCode: string; planStageId?: string | null }>
-  nextVersions?: Array<{ documentTypeCode: string; departmentCode: string; planStageId: string | null; nextVersionNumber: number }>
+  nextVersions?: Array<{ documentTypeCode: string; departmentCode: string; planStageId: string | null; scopeStageId?: string; nextVersionNumber: number }>
   documentTypes?: string[]
   documentDepartments?: string[]
   documentCatalog?: OperationsDocumentCatalogEntry[]

@@ -1,3 +1,7 @@
+## [7.48.1] - 2026-12-31
+
+- Muestra la identidad de carga y el historial documental según la clasificación del catálogo.
+
 ## [7.48.0] - 2026-12-31
 
 - Agrega la biblioteca Mis temas, el editor, el selector rápido y la aplicación del perfil visual en sesiones impersonadas.
