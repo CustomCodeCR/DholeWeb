@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('documentation uses existing DH cards and the shared registry', () => {
-  for (const label of ['Equipos y mercancías','data-unified-document-registry title="Documentación"','label="Generar documento"','title="Historial de versiones"','title="Eliminar documento"','title="Nueva versión"']) assert.ok(view.includes(label))
+  for (const label of ['Equipos y mercancías','data-unified-document-registry title="Documentación"','label="Generar documento"','title="Historial de versiones"','title="Eliminar versión"','title="Agregar versión"']) assert.ok(view.includes(label))
   assert.ok(view.includes('protectedDocuments.value?.caseId === caseId.value'))
-  assert.ok(view.includes('b.versionNumber - a.versionNumber'))
+  assert.ok(view.includes('documentaryVersion(b) - documentaryVersion(a)'))
   assert.doesNotMatch(view,/title="Estado documental"|title="Recepción y generación"/)
   assert.ok(view.includes('originPartyLabel(party.key)'))
   assert.doesNotMatch(view,/setInterval\(/)
