@@ -320,7 +320,7 @@ export interface OperationsDocumentVersionV2 {
 export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
 export interface OperationsDocumentV2 {
   id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string
-  status: string; version: number; createdAtUtc: string; currentVersionId?: string | null; documentNumber?: string | null; masterDocumentId?: string | null; sourceCaseId?: string; linkedCaseIds?: string[]; history?: OperationsDocumentAudit[]; canRemove?: boolean; canReplace?: boolean; canReview?: boolean; canComment?: boolean; versions: OperationsDocumentVersionV2[]
+  status: string; version: number; createdAtUtc: string; currentVersionId?: string | null; nextVersionNumber?: number; documentNumber?: string | null; masterDocumentId?: string | null; sourceCaseId?: string; linkedCaseIds?: string[]; history?: OperationsDocumentAudit[]; canRemove?: boolean; canReplace?: boolean; canReview?: boolean; canComment?: boolean; versions: OperationsDocumentVersionV2[]
 }
 export interface OperationsDocumentCatalogEntry {
   code: string; label: string; category: string; versioned: boolean; generatedBySystem: boolean; classification: 'MASTER' | 'CHILD' | 'GENERAL'; legacy?: boolean
@@ -929,8 +929,8 @@ export const operationsApi = {
     `/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots?snapshotId=${encodeURIComponent(snapshotId)}`),
   captureCargoDocument: (id: string, input: { kind: string; expectedFingerprint: string; expectedVersion: number; requestId: string }) =>
     request<{ snapshotId: string; versionNumber: number; duplicate: boolean }>(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots`, 'POST', input),
-  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null; documentId?: string; expectedLatestVersionId?: string; documentNumber?: string | null; masterDocumentId?: string | null }) =>
-    request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
+  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null; documentId?: string; expectedLatestVersionId?: string; documentNumber?: string | null; masterDocumentId?: string | null; operation?: "NEW_DOCUMENT" | "NEW_VERSION" }) =>
+    request<{ documentId: string; versionId: string; caseVersion?: number; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
   reviewCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; decision: OperationsDocumentDecision; reason: string }) =>
     request<{ documentId: string; status: string; version: number }>(`/api/operations/cases/${id}/documents/v2/${documentId}/review`, 'POST', input),
   commentCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; comment: string; requestId: string }) =>

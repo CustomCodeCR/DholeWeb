@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.45",
-  "ecosystemVersion": "7.47.45",
-  "releaseId": "DH-20261230-GLOBAL-TOAST-FEEDBACK-74745",
+  "version": "7.47.47",
+  "ecosystemVersion": "7.47.47",
+  "releaseId": "DH-20261231-DOCUMENT-MANAGEMENT-P0-74747",
   "releaseStatus": "candidate-ci-production-pending",
-  "businessReleaseId": "DH-20261230-GLOBAL-TOAST-FEEDBACK-74745"
+  "businessReleaseId": "DH-20261231-DOCUMENT-MANAGEMENT-P0-74747"
 }

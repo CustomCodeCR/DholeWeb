@@ -1,3 +1,7 @@
+## [7.47.47] - 2026-12-31
+
+- Separa familias y versiones documentales, recupera registros pendientes y actualiza el expediente sin bloquear la navegación.
+
 ## [7.47.45] - 2026-12-31
 
 - Rediseña el proveedor de toast de DholeWeb, normaliza los errores de acciones y amplía el feedback contextual de expedientes, revisiones, proveedores, adjuntos y preferencias comerciales. Distingue solicitudes recibidas de resultados confirmados y coordina el gate con DholeSystem.
