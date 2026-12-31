@@ -20,7 +20,7 @@ function patchWizard(source: string) {
   const helper = MARKER + `
 function isAirLclPricingContext() {
   return form.modality === 'Air'
-    && (shipmentModeForApi.value === 'AirConsol' || shipmentModeForApi.value === 'Lcl')
+    && ['Air', 'AirConsol'].includes(shipmentModeForApi.value)
 }
 
 function airLclRelationMatches(
@@ -121,7 +121,7 @@ function airLclLegacyPortMatches(cost: CostSelectDto) {
 }
 
 function airLclCostMatchesCurrentContext(cost: CostSelectDto) {
-  if (!isAirLclPricingContext()) return false
+  if (!isAirLclPricingContext() || isAirMaritimeCost(cost)) return false
   if (!airLclConfiguredModeMatches(cost)) return false
   // A coloader must not inherit charges from a previously selected ocean carrier.
   if (lclSelectedSource.value?.kind === 'Coloader'

@@ -145,6 +145,7 @@ const remarks = computed(() => label('cargoObservations'))
 const description = computed(() => label('cargoDescription'))
 const notes = computed(() => firstProvided(label('notes'), label('comments')))
 const portHandling = computed(() => {
+  if (!hasMaritimePod.value && !props.isLand) return ''
   const selected = props.snapshot.sellerContext.portHandlingMode
   const value = typeof selected === 'string' && selected.trim() ? selected : raw('portHandlingMode')
   return value === 'Anticipado' || value === 'Redestino' ? value : ''
@@ -157,7 +158,8 @@ const selectedCargoOptions = computed(() => ([
   { key: 'electronicSeal', name: 'Marchamo electrónico' },
   { key: 'merchantHaulage', name: 'Merchant' },
   { key: 'carrierHaulage', name: 'Naviera' },
-]).filter((option) => raw(option.key) === true))
+]).filter((option) => raw(option.key) === true
+  && (hasMaritimePod.value || props.isLand || !['emptyReturn', 'electronicSeal', 'carrierHaulage'].includes(option.key))))
 
 // Las líneas originales son la fuente para solicitudes LCL/LTL con múltiples bultos.
 // Los totales persistidos evitan volver a calcular el volumen con solo la primera línea.

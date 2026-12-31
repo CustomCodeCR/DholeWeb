@@ -95,6 +95,38 @@ test(
           'Wizard needs to produce real HTML, not an error boundary',
         )
       }
+      const airStages = [3, 4, 6]
+      for (const stage of airStages) {
+        const AirWizard = {
+          ...Wizard,
+          setup(props, context) {
+            const state = Wizard.setup(props, context)
+            // Simulate a stale maritime draft label crossing into the aerial modality.
+            Object.assign(state.form, { modality: 'Air', shipmentMode: 'FCL', cargoWeightKg: 100, freeDays: 7 })
+            state.step.value = stage
+            assert.equal(state.shipmentModeForApi.value, 'AirConsol')
+            assert.equal(state.isAirLcl.value, true)
+            assert.equal(state.selectedEquipment.value, null)
+            assert.equal(state.requiredStepIssues.value.some(issue => issue.key.startsWith('equipment')), false)
+            assert.equal(state.isAirMaritimeCost({ name: 'Muellaje en destino', chargeBasis: 'PerShipment' }), true)
+            assert.equal(state.isAirMaritimeCost({ name: 'AWB', chargeBasis: 'PerDocument' }), false)
+            assert.equal(state.manualChargeBasisOptions.value.some(option => option.value === 'PerContainer'), false)
+            state.cargoMeasurements.value = { physicalWeightKg: 100, physicalVolumeCbm: 1 }
+            assert.ok(state.airChargeableWeightKg.value > 166 && state.airChargeableWeightKg.value < 167)
+            return state
+          },
+        }
+        const airApp = createSSRApp({ render: () => h(AirWizard) })
+        airApp.use(createPinia()).use(router)
+        airApp.use(createI18n({ legacy: false, locale: 'es', messages: { es: {} } }))
+        const markup = await renderToString(airApp)
+        assert.doesNotMatch(markup, /Muellaje en destino|Anticipado|Redestino|Agente y naviera|Días libres/i)
+        if (stage === 4) assert.match(markup, /Documentos de respaldo de la solicitud/)
+        if (stage === 6) {
+          assert.match(markup, /Ruta aérea \/ Aeropuertos de conexión/)
+          assert.match(markup, /Observaciones del transporte aéreo/)
+        }
+      }
     } finally {
       await server.close()
     }

@@ -59,6 +59,7 @@ type SellerCommercialRate = RateDto & {
   commercialServiceNames?: string[]
 }
 const rate = ref<SellerCommercialRate | null>(null)
+const isAirRate = computed(() => rate.value?.shipmentMode === 'Air' || rate.value?.shipmentMode === 'AirConsol')
 const logisticsSources = computed(() => {
   const data = rate.value?.sellerLogistics
   return [
@@ -73,7 +74,7 @@ function logisticsRows(value: SellerLogisticsValues) {
       ? input.toLocaleString('es-CR', { maximumFractionDigits: 3 }) + suffix : null
   return [
     { label: 'Incoterm', value: value.incoterm },
-    { label: 'Naviera / transportista', value: value.carrierName },
+    { label: 'Naviera / transportista', value: isAirRate.value ? null : value.carrierName },
     { label: 'Agente', value: value.agentName },
     { label: 'Peso', value: number(value.weightKg, ' kg') },
     { label: 'Bultos', value: number(value.packages) },
@@ -84,7 +85,7 @@ function logisticsRows(value: SellerLogisticsValues) {
     { label: 'Recolección', value: value.pickupAddress },
     { label: 'Entrega', value: value.deliveryAddress },
     { label: 'Carga lista', value: value.cargoReadyDate },
-    { label: 'Muellaje', value: value.portHandlingMode },
+    { label: 'Muellaje', value: isAirRate.value ? null : value.portHandlingMode },
     { label: 'Servicios', value: value.services?.join(', ') },
     { label: 'Observaciones de Ventas', value: value.observations },
   ].filter(row => typeof row.value === 'string' && row.value.trim())
@@ -466,7 +467,7 @@ onBeforeUnmount(() => {
         <section v-if="[4, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
           <h3 class="text-sm font-black text-[var(--dh-text)]">Carga y equipo</h3>
           <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold text-[var(--dh-text)]">{{ rate.containerQuantity || 1 }} × {{ rate.containerTypeName || rate.shipmentMode }}</p></div>
+            <div v-if="!isAirRate || rate.containerQuantity > 0"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold text-[var(--dh-text)]">{{ rate.containerQuantity || 1 }} × {{ rate.containerTypeName || rate.shipmentMode }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Bultos</p><p class="font-bold text-[var(--dh-text)]">{{ sellerFields.packages.value }}</p><p v-if="sellerFields.packages.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.packages.source }} · referencia logística</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Peso</p><p class="font-bold text-[var(--dh-text)]">{{ sellerFields.weight.value }}</p><p v-if="sellerFields.weight.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.weight.source }} · referencia logística</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Volumen</p><p class="font-bold text-[var(--dh-text)]">{{ sellerFields.volume.value }}</p><p v-if="sellerFields.volume.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.volume.source }} · referencia logística</p></div>
@@ -509,8 +510,8 @@ onBeforeUnmount(() => {
 
         <section v-if="[6, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
           <p class="text-xs font-black uppercase tracking-wider text-[var(--dh-text-muted)]">Proveedor y transporte</p>
-          <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">Naviera / transportista: {{ sellerFields.carrier.value }}</p>
-          <p v-if="sellerFields.carrier.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.carrier.source }} · referencia logística</p>
+          <p v-if="!isAirRate" class="mt-2 text-sm font-bold text-[var(--dh-text)]">Naviera / transportista: {{ sellerFields.carrier.value }}</p>
+          <p v-if="!isAirRate && sellerFields.carrier.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.carrier.source }} · referencia logística</p>
           <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">Agente: {{ sellerFields.agent.value }}</p>
           <p v-if="sellerFields.agent.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.agent.source }} · referencia logística</p>
         </section>
