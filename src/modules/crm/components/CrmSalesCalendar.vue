@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { DhModal } from '@/shared/components/organisms'
@@ -17,6 +19,7 @@ import { crmCalendarCoversDay, crmCalendarTimedBlock, crmCalendarWeekLayout } fr
 
 type CalendarMode = 'month' | 'week' | 'day' | 'list'
 type Source = 'activity' | 'followup'
+const toast = useToastStore()
 const props = withDefaults(defineProps<{
   accountId?: string; accountName?: string; leadId?: string; leadName?: string; view?: 'agenda' | 'log'
 }>(), { accountId: '', accountName: '', leadId: '', leadName: '', view: 'agenda' })
@@ -152,8 +155,11 @@ async function saveDetailInvitees() {
       throw new Error('CRM no confirmó todos los invitados. Revisá la lista antes de cerrar.')
     notice.value = 'Invitados guardados y verificados en CRM. Recordatorios sincronizados.'
     active.value = null
+    toast.success(toastText('actions.crmInviteesSaved'))
     await load()
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) { const title = toastText('actions.crmInviteesSaveFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title) }
   finally { detailInviteesBusy.value = false }
 }
 const rows = ref<CalendarEvent[]>([])
@@ -1072,9 +1078,12 @@ async function create() {
           : 'Actividad guardada; los avisos aplicables fueron programados. ') +
         'Se registraron ' + (agreementDrafts.value.length + (data.nextCommitment.trim() ? 1 : 0)) +
         ' compromisos con fecha futura.'
+    toast.success(toastText('actions.crmCalendarSaved'))
     emit('changed')
     await load()
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) { const title = toastText('actions.crmCalendarSaveFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title) }
   finally { saving.value = false }
 }
 function canMove(item: CalendarEvent): boolean {
@@ -1140,10 +1149,13 @@ async function reschedule(item: CalendarEvent, proposed: Date) {
     active.value = null
     selected.value = proposed
     notice.value = 'Actividad reprogramada y guardada. Se actualizarán sus recordatorios.'
+    toast.success(toastText('actions.crmAgendaRescheduled'))
     emit('changed')
     await load()
   } catch (cause) {
-    error.value = crmError(cause)
+    const title = toastText('actions.crmCalendarMoveFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
     await load()
   } finally { moving.value = false; onDragEnd() }
 }

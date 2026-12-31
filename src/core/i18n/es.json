@@ -1,6 +1,17 @@
 {
   "toast": {
     "actions": {
+      "crmInviteesSaved": "Invitados de la agenda guardados",
+      "crmInviteesSaveFailed": "No se pudieron guardar los invitados de la agenda",
+      "crmCalendarSaved": "Gestión guardada en la agenda comercial",
+      "crmCalendarSaveFailed": "No se pudo guardar toda la gestión de agenda",
+      "crmCalendarMoveFailed": "No se pudo reprogramar la actividad",
+      "crmContractDocumentAttached": "Documento firmado adjuntado al contrato",
+      "crmContractAttachmentFailed": "No se pudo adjuntar el documento firmado",
+      "crmContractSaving": "Guardando el contrato de crédito…",
+      "crmContractSaved": "Contrato de crédito guardado",
+      "crmContractPartiallySaved": "Contrato guardado con documento pendiente",
+      "crmContractSaveFailed": "No se pudo guardar el contrato de crédito",
       "dashboardSlaExport": "Descarga del reporte de tiempos de respuesta iniciada",
       "dashboardSlaExportFailed": "No se pudo exportar el reporte de tiempos de respuesta",
       "dashboardPendingExport": "Descarga del reporte de tarifas pendientes iniciada",
