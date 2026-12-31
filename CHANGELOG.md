@@ -1,3 +1,7 @@
+## [7.47.50] - 2026-12-31
+
+- Coordina la versión de Web con la validación de staging del versionado documental.
+
 ## [7.47.49] - 2026-12-31
 
 - Simplifica la carga documental y presenta la versión vigente, los comentarios y el historial por tipo y área.
