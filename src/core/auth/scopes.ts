@@ -1056,7 +1056,7 @@ export const OPERATIONS_SCOPES = {
   },
   audit: { read: 'operations.audit.read' },
   aperture: { update: 'operations.aperture.update' },
-  quote: { read: 'operations.pricing.quote.read', link: 'operations.pricing.quote.link' },
+  quote: { read: 'operations.pricing.quote.read', link: 'operations.pricing.quote.link', viewFinancialDetail: 'dhole.operations.quotes.view-financial-detail' },
   crm: { accountSelect: 'operations.crm.account.select', contactRead: 'operations.crm.contact.read' },
   catalog: { cabysRead: 'operations.catalog.cabys.read' },
   origin: { read: 'operations.origin.read', update: 'operations.origin.update', departureConfirm: 'operations.origin.departure.confirm' },
