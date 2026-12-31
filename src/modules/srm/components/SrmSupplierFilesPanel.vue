@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { Download, FileText, RefreshCw, Upload } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { SRM_CONFIG_SCOPES, STORAGE_SCOPES } from '@/core/auth/scopes'
 import { useModalStore } from '@/core/stores/modalStore'
 import { StorageService, storagePreviewKind } from '@/core/services/storageService'
@@ -11,6 +13,7 @@ import CrmFileDropzone from '@/modules/crm/components/CrmFileDropzone.vue'
 
 const props = defineProps<{ supplierId: string; kind: 'credit' | 'tariff'; language?: string }>()
 const auth = useAuthStore()
+const toast = useToastStore()
 const modal = useModalStore()
 const files = ref<StorageFileDto[]>([])
 const selectedFiles = ref<File[]>([])
@@ -21,7 +24,6 @@ const loading = ref(false)
 const uploading = ref(false)
 const downloading = ref('')
 const error = ref('')
-const notice = ref('')
 let requestSequence = 0
 const en = computed(() => props.language === 'en')
 const validId = computed(() => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(props.supplierId))
@@ -66,8 +68,14 @@ async function download(file: StorageFileDto) {
   if (!canDownload.value || downloading.value) return
   downloading.value = file.id
   error.value = ''
-  try { await StorageService.downloadFile({ id: file.id, fileName: file.originalFileName }) }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Error al descargar.' }
+  try {
+    await StorageService.downloadFile({ id: file.id, fileName: file.originalFileName })
+    toast.success(toastText('actions.documentDownload'))
+  } catch (cause) {
+    const title = toastText('actions.documentDownloadFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
+  }
   finally { downloading.value = '' }
 }
 async function refresh() {
@@ -98,7 +106,8 @@ async function upload() {
   const targetEntity = entityType.value
   uploading.value = true
   error.value = ''
-  notice.value = ''
+  const progress = toast.loading(toastText('actions.documentsUploading'))
+  let uploaded = 0
   try {
     for (const file of [...selectedFiles.value]) {
       await StorageService.uploadFile({
@@ -109,21 +118,31 @@ async function upload() {
           validTo: isTariff.value ? validTo.value || null : null,
         }),
       })
+      uploaded++
       selectedFiles.value = selectedFiles.value.filter(row => row !== file)
     }
     description.value = ''
     validFrom.value = ''
     validTo.value = ''
-    if (targetId === props.supplierId && targetEntity === entityType.value) {
-      await refresh()
-      notice.value = en.value ? 'Files attached successfully.' : 'Archivos adjuntados correctamente.'
-    }
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Error al adjuntar archivos.' }
+    toast.update(progress, {
+      type: 'success',
+      title: toastText('actions.documentsRegistered'),
+      message: toastText('actions.documentsCount', { count: uploaded }),
+    })
+    if (targetId === props.supplierId && targetEntity === entityType.value) await refresh()
+  } catch (cause) {
+    const title = toastText('actions.documentUploadFailed')
+    const details = normalizeToastError(cause, title)
+    const message = uploaded
+      ? toastText('actions.documentsPartial', { count: uploaded }) + ' ' + details.message
+      : details.message
+    error.value = message
+    toast.update(progress, { type: 'error', title, message, traceId: details.traceId })
+  }
   finally { uploading.value = false }
 }
 watch(() => [props.supplierId, props.kind, canRead.value], () => {
   selectedFiles.value = []
-  notice.value = ''
   void refresh()
 }, { immediate: true })
 </script>
@@ -154,7 +173,6 @@ watch(() => [props.supplierId, props.kind, canRead.value], () => {
       {{ en ? 'Storage read permission is required.' : 'Se requiere permiso para consultar los archivos del proveedor.' }}
     </p>
     <p v-if="error" role="alert" class="text-xs text-red-400">{{ error }}</p>
-    <p v-if="notice" role="status" class="text-xs text-emerald-500">{{ notice }}</p>
     <p v-if="loading" class="text-xs text-[var(--dh-text-muted)]">{{ en ? 'Loading attachments...' : 'Cargando adjuntos...' }}</p>
     <ul v-else-if="files.length" class="space-y-2">
       <li v-for="file in files" :key="file.id" class="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--dh-border)] p-3">

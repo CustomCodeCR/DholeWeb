@@ -7,7 +7,7 @@ import { AlertTriangle, BarChart3, Clock3, Download, RefreshCw, UsersRound } fro
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapApiResponse } from '@/core/api/apiResponse'
 import { downloadExcelWorkbook } from '@/core/utils/excel'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import { DhButton, DhInput, DhSelect, DhSpinner } from '@/shared/components/atoms'
 import { isInDashboardDateRange } from '../utils/commercialDashboardMetrics'
 
@@ -270,73 +270,85 @@ function excelName(label: string) {
 
 function exportResponseExcel() {
   if (!report.value) return
-  downloadExcelWorkbook({
-    fileName: excelName('tiempos-respuesta-tarifas'),
-    sheets: [
-      { name: 'Resumen', columns: [
-        { key: 'metric', label: 'Indicador' }, { key: 'value', label: 'Valor' },
-      ], rows: [
-        { metric: 'Desde', value: selectedFrom.value || 'Sin fecha inicial' },
-        { metric: 'Hasta', value: selectedTo.value || 'Sin fecha final' },
-        { metric: 'Solicitudes completadas', value: completed.value.length },
-        { metric: 'Tiempo medio (horas)', value: averageHours.value },
-        { metric: 'Mediana (horas)', value: medianHours.value },
-        { metric: 'Cumplimiento SLA (%)', value: slaPercent.value },
-        { metric: 'Solicitudes abiertas', value: active.value.length },
-        { metric: 'Abiertas fuera de SLA', value: overdue.value.length },
-      ] },
-      { name: 'Tiempo de respuesta', columns: [
-        { key: 'quo', label: 'QUO' }, { key: 'id', label: 'ID solicitud' },
-        { key: 'kind', label: 'Tipo' }, { key: 'seller', label: 'Vendedor' },
-        { key: 'client', label: 'Cliente' }, { key: 'mode', label: 'Modalidad' },
-        { key: 'priority', label: 'Prioridad' }, { key: 'status', label: 'Estado' },
-        { key: 'start', label: 'Solicitada UTC' }, { key: 'due', label: 'Vence SLA UTC' },
-        { key: 'end', label: 'Completada UTC' }, { key: 'hours', label: 'Horas de respuesta' },
-        { key: 'late', label: 'Fuera de SLA' }, { key: 'origin', label: 'Origen' },
-        { key: 'destination', label: 'Destino' },
-      ], rows: requests.value.map(row => ({
-        quo: row.quoNumber ?? '', id: row.id,
-        kind: row.isModification ? 'Modificación' : 'Nueva',
-        seller: row.sellerName, client: row.clientName,
-        mode: modeLabel(row.shipmentMode), priority: row.priority, status: row.status,
-        start: row.requestedAtUtc, due: row.dueAtUtc,
-        end: row.completedAtUtc ?? '', hours: hoursBetween(row.requestedAtUtc, row.completedAtUtc),
-        late: isLate(row) ? 'Sí' : 'No',
-        origin: row.originName, destination: row.destinationName,
-      })) },
-    ],
-  })
+  try {
+    const downloaded = downloadExcelWorkbook({
+      fileName: excelName('tiempos-respuesta-tarifas'),
+      sheets: [
+        { name: 'Resumen', columns: [
+          { key: 'metric', label: 'Indicador' }, { key: 'value', label: 'Valor' },
+        ], rows: [
+          { metric: 'Desde', value: selectedFrom.value || 'Sin fecha inicial' },
+          { metric: 'Hasta', value: selectedTo.value || 'Sin fecha final' },
+          { metric: 'Solicitudes completadas', value: completed.value.length },
+          { metric: 'Tiempo medio (horas)', value: averageHours.value },
+          { metric: 'Mediana (horas)', value: medianHours.value },
+          { metric: 'Cumplimiento SLA (%)', value: slaPercent.value },
+          { metric: 'Solicitudes abiertas', value: active.value.length },
+          { metric: 'Abiertas fuera de SLA', value: overdue.value.length },
+        ] },
+        { name: 'Tiempo de respuesta', columns: [
+          { key: 'quo', label: 'QUO' }, { key: 'id', label: 'ID solicitud' },
+          { key: 'kind', label: 'Tipo' }, { key: 'seller', label: 'Vendedor' },
+          { key: 'client', label: 'Cliente' }, { key: 'mode', label: 'Modalidad' },
+          { key: 'priority', label: 'Prioridad' }, { key: 'status', label: 'Estado' },
+          { key: 'start', label: 'Solicitada UTC' }, { key: 'due', label: 'Vence SLA UTC' },
+          { key: 'end', label: 'Completada UTC' }, { key: 'hours', label: 'Horas de respuesta' },
+          { key: 'late', label: 'Fuera de SLA' }, { key: 'origin', label: 'Origen' },
+          { key: 'destination', label: 'Destino' },
+        ], rows: requests.value.map(row => ({
+          quo: row.quoNumber ?? '', id: row.id,
+          kind: row.isModification ? 'Modificación' : 'Nueva',
+          seller: row.sellerName, client: row.clientName,
+          mode: modeLabel(row.shipmentMode), priority: row.priority, status: row.status,
+          start: row.requestedAtUtc, due: row.dueAtUtc,
+          end: row.completedAtUtc ?? '', hours: hoursBetween(row.requestedAtUtc, row.completedAtUtc),
+          late: isLate(row) ? 'Sí' : 'No',
+          origin: row.originName, destination: row.destinationName,
+        })) },
+      ],
+    })
+    if (downloaded) toast.success(toastText('actions.dashboardSlaExport'))
+    else toast.error(toastText('actions.dashboardSlaExportFailed'))
+  } catch (cause) {
+    toast.backendError(cause, undefined, toastText('actions.dashboardSlaExportFailed'))
+  }
 }
 
 function exportPendingExcel() {
   if (!report.value) return
-  downloadExcelWorkbook({
-    fileName: excelName('tarifas-pendientes-vendedores'),
-    sheets: [
-      { name: 'Resumen', columns: [
-        { key: 'metric', label: 'Indicador' }, { key: 'value', label: 'Cantidad' },
-      ], rows: [
-        { metric: 'Total pendientes', value: pendingRates.value.length },
-        ...pendingGroups.value.map(group => ({ metric: group.label, value: group.count })),
-      ] },
-      { name: 'Por vendedor', columns: [
-        { key: 'seller', label: 'Vendedor' }, { key: 'count', label: 'Pendientes' },
-      ], rows: pendingBySeller.value.map(group => ({ seller: group.label, count: group.count })) },
-      { name: 'Pendientes vendedores', columns: [
-        { key: 'quo', label: 'QUO' }, { key: 'seller', label: 'Vendedor' },
-        { key: 'client', label: 'Cliente' }, { key: 'mode', label: 'Modalidad' },
-        { key: 'stage', label: 'Pendiente de' }, { key: 'status', label: 'Estado tarifa' },
-        { key: 'created', label: 'Fecha creada UTC' },
-        { key: 'received', label: 'Recibida UTC' }, { key: 'validTo', label: 'Vigencia hasta UTC' },
-        { key: 'rateId', label: 'ID tarifa' },
-      ], rows: pendingRates.value.map(row => ({
-        quo: row.quoNumber, seller: row.sellerName, client: row.clientName,
-        mode: modeLabel(row.shipmentMode), stage: pendingLabel(row.pendingStage),
-        status: row.status, created: row.createdAtUtc,
-        received: row.sellerReceivedAtUtc ?? '', validTo: row.validToUtc, rateId: row.rateId,
-      })) },
-    ],
-  })
+  try {
+    const downloaded = downloadExcelWorkbook({
+      fileName: excelName('tarifas-pendientes-vendedores'),
+      sheets: [
+        { name: 'Resumen', columns: [
+          { key: 'metric', label: 'Indicador' }, { key: 'value', label: 'Cantidad' },
+        ], rows: [
+          { metric: 'Total pendientes', value: pendingRates.value.length },
+          ...pendingGroups.value.map(group => ({ metric: group.label, value: group.count })),
+        ] },
+        { name: 'Por vendedor', columns: [
+          { key: 'seller', label: 'Vendedor' }, { key: 'count', label: 'Pendientes' },
+        ], rows: pendingBySeller.value.map(group => ({ seller: group.label, count: group.count })) },
+        { name: 'Pendientes vendedores', columns: [
+          { key: 'quo', label: 'QUO' }, { key: 'seller', label: 'Vendedor' },
+          { key: 'client', label: 'Cliente' }, { key: 'mode', label: 'Modalidad' },
+          { key: 'stage', label: 'Pendiente de' }, { key: 'status', label: 'Estado tarifa' },
+          { key: 'created', label: 'Fecha creada UTC' },
+          { key: 'received', label: 'Recibida UTC' }, { key: 'validTo', label: 'Vigencia hasta UTC' },
+          { key: 'rateId', label: 'ID tarifa' },
+        ], rows: pendingRates.value.map(row => ({
+          quo: row.quoNumber, seller: row.sellerName, client: row.clientName,
+          mode: modeLabel(row.shipmentMode), stage: pendingLabel(row.pendingStage),
+          status: row.status, created: row.createdAtUtc,
+          received: row.sellerReceivedAtUtc ?? '', validTo: row.validToUtc, rateId: row.rateId,
+        })) },
+      ],
+    })
+    if (downloaded) toast.success(toastText('actions.dashboardPendingExport'))
+    else toast.error(toastText('actions.dashboardPendingExportFailed'))
+  } catch (cause) {
+    toast.backendError(cause, undefined, toastText('actions.dashboardPendingExportFailed'))
+  }
 }
 
 watch([() => props.role, () => props.filterFrom, () => props.filterTo], () => {

@@ -12,7 +12,7 @@ import { EmailExtractionService } from '@/core/services/emailExtractionService'
 import type { EmailMessageDetailDto } from '@/core/interfaces/emailExtraction'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useModalStore } from '@/core/stores/modalStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { DhCard, DhConfirmDialog } from '@/shared/components/molecules'
 import { DhPageHeader } from '@/shared/components/organisms'
@@ -247,11 +247,20 @@ async function execute(source: 'extraction' | 'ai', jobId: string, operation: 'r
     ? '/api/data-extraction/email/queue/jobs/'
     : '/api/ai/operations/jobs/'
   try {
-    await callEndpoint({ method: 'POST', path: base + encodeURIComponent(jobId) + '/' + operation, headers: { Accept: 'application/json', 'Content-Type': 'application/json' } }, { body: {} })
-    toastStore.success('Acción aceptada', 'El estado se actualizó en el servicio. Compruebe la siguiente ejecución.')
+    await toastStore.promise(() => callEndpoint({
+      method: 'POST', path: base + encodeURIComponent(jobId) + '/' + operation,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    }, { body: {} }), {
+      loading: toastText('actions.queueUpdating'),
+      success: () => ({
+        type: 'info',
+        title: toastText(operation === 'retry' ? 'actions.queueRetryReceived' : 'actions.queueCancelReceived'),
+      }),
+      error: toastText(operation === 'retry' ? 'actions.queueRetryFailed' : 'actions.queueCancelFailed'),
+    })
     selected.value = null
-  } catch (error) {
-    toastStore.backendError(error, 'No se pudo modificar el trabajo')
+  } catch {
+    return
   } finally {
     actionKey.value = ''
     await refresh(true)

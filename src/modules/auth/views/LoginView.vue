@@ -37,13 +37,13 @@ async function login(event: SubmitEvent) {
   if (loading.value) return
   const credentials = readLoginCredentials(new FormData(event.currentTarget as HTMLFormElement))
   if (!credentials) {
-    toastStore.warning('Datos incompletos', t('auth.missingData'))
+    toastStore.warning(t('toast.actions.loginRequired'), t('auth.missingData'))
     return
   }
   try {
     loading.value = true
     const response = await authStore.login(credentials)
-    toastStore.success('Sesión iniciada', 'Bienvenido a DHOLE ERP.')
+    toastStore.success(t('toast.actions.signedIn'), t('toast.actions.welcome'))
     await router.push(response.mustChangePassword ? '/change-password' : resolveLandingRoute())
   } catch (error) {
     toastStore.backendError(error, t('auth.loginError'))

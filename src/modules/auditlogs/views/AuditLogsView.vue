@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   CalendarDays,
   ChevronLeft,
@@ -16,7 +16,8 @@ import {
   X,
 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput } from '@/shared/components/atoms'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUDITLOGS_SCOPES } from '@/core/auth/scopes'
 import { AuditLogsService } from '@/core/services/auditLogsService'
@@ -36,7 +37,7 @@ interface AuditChange {
   newValue: unknown
 }
 
-const toastStore = useToastStore()
+const queryErrors = reactive({ events: '', summary: '', users: '', detail: '' })
 const auth = useAuthStore()
 const canView = computed(() => auth.hasScope(AUDITLOGS_SCOPES.events.view))
 const canSummary = computed(() => auth.hasScope(AUDITLOGS_SCOPES.events.viewSummary))
@@ -254,6 +255,7 @@ function prettyJson(value?: string | null): string {
 
 async function loadUsers() {
   try {
+    queryErrors.users = ''
     usersLoading.value = true
     const response = await UsersService.browsePaged({
       pageNumber: 1,
@@ -264,7 +266,7 @@ async function loadUsers() {
     })
     users.value = response.items
   } catch (error) {
-    toastStore.backendError(error, 'No se pudieron cargar los usuarios para identificar los eventos.')
+    queryErrors.users = normalizeToastError(error, toastText('actions.auditUsersFailed')).message
   } finally {
     usersLoading.value = false
   }
@@ -274,11 +276,12 @@ async function loadSummary() {
   const serial = ++summarySerial
   if (!canSummary.value) { summary.value = null; summaryLoading.value = false; return }
   try {
+    queryErrors.summary = ''
     summaryLoading.value = true
     const result = await AuditLogsService.getSummary(toQuery())
     if (serial === summarySerial && canSummary.value) summary.value = result
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo cargar el resumen de auditoría.')
+    if (serial === summarySerial && canSummary.value) queryErrors.summary = normalizeToastError(error, toastText('actions.auditSummaryFailed')).message
   } finally {
     if (serial === summarySerial) summaryLoading.value = false
   }
@@ -288,13 +291,14 @@ async function loadEvents() {
   const serial = ++listSerial
   if (!canView.value) { items.value = []; page.value.total = 0; loading.value = false; return }
   try {
+    queryErrors.events = ''
     loading.value = true
     const response = await AuditLogsService.browsePaged(toQuery())
     if (serial !== listSerial || !canView.value) return
     items.value = response.items
     page.value.total = response.totalCount ?? response.items.length
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo cargar la auditoría.')
+    if (serial === listSerial && canView.value) queryErrors.events = normalizeToastError(error, toastText('actions.auditEventsFailed')).message
   } finally {
     if (serial === listSerial) loading.value = false
   }
@@ -308,11 +312,12 @@ async function openDetail(item: AuditEventListItemDto) {
   if (!canDetail.value || !canView.value) return
   const serial = ++detailSerial
   try {
+    queryErrors.detail = ''
     detailLoading.value = true
     const result = await AuditLogsService.getById(item.id)
     if (serial === detailSerial && canDetail.value && canView.value) selected.value = result
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo abrir el detalle del evento.')
+    if (serial === detailSerial && canDetail.value && canView.value) queryErrors.detail = normalizeToastError(error, toastText('actions.auditDetailFailed')).message
   } finally {
     if (serial === detailSerial) detailLoading.value = false
   }
@@ -377,6 +382,10 @@ onMounted(reloadAuditLogsView)
         <DhButton :icon="RefreshCcw" label="Actualizar" :loading="loading || summaryLoading" @click="loadAll" />
       </div>
     </header>
+
+    <div v-if="Object.values(queryErrors).some(Boolean)" role="status" class="space-y-1 text-sm text-[var(--dh-text-muted)]">
+      <p v-for="(message, field) in queryErrors" v-show="message" :key="field">{{ message }}</p>
+    </div>
 
     <section v-if="canSummary" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       <article class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">

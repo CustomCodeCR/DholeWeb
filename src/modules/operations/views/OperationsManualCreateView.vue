@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { routingReviewMessage } from '../utils/routingContract'
 import { CONFIG_SCOPES } from '@/core/auth/scopes'
@@ -39,6 +40,8 @@ import type { RateOperationType } from '@/core/interfaces/pricing'
 import { consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow } from '../services/consolidationItineraryApi'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsQuoteDetail } from '../services/operationsQuoteApi'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
+
+const toast = useToastStore()
 
 type InlandPoint = { address: string; latitude?: number | null; longitude?: number | null;
   cargoCondition?: 'FiscalCargo' | 'NationalizedCargo' | null;
@@ -1319,11 +1322,11 @@ async function uploadDocument(category: string, categoryLabel: string, event: Ev
   error.value = ''
   try {
     if (!form.value.supportEntityId) form.value.supportEntityId = crypto.randomUUID()
-    const uploaded = await StorageService.uploadFile({
+    const uploaded = await toast.promise(() => StorageService.uploadFile({
       file, sourceService: 'DholeWeb', entityType: 'OperationsOpeningSupport',
       entityId: form.value.supportEntityId,
       metadataJson: JSON.stringify({ category, categoryLabel, caseId: editingId.value || null }),
-    })
+    }), { loading: toastText('actions.documentUploading'), success: toastText('actions.documentUploaded'), error: toastText('actions.documentUploadFailed') })
     form.value.supportDocuments.push({
       id: uploaded.id, fileName: uploaded.originalFileName,
       sizeInBytes: uploaded.sizeInBytes, category, categoryLabel,
@@ -1334,8 +1337,9 @@ async function uploadDocument(category: string, categoryLabel: string, event: Ev
 async function removeDocument(id: string) {
   try {
     await StorageService.deleteFile(id)
+    toast.success(toastText('actions.documentRemoved'))
     form.value.supportDocuments = form.value.supportDocuments.filter(x => x.id !== id)
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'No se pudo eliminar el documento.' }
+  } catch (cause) { toast.backendError(cause, undefined, toastText('actions.documentRemoveFailed')); error.value = cause instanceof Error ? cause.message : 'No se pudo eliminar el documento.' }
 }
 function toggleHandling(value: 'Redestino' | 'Anticipado') {
   form.value.portHandlingMode = form.value.portHandlingMode === value ? '' : value
@@ -1952,11 +1956,16 @@ async function save() {
     finalizingOpening.value = true
     try {
       const saved = await persistExistingOpening(true)
-      if (!(saved && !existingEditDirty.value && editReady.value) || !current()) return
+      if (!(saved && !existingEditDirty.value && editReady.value) || !current()) {
+        if (current() && error.value) toast.error(toastText('actions.openingSaveFailed'))
+        return
+      }
       manualSaveMessage.value = 'Modificaciones guardadas correctamente.'
+      toast.success(toastText('actions.openingSaved'))
       // Approval and assignment stay in the existing explicit Aperturas decision flow.
       if (current()) await router.replace({ name: 'operations-case-detail', params: { id } })
     } catch (cause) {
+      if (current()) toast.backendError(cause, undefined, toastText('actions.openingSaveFailed'))
       if (current()) error.value = 'Los cambios confirmados se conservan. ' + (cause instanceof Error ? cause.message : '')
     } finally {
       finalizingOpening.value = false
@@ -1975,7 +1984,7 @@ async function save() {
     const openingData = buildOpeningData()
     const result = assignmentPendingId.value
         ? { id: assignmentPendingId.value }
-        : await operationsApi.createAperture({
+        : await toast.promise(() => operationsApi.createAperture({
           companyId: companyId.value,
           accountId: accountId.value,
           modalityCode: modality.value,
@@ -1986,6 +1995,18 @@ async function save() {
           openingData,
           ...(initialCargo.value?.lines.length ? { initialCargo:{ equipmentIds:initialCargo.value.equipmentIds,lines:initialCargo.value.lines } } : {}),
           ...(quoteRateId.value && canSelectQuote.value ? { quoteRateId: quoteRateId.value } : {}),
+        }), {
+          loading: toastText('actions.openingCreating'),
+          success: created => ({
+            type: 'success',
+            title: toastText('actions.openingCreated'),
+            duration: 10_000,
+            action: {
+              label: toastText('actions.openOpening'),
+              run: async () => { await router.push({ name: 'operations-case-detail', params: { id: created.id } }) },
+            },
+          }),
+          error: toastText('actions.openingCreateFailed'),
         })
     if (!editingId.value) {
       assignmentPendingId.value = result.id

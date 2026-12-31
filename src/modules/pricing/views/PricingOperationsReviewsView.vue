@@ -15,7 +15,8 @@ import { fetchClient } from '@/core/api/fetchConfig'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { operationsApi, type OperationsQuoteComparison, type OperationsQuoteComparisonRow } from '@/modules/operations/services/operationsApi'
 import { PricingService } from '@/core/services/pricingService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 
@@ -212,7 +213,8 @@ async function setOperationsWorkStatus(workStatus: 'Working' | 'RequestedFromPro
     if (selected.value?.id === current.reviewId && lease.value?.token === current.token &&
         result.version === selected.value.version && result.workVersion >= (selected.value.workVersion ?? 0))
       selected.value = { ...selected.value, workStatus: result.workStatus, workVersion: result.workVersion }
-  } catch (cause) { toast.backendError(cause, 'No se pudo actualizar el estado de trabajo.') }
+    toast.success(toastText('actions.pricingReviewWorkSaved'))
+  } catch (cause) { toast.backendError(cause, undefined, toastText('actions.pricingReviewWorkFailed')) }
   finally { workStatusSaving.value = false }
 }
 const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | null>(null)
@@ -553,12 +555,13 @@ async function retryCurrentReviewDelivery() {
   liveRecoveryBusy.value = true
   try {
     await operationsApi.retryQuoteReviewDelivery(review.caseId, review.operationsRequestId)
+    toast.info(toastText('actions.pricingReviewRetryQueued'))
     if (selected.value?.id !== review.id) return
     recoveringLegacy.value = true
     recoveryStartedAt = Date.now()
     recoveryTimedOut.value = false
     await load()
-  } catch (cause) { toast.backendError(cause, 'No se pudo reenviar la solicitud existente.') }
+  } catch (cause) { toast.backendError(cause, undefined, toastText('actions.pricingReviewRetryFailed')) }
   finally { liveRecoveryBusy.value = false }
 }
 function openCommercialComparison(review: PricingOperationsReview) {
@@ -718,6 +721,7 @@ async function flushFieldDecisions() {
     if (result.version > selected.value.version ||
         (result.version === selected.value.version && (result.workVersion ?? 0) >= (selected.value.workVersion ?? 0)))
       selected.value = { ...selected.value, ...result }
+    toast.success(toastText('actions.pricingReviewDecisionSaved'))
     if (action === 'APPLY') {
       if (canModifyQuote(selected.value) && appliedFields.value.length) showWizard.value = true
       if (selected.value.workStatus === 'AwaitingOperations') {
@@ -727,8 +731,10 @@ async function flushFieldDecisions() {
     } else await load(true)
   } catch (cause) {
     if (selected.value?.id === review.id) {
-      const message = cause instanceof Error ? cause.message : 'No se pudo guardar la decisión.'
+      const title = toastText('actions.pricingReviewDecisionFailed')
+      const { message } = normalizeToastError(cause, title)
       for (const field of fields) fieldErrors.value[field] = message
+      toast.backendError(cause, undefined, title)
       await load(true)
     }
   } finally {
@@ -958,21 +964,25 @@ async function submitReview() {
   error.value = ''
   notice.value = ''
   try {
-    await fetchClient(
+    await toast.promise(() => fetchClient(
       `/api/pricing/operations-reviews/${review.id}/decision`,
       { method: 'POST', body: {
         outcome: decision.value, reason: reason.value.trim(),
         expectedVersion: review.version,
-      } })
+      } }), {
+      loading: toastText('actions.pricingReviewSubmitting'),
+      success: toastText('actions.pricingReviewDecisionSaved'),
+      error: toastText('actions.pricingReviewDecisionFailed'),
+    })
     if (selected.value?.id !== review.id) return
     selected.value = null
-    notice.value = 'Decisión registrada para Operations.'
+    notice.value = toastText('actions.pricingReviewDecisionSaved')
     reason.value = ''
     decision.value = ''
     saving.value = false
     await load()
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la revisión.'
+    error.value = normalizeToastError(cause, toastText('actions.pricingReviewDecisionFailed')).message
   } finally {
     saving.value = false
   }

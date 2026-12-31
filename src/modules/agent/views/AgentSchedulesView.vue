@@ -12,7 +12,7 @@ import {
   type AgentScheduleType,
 } from '@/core/interfaces/agent'
 import { AgentService } from '@/core/services/agentService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import AgentStatusBadge from '@/modules/agent/components/AgentStatusBadge.vue'
 import { useAgentFormatting } from '@/modules/agent/composables/useAgentFormatting'
 import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
@@ -434,11 +434,14 @@ async function runNow(row: AgentScheduleDto) {
 
   try {
     runningId.value = row.id
-    const executionId = await AgentService.runSchedule(row.id)
-    toastStore.success(t('agent.messages.executionStarted'), row.name)
+    const executionId = await toastStore.promise(() => AgentService.runSchedule(row.id), {
+      loading: toastText('actions.agentRunRequesting'),
+      success: () => ({ type: 'info', title: toastText('actions.agentRunReceived'), message: row.name }),
+      error: t('agent.errors.runSchedule'),
+    })
     if (permissions.canViewExecutionDetail.value) await router.push(`/agents/executions/${executionId}`)
-  } catch (error) {
-    toastStore.backendError(error, t('agent.errors.runSchedule'))
+  } catch {
+    return
   } finally {
     runningId.value = null
   }

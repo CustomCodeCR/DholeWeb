@@ -97,7 +97,8 @@ import { dedupeEquivalentReleaseLines } from '@/modules/pricing/utils/pricingRel
 import { requiresMaritimeCarrier } from '@/modules/pricing/utils/pricingCarrierRequirement'
 import { EmailExtractionService } from '@/core/services/emailExtractionService'
 import { StorageService } from '@/core/services/storageService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { useRequiredFieldFeedback, type RequiredFieldIssue } from '@/core/composables/useRequiredFieldFeedback'
 import { useModalStore } from '@/core/stores/modalStore'
 import PricingCrystalMultiSelect from '@/modules/pricing/components/PricingCrystalMultiSelect.vue'
@@ -6550,8 +6551,9 @@ async function downloadCurrentQuote() {
         : rateDisplayName(editingRate.value),
       { format: 'pdf' },
     )
+    toastStore.success(toastText('actions.pricingQuoteDownload'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo descargar la cotización.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingQuoteDownloadFailed'))
   } finally {
     downloadingQuote.value = false
   }
@@ -6613,8 +6615,9 @@ async function downloadRateLinesExcel() {
     })
 
     if (!downloaded) throw new Error('No se pudo generar el archivo Excel.')
+    toastStore.success(toastText('actions.pricingLinesDownloaded'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudieron descargar todas las líneas de la tarifa en Excel.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingLinesDownloadFailed'))
   } finally {
     downloadingLinesExcel.value = false
   }
@@ -6823,8 +6826,9 @@ async function removeSupportDocument(document: SupportDocument) {
   try {
     await StorageService.deleteFile(document.id)
     supportDocuments.value = supportDocuments.value.filter((item) => item.id !== document.id)
+    toastStore.success(toastText('actions.pricingBackupRemoved'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo eliminar el respaldo.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingBackupRemoveFailed'))
   }
 }
 
@@ -6835,7 +6839,9 @@ async function uploadFinalBackups(event: Event) {
   if (!files.length) return
 
   uploadingFinalBackups.value = true
+  const progress = toastStore.loading(toastText('actions.documentsUploading'))
   let uploadedCount = 0
+  let firstError: ReturnType<typeof normalizeToastError> | undefined
 
   try {
     for (const file of files) {
@@ -6862,17 +6868,18 @@ async function uploadFinalBackups(event: Event) {
         })
         uploadedCount += 1
       } catch (error) {
-        toastStore.backendError(error, `No se pudo subir ${file.name}.`)
+        firstError ??= normalizeToastError(error, toastText('actions.pricingBackupsFailed'))
       }
     }
 
-    if (uploadedCount > 0) {
-      toastStore.success(
-        uploadedCount === 1
-          ? 'Respaldo final agregado.'
-          : `${uploadedCount} respaldos finales agregados.`,
-      )
-    }
+    const failed = files.length - uploadedCount
+    const summary = toastText('actions.pricingBackupsSummary', { uploaded: uploadedCount, failed })
+    toastStore.update(progress, {
+      type: !firstError ? 'success' : uploadedCount ? 'warning' : 'error',
+      title: toastText(firstError ? 'actions.pricingBackupsFailed' : 'actions.pricingBackupsSaved'),
+      message: firstError ? summary + ' ' + firstError.message : summary,
+      traceId: firstError?.traceId,
+    })
   } finally {
     uploadingFinalBackups.value = false
   }
@@ -6914,8 +6921,9 @@ async function downloadFinalBackup(document: SupportDocument) {
       fileName: document.fileName,
       sizeInBytes: document.sizeInBytes,
     })
+    toastStore.success(toastText('actions.pricingBackupDownloaded'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo descargar el respaldo final.')
+    toastStore.backendError(error, undefined, toastText('actions.pricingBackupDownloadFailed'))
   }
 }
 

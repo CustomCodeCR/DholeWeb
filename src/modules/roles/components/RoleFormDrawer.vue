@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhInput, DhTextarea, DhSwitch } from '@/shared/components/atoms'
 import { useDrawerStore } from '@/core/stores/drawerStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { RolesService } from '@/core/services/rolesService'
@@ -119,11 +119,11 @@ async function save() {
       }
     }
 
-    toastStore.success('Guardado', 'Rol guardado correctamente.')
+    toastStore.success(toastText('actions.roleSaved'))
     await props.onSaved?.()
     drawerStore.close()
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo guardar el rol.')
+    toastStore.backendError(error, undefined, toastText('actions.roleSaveFailed'))
   } finally {
     loading.value = false
   }

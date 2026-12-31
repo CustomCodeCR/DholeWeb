@@ -4,10 +4,13 @@ import { History, Plus, RefreshCw } from 'lucide-vue-next'
 import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useAuthStore } from '@/core/stores/authStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { SrmApi, type SrmSupplierFollowup, type SrmFollowupInput } from '../services/srmApi'
 
 const props = defineProps<{ supplierId: string; language?: string }>()
 const auth = useAuthStore()
+const toast = useToastStore()
 const rows = ref<SrmSupplierFollowup[]>([])
 const kind = ref<SrmFollowupInput['kind']>('note')
 const title = ref('')
@@ -16,7 +19,6 @@ const nextActionAt = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
-const notice = ref('')
 let loadToken = 0
 const validId = computed(() => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(props.supplierId))
 const canView = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.followupsView) && validId.value)
@@ -42,7 +44,6 @@ async function refresh() {
   const token = ++loadToken
   rows.value = []
   error.value = ''
-  notice.value = ''
   loading.value = false
   if (!canView.value) return
   loading.value = true
@@ -61,7 +62,6 @@ async function save() {
   const currentIdentity = auth.userId
   saving.value = true
   error.value = ''
-  notice.value = ''
   try {
     await SrmApi.createFollowup(currentId, {
       kind: kind.value, title: title.value.trim(), details: details.value.trim(),
@@ -71,15 +71,17 @@ async function save() {
     title.value = ''
     details.value = ''
     nextActionAt.value = ''
+    toast.success(toastText('actions.supplierFollowupSaved'))
     await refresh()
-    notice.value = en.value ? 'Follow-up saved.' : 'Gestión registrada en la bitácora.'
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo registrar el seguimiento.'
+    const title = toastText('actions.supplierFollowupFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
   } finally { saving.value = false }
 }
 watch([() => props.supplierId, () => auth.userId, canView], () => { void refresh() }, { immediate: true, flush: 'sync' })
 watch([() => props.supplierId, () => auth.userId, canCreate], () => {
-  title.value = ''; details.value = ''; nextActionAt.value = ''; notice.value = ''
+  title.value = ''; details.value = ''; nextActionAt.value = ''
 }, { flush: 'sync' })
 onBeforeUnmount(() => { loadToken++ })
 useRealtimeListRefresh({ prefixes: ['/api/config/srm'], refresh: () => canView.value ? refresh() : undefined, isEditing: () => saving.value })
@@ -105,7 +107,6 @@ useRealtimeListRefresh({ prefixes: ['/api/config/srm'], refresh: () => canView.v
       {{ en ? 'Save the supplier first to add follow-ups.' : 'Guardá primero el proveedor para registrar seguimientos.' }}
     </p>
     <p v-if="error" role="alert" class="text-xs text-red-400">{{ error }}</p>
-    <p v-if="notice" role="status" class="text-xs text-emerald-500">{{ notice }}</p>
     <div v-if="canCreate" class="space-y-3 rounded-xl bg-[var(--dh-shell)] p-3">
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="text-xs font-semibold">{{ en ? 'Contact type' : 'Tipo de gestión' }}
