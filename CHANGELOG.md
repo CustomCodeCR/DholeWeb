@@ -1,3 +1,7 @@
+## [7.47.49] - 2026-12-31
+
+- Simplifica la carga documental y presenta la versión vigente, los comentarios y el historial por tipo y área.
+
 ## [7.47.48] - 2026-12-31
 
 - Separa el cotizador aéreo de las opciones, validaciones y recargos marítimos.

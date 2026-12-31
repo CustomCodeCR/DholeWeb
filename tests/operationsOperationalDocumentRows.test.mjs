@@ -147,8 +147,25 @@ test('registry shows server-selected version and independent unlimited documents
 })
 
 test('historical comments are searchable for an authorized current document',()=>{
- const row={id:'operational:v2',area:'Origen',type:'Información contacto Shipper',fileName:'contacto.doc',uploadedBy:'Operador',operational:{comment:'Actual',documentId:'doc-1'},linked:null};
- const history=[{documentId:'doc-1',comment:'Teléfono anterior'},{documentId:'other',comment:'Confidencial ajeno'}];
+ const row={id:'operational:v2',area:'Origen',type:'Información contacto Shipper',fileName:'contacto.doc',uploadedBy:'Operador',operational:{comment:'Actual',sequenceKey:'doc-1'},linked:null};
+ const history=[{sequenceKey:'doc-1',comment:'Teléfono anterior'},{sequenceKey:'other',comment:'Confidencial ajeno'}];
  assert.equal(filterDocumentRegistry([row],'ALL','telefono anterior',history).length,1);
  assert.equal(filterDocumentRegistry([row],'ALL','confidencial ajeno',history).length,0);
 });
+
+test('legacy families share the current version across owner regeneration, with isolated areas and planned stages', () => {
+  const first = { ...origin, planStageId: 'leg-a', versions: [{ ...version, sequenceNumber: 1, sequenceActive: true, comment: 'Reserva original' }] }
+  const newer = { ...first, id: 'new-family', ownerStageId: 'regenerated-owner',
+    versions: [{ ...version, id: 'new-version', storageFileId: 'another-file', sequenceNumber: 2, sequenceActive: true, comment: 'Reserva vigente' }] }
+  const otherLeg = { ...transit, departmentCode: first.departmentCode, planStageId: 'leg-b',
+    versions: [{ ...transit.versions[0], sequenceNumber: 1, sequenceActive: true }] }
+  const snapshot = { ...response, items: [first, newer, otherLeg] }
+  const rows = operationalDocumentRows(snapshot, 'case-1')
+  const current = currentDocumentRegistryRows(snapshot, 'case-1', rows)
+  assert.deepEqual(current.map(row => row.id), ['new-version', 'version-2'])
+  const registry = unifiedDocumentRows(current, [], () => 'Booking')
+  assert.equal(registry[0].operational.comment, 'Reserva vigente')
+  assert.equal(filterDocumentRegistry(registry, 'ALL', 'reserva original', rows).length, 1)
+  assert.deepEqual(currentDocumentRegistryRows(snapshot, 'case-1', rows.filter(row => row.id !== 'new-version')).map(row => row.id),
+    ['version-1', 'version-2'])
+})
