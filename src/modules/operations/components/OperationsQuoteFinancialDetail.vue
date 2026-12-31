@@ -86,7 +86,7 @@ function categoryLabel(category: string) {
     <DhCard v-if="loading || !detail" title="Detalle financiero" padding="sm">
       <DhSkeleton v-if="loading" class="h-10 w-full" />
       <div v-else class="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" class="text-sm text-[var(--dh-text-muted)]">{{ error }}</p>
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ error }}</p>
         <DhButton size="sm" variant="secondary" label="Reintentar" @click="retry++" />
       </div>
     </DhCard>
