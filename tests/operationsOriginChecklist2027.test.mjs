@@ -159,7 +159,7 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
   const documentVisibility = view.match(/v-show="(\['DOCUMENTACION','DESTINO','RESUMEN'\]\.includes\(selectedTab\)[^"]*)"/)?.[1]
   assert.ok(documentVisibility, 'protected document card must have a visibility guard')
   const visibilityConditions = documentVisibility.split(' || ')
-  for (const condition of ["['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab)", 'protectedDocumentsError', 'registryHasRows', 'canUploadCaseDocuments', 'documentAction', 'previewFile', 'protectedDownloadError']) {
+  for (const condition of ["['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab)", 'protectedDocumentsError', 'registryHasRows', 'canUploadCaseDocuments', 'documentAction', 'previewFile']) {
     assert.ok(visibilityConditions.includes(condition), `protected document card must stay visible for ${condition}`)
   }
 })

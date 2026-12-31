@@ -6,7 +6,7 @@ const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
   uploadedAtUtc: '2026-11-28T12:00:00Z', reviewStatus: 'PENDING' }
 const origin = { id: 'document-1', documentTypeCode: 'HBL', ownerStageId: 'stage-origin',
-  departmentCode: 'COORDINACION_ORIGEN', status: 'PENDING_REVIEW', version: 1,
+  departmentCode: 'COORDINACION_ORIGEN', versioned: true, status: 'PENDING_REVIEW', version: 1,
   createdAtUtc: version.uploadedAtUtc, versions: [version] }
 const transit = { ...origin, id: 'document-2', ownerStageId: 'stage-transit',
   departmentCode: 'TRANSITO', versions: [{ ...version, id: 'version-2', storageFileId: 'file-2' }] }
@@ -94,7 +94,7 @@ test('removed documents are absent from all active department projections', () =
 
 
 test('linked and uploaded invoices share one canonical type filter and preserve provenance', () => {
-  const stored = operationalDocumentRows({...response, items: [{...origin, documentTypeCode:'COMMERCIAL_INVOICE'}]}, 'case-1')
+  const stored = operationalDocumentRows({...response, items: [{...origin, documentTypeCode:'COMMERCIAL_INVOICE',versioned:false}]}, 'case-1')
   const linked = [
     {source:'QUO',item:{id:'a',storageId:'A',fileName:'factura.xls',label:'Invoice',storageVerified:true}},
     {source:'Apertura',item:{id:'a',storageId:'a',fileName:'factura.xls',label:'Invoice',storageVerified:true}},
@@ -125,18 +125,18 @@ test('explicit current version, cross-department provenance, user name and autho
   assert.equal(isLatestOperationalDocumentVersion(current,'case-1',newer),false)
   assert.equal(isLatestOperationalDocumentVersion(current,'case-1',older),true)
   assert.equal(newer.storageOwnerStageId,'stage-transit')
-  assert.equal(newer.departmentCode,'TRANSITO')
+  assert.equal(newer.departmentCode,'COORDINACION_ORIGEN')
   assert.equal(newer.canRemoveVersion,true)
   assert.equal(newer.documentNumber,'HBL-1')
   const [row, old] = unifiedDocumentRows([newer,older],[],code=>code)
   assert.equal(row.uploadedBy,'Operador autorizado')
-  assert.equal(old.uploadedBy,'No registrado')
+  assert.equal(old.uploadedBy, 'operator-1')
 })
 
 test('registry shows server-selected version and independent unlimited documents', () => {
   const next = {...version,id:'v2',versionNumber:2,storageFileId:'file-v2'}
   const first = {...origin,currentVersionId:version.id,versions:[next,version]}
-  const invoice = {...transit,documentTypeCode:'COMMERCIAL_INVOICE'}
+  const invoice = {...transit,documentTypeCode:'COMMERCIAL_INVOICE',versioned:false}
   const invoice2 = {...invoice,id:'invoice-2',versions:[{...version,id:'invoice-v2',storageFileId:'invoice-file-2'}]}
   const snapshot = {...response,items:[first,invoice,invoice2]}
   const all = operationalDocumentRows(snapshot,'case-1')
@@ -147,25 +147,33 @@ test('registry shows server-selected version and independent unlimited documents
 })
 
 test('historical comments are searchable for an authorized current document',()=>{
- const row={id:'operational:v2',area:'Origen',type:'Información contacto Shipper',fileName:'contacto.doc',uploadedBy:'Operador',operational:{comment:'Actual',sequenceKey:'doc-1'},linked:null};
- const history=[{sequenceKey:'doc-1',comment:'Teléfono anterior'},{sequenceKey:'other',comment:'Confidencial ajeno'}];
+ const row={id:'operational:v2',area:'Origen',type:'Información contacto Shipper',fileName:'contacto.doc',uploadedBy:'Operador',operational:{comment:'Actual',documentId:'doc-1',versioned:true},linked:null};
+ const history=[{documentId:'doc-1',versioned:true,comment:'Teléfono anterior'},{documentId:'other',versioned:true,comment:'Confidencial ajeno'}];
  assert.equal(filterDocumentRegistry([row],'ALL','telefono anterior',history).length,1);
  assert.equal(filterDocumentRegistry([row],'ALL','confidencial ajeno',history).length,0);
 });
 
-test('legacy families share the current version across owner regeneration, with isolated areas and planned stages', () => {
-  const first = { ...origin, planStageId: 'leg-a', versions: [{ ...version, sequenceNumber: 1, sequenceActive: true, comment: 'Reserva original' }] }
-  const newer = { ...first, id: 'new-family', ownerStageId: 'regenerated-owner',
-    versions: [{ ...version, id: 'new-version', storageFileId: 'another-file', sequenceNumber: 2, sequenceActive: true, comment: 'Reserva vigente' }] }
-  const otherLeg = { ...transit, departmentCode: first.departmentCode, planStageId: 'leg-b',
-    versions: [{ ...transit.versions[0], sequenceNumber: 1, sequenceActive: true }] }
-  const snapshot = { ...response, items: [first, newer, otherLeg] }
+test('a stage keeps the current revision from its own family', () => {
+  const currentVersion = { ...version, id: 'new-version', storageFileId: 'another-file', versionNumber: 2, comment: 'Reserva vigente' }
+  const first = { ...origin, planStageId: 'leg-a', currentVersionId: currentVersion.id,
+    versions: [currentVersion, { ...version, comment: 'Reserva original' }] }
+  const otherLeg = { ...transit, departmentCode: first.departmentCode, planStageId: 'leg-b' }
+  const snapshot = { ...response, items: [first, otherLeg] }
   const rows = operationalDocumentRows(snapshot, 'case-1')
   const current = currentDocumentRegistryRows(snapshot, 'case-1', rows)
   assert.deepEqual(current.map(row => row.id), ['new-version', 'version-2'])
   const registry = unifiedDocumentRows(current, [], () => 'Booking')
   assert.equal(registry[0].operational.comment, 'Reserva vigente')
   assert.equal(filterDocumentRegistry(registry, 'ALL', 'reserva original', rows).length, 1)
-  assert.deepEqual(currentDocumentRegistryRows(snapshot, 'case-1', rows.filter(row => row.id !== 'new-version')).map(row => row.id),
-    ['version-1', 'version-2'])
+})
+
+test('historical unlimited uploads remain independent and never expose version controls', () => {
+  const older = { ...version, id: 'older', storageFileId: 'older-file', comment: 'Comentario antiguo' }
+  const snapshot = { ...response, items: [{ ...origin, documentTypeCode: 'IMAGES', versioned: false,
+    canReplace: true, currentVersionId: version.id, versions: [version, older] }] }
+  const rows = operationalDocumentRows(snapshot, 'case-1')
+  assert.deepEqual(currentDocumentRegistryRows(snapshot, 'case-1', rows).map(row => row.id), [version.id, older.id])
+  assert.ok(rows.every(row => !row.versioned && !row.canReplace))
+  const registry = unifiedDocumentRows(rows, [], () => 'Imágenes')
+  assert.deepEqual(filterDocumentRegistry(registry, 'ALL', 'comentario antiguo', rows).map(row => row.operational.id), [older.id])
 })

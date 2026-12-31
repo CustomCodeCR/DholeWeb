@@ -6,7 +6,7 @@ export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Rec
   ownerStageId: string
   effectiveOwnerStageId: string
   planStageId: string | null
-  sequenceKey: string
+  versioned: boolean
   departmentCode: string
   documentStatus: string
   documentVersion: number
@@ -30,15 +30,17 @@ export function operationalDocumentRows(
   if (!response?.enabled || response.caseId !== caseId) return []
   const seen = new Set<string>()
   const rows: OperationalDocumentRow[] = []
+  const catalog = new Map(response.documentCatalog?.map(entry => [entry.code, entry.versioned]))
   for (const doc of response.items) {
     if (doc.status === 'REMOVED' || (department && doc.departmentCode !== department)) continue
+    const versioned = doc.versioned ?? (catalog.get(doc.documentTypeCode) === true)
     for (const version of doc.versions) {
       if (seen.has(version.id)) continue
       seen.add(version.id)
       rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode,
         ownerStageId: doc.ownerStageId, effectiveOwnerStageId: doc.effectiveOwnerStageId || doc.ownerStageId,
-        planStageId: doc.planStageId ?? null, sequenceKey: JSON.stringify([doc.sourceCaseId || caseId, doc.documentTypeCode, doc.departmentCode, doc.planStageId ?? null]),
-        departmentCode: version.sequenceNumber != null ? doc.departmentCode : version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
+        planStageId: doc.planStageId ?? null, versioned,
+        departmentCode: doc.versioned === undefined ? version.departmentCode || doc.departmentCode : doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: versioned && doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
         canRemoveVersion: version.canRemove === true, storageOwnerStageId: version.storageOwnerStageId || doc.ownerStageId, documentNumber: doc.documentNumber || null, masterDocumentId: doc.masterDocumentId || null, sourceCaseId: doc.sourceCaseId || caseId, linkedCaseIds: doc.linkedCaseIds || [] })
     }
   }
@@ -141,7 +143,7 @@ export function unifiedDocumentRows(
   const seen = new Set(operational.map(row => row.storageFileId.toLowerCase()))
   const rows: DocumentRegistryRow[] = operational.map(row => ({
     id: 'operational:' + row.id, area: operationalDepartmentLabel(row.departmentCode),
-    type: label(row.documentTypeCode), fileName: row.fileName, uploadedBy: row.uploadedByName || 'No registrado', uploadedAtUtc: row.uploadedAtUtc, operational: row, linked: null,
+    type: label(row.documentTypeCode), fileName: row.fileName, uploadedBy: row.uploadedByName || row.uploadedBy || 'No registrado', uploadedAtUtc: row.uploadedAtUtc, operational: row, linked: null,
   }))
   for (const entry of linked) {
     const key = (entry.item.storageId || entry.item.id).toLowerCase()
@@ -153,31 +155,28 @@ export function unifiedDocumentRows(
   }
   return rows
 }
-export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string, history: Pick<OperationalDocumentRow, 'sequenceKey' | 'comment'>[] = []): DocumentRegistryRow[] {
+export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string, history: Pick<OperationalDocumentRow, 'documentId' | 'versioned' | 'comment'>[] = []): DocumentRegistryRow[] {
   const historicalComments = new Map<string, string[]>()
   for (const version of history) {
-    if (!version.comment) continue
-    const comments = historicalComments.get(version.sequenceKey) || []
+    if (!version.versioned || !version.comment) continue
+    const comments = historicalComments.get(version.documentId) || []
     comments.push(version.comment)
-    historicalComments.set(version.sequenceKey, comments)
+    historicalComments.set(version.documentId, comments)
   }
   return rows.filter(row => matchesDocumentFilter(row.type, [
-    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', ...(row.operational ? historicalComments.get(row.operational.sequenceKey) || [] : []), row.linked?.item.label || '', row.linked?.source || '',
+    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', ...(row.operational?.versioned ? historicalComments.get(row.operational.documentId) || [] : []), row.linked?.item.label || '', row.linked?.source || '',
   ], selected, search))
 }
 
-/** Only the newest active revision visible to this caller represents a sequence. */
+/** Retain every independent upload, including versions awaiting historical separation. */
 export function currentDocumentRegistryRows(response: OperationsDocumentsV2 | null, caseId: string, rows: OperationalDocumentRow[]): OperationalDocumentRow[] {
   if (!response?.enabled || response.caseId !== caseId) return []
-  const current = new Map<string, OperationalDocumentRow>()
-  for (const row of rows) {
-    if (row.sequenceNumber == null) {
-      if (isLatestOperationalDocumentVersion(response, caseId, row)) current.set(row.documentId, row)
-    } else if (row.sequenceActive && row.sequenceNumber > (current.get(row.sequenceKey)?.sequenceNumber ?? 0)) {
-      current.set(row.sequenceKey, row)
-    }
-  }
-  return [...current.values()]
+  const current = new Map(response.items.map(doc => [doc.id, doc.currentVersionId === undefined
+    ? doc.versions.reduce<OperationsDocumentVersionV2 | undefined>((latest, version) =>
+      !latest || version.versionNumber > latest.versionNumber ? version : latest, undefined)?.id
+    : doc.currentVersionId]))
+  return rows.filter(row => row.documentStatus !== 'ANNULLED' && row.reviewStatus !== 'ANNULLED' &&
+    (!row.versioned || current.get(row.documentId) === row.id))
 }
 
-export const documentaryVersion = (row: OperationalDocumentRow) => row.sequenceNumber ?? row.versionNumber
+export const documentaryVersion = (row: OperationalDocumentRow) => row.versionNumber

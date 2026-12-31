@@ -314,14 +314,14 @@ export interface OperationsInternalNote {
   createdAtUtc: string; updatedAtUtc: string; version: number
 }
 export interface OperationsDocumentVersionV2 {
-  id: string; versionNumber: number; sequenceNumber?: number | null; sequenceActive?: boolean | null; storageFileId: string; storageArtifactVersionId?: string | null; cargoSnapshotId?: string | null; fileName: string; mimeType: string
+  id: string; versionNumber: number; storageFileId: string; storageArtifactVersionId?: string | null; cargoSnapshotId?: string | null; fileName: string; mimeType: string
   sizeInBytes?: number | null; uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
-interface RegisteredOperationsDocument { documentId: string; versionId: string; versionNumber?: number; caseVersion?: number; duplicate: boolean }
+interface RegisteredOperationsDocument { documentId: string; versionId: string; versionNumber?: number | null; caseVersion?: number; duplicate: boolean }
 export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
 export interface OperationsDocumentV2 {
   id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string; planStageId?: string | null; effectiveOwnerStageId?: string
-  status: string; version: number; createdAtUtc: string; currentVersionId?: string | null; nextVersionNumber?: number; documentNumber?: string | null; masterDocumentId?: string | null; sourceCaseId?: string; linkedCaseIds?: string[]; history?: OperationsDocumentAudit[]; canRemove?: boolean; canReplace?: boolean; canReview?: boolean; canComment?: boolean; versions: OperationsDocumentVersionV2[]
+  status: string; version: number; createdAtUtc: string; versioned?: boolean; currentVersionId?: string | null; nextVersionNumber?: number | null; documentNumber?: string | null; masterDocumentId?: string | null; sourceCaseId?: string; linkedCaseIds?: string[]; history?: OperationsDocumentAudit[]; canRemove?: boolean; canReplace?: boolean; canReview?: boolean; canComment?: boolean; versions: OperationsDocumentVersionV2[]
 }
 export interface OperationsDocumentCatalogEntry {
   code: string; label: string; category: string; versioned: boolean; generatedBySystem: boolean; classification: 'MASTER' | 'CHILD' | 'GENERAL'; legacy?: boolean
@@ -330,7 +330,6 @@ export type OperationsDocumentDecision = 'APPROVED' | 'REJECTED' | 'CHANGES_REQU
 export interface OperationsDocumentsV2 {
   caseId: string; enabled: boolean; items: OperationsDocumentV2[]
   uploadOwners?: Array<{ stageId: string; departmentCode: string; planStageId?: string | null }>
-  nextVersions?: Array<{ documentTypeCode: string; departmentCode: string; planStageId: string | null; nextVersionNumber: number }>
   documentTypes?: string[]
   documentDepartments?: string[]
   documentCatalog?: OperationsDocumentCatalogEntry[]

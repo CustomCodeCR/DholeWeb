@@ -1,3 +1,7 @@
+## [7.47.52] - 2026-12-31
+
+- Presenta el cargador y la fecha de cada archivo, y aplica los controles de versión según el catálogo de Operations.
+
 ## [7.47.51] - 2026-12-31
 
 - Habilita el detalle financiero de QUO con el nuevo permiso y distingue los errores de consulta.

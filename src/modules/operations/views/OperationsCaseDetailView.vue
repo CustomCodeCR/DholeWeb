@@ -5050,7 +5050,6 @@ watch([roadManifestScheduleId, caseId, () => auth.userId, () => record.value?.ve
 useOperationsDashboardRealtime(() => { if (roadManifestScheduleId.value) void loadManifestPreparation() })
 onBeforeUnmount(clearManifestPreparation)
 
-const protectedDownloadError = ref('')
 const protectedDownloadBusy = ref<string | null>(null)
 const documentUploadOwner = ref('')
 const documentUploadType = ref('')
@@ -5077,6 +5076,7 @@ const documentHistory = computed(() => {
 })
 const documentAuditLabels: Record<string, string> = {
   'operations.document.registered': 'Versión registrada',
+  'operations.document.family.recovered': 'Historial documental recuperado',
   'operations.document.reviewed': 'Versión revisada',
   'operations.document.master.linked': 'Documento vinculado',
   'operations.document.master.unlinked': 'Vínculo retirado',
@@ -5085,7 +5085,7 @@ const documentAuditLabels: Record<string, string> = {
 }
 function openMasterLink(row: OperationalDocumentRow) {
   if (!canLinkMaster(row)) return
-  masterLinkTarget.value = row; masterLinkCaseId.value = ''; masterLinkRemove.value = false; protectedDownloadError.value = ''
+  masterLinkTarget.value = row; masterLinkCaseId.value = ''; masterLinkRemove.value = false
 }
 function canLinkMaster(row: OperationalDocumentRow) {
   return documentDefinition(row.documentTypeCode)?.classification === 'MASTER' && row.sourceCaseId === caseId.value && isLatestDocumentVersion(row) &&
@@ -5104,7 +5104,7 @@ async function changeMasterLink() {
     await refreshDocumentProjection()
   } catch (cause) {
     if (id === caseId.value && actor === auth.userId) {
-      protectedDownloadError.value = 'No se pudo actualizar el vínculo Master.'
+      toast.error('No se pudo actualizar el vínculo Master.')
       toast.backendError(cause, undefined, toastText('actions.masterLinkFailed'))
     }
   } finally { documentRemovalBusy.value = false }
@@ -5114,7 +5114,7 @@ const documentRemovalTarget = ref<OperationalDocumentRow | null>(null)
 const openingRemovalTarget = ref<{ id: string; fileName: string; label: string } | null>(null)
 const documentRemovalReason = ref('')
 const documentRemovalBusy = ref(false)
-type PendingDocumentRegistration = { ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null; documentNumber?: string | null; fileName?: string; additionalStorageFileIds?: string[]; additionalFileNames?: string[] }
+type PendingDocumentRegistration = { ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null; documentNumber?: string | null; documentId?: string; expectedLatestVersionId?: string; fileName?: string; additionalStorageFileIds?: string[]; additionalFileNames?: string[] }
 const documentUploadPending = ref<PendingDocumentRegistration | null>(recoverDocumentRegistration(caseId.value, auth.userId))
 function discardPendingDocument() {
   if (documentUploadBusy.value || !documentUploadPending.value) return
@@ -5136,9 +5136,9 @@ function recoverDocumentRegistration(id: string, actor: string | null | undefine
   try {
     const raw = sessionStorage.getItem(key)
     if (!raw) return null
-    const { ownerStageId, storageFileId, documentTypeCode, documentDepartmentCode, comment, documentNumber, fileName, additionalStorageFileIds, additionalFileNames } =
+    const { ownerStageId, storageFileId, documentTypeCode, documentDepartmentCode, comment, documentNumber, documentId, expectedLatestVersionId, fileName, additionalStorageFileIds, additionalFileNames } =
       JSON.parse(raw) as PendingDocumentRegistration
-    return { ownerStageId, storageFileId, documentTypeCode, documentDepartmentCode, comment, documentNumber, fileName, additionalStorageFileIds, additionalFileNames }
+    return { ownerStageId, storageFileId, documentTypeCode, documentDepartmentCode, comment, documentNumber, documentId, expectedLatestVersionId, fileName, additionalStorageFileIds, additionalFileNames }
   } catch { return null }
 }
 const documentUploadBusy = ref(false)
@@ -5176,7 +5176,7 @@ async function previewLinkedDocument(item: { storageId: string | null; fileName:
     const file = await StorageService.getFile(item.storageId)
     if (seq !== previewSequence || id !== caseId.value || actor !== auth.userId) return
     previewFile.value = { id: file.id, fileName: file.originalFileName, contentType: file.contentType, extension: file.extension }
-  } catch { if (seq === previewSequence && id === caseId.value) protectedDownloadError.value = 'No se pudo abrir la vista previa autorizada.' }
+  } catch { if (seq === previewSequence && id === caseId.value) toast.error('No se pudo abrir la vista previa autorizada.') }
 }
 function resetGeneratedFile() {
   if (documentGeneratedUrl.value) URL.revokeObjectURL(documentGeneratedUrl.value)
@@ -5399,12 +5399,8 @@ const documentOwnerOptions = computed(() => documentSecurityOwners.value.map(own
   const stage = owner.planStageId ? routingTabStages.value.find(item => item.id === owner.stageId) : undefined
   return { value: uploadAreaValue(owner), label: stage ? routingStageTabLabel(stage) : operationalDepartmentLabel(owner.departmentCode) }
 }))
-const documentNextVersion = computed(() => {
-  const owner = documentSelectedOwner.value
-  if (!owner || !documentUploadType.value) return null
-  return protectedDocuments.value?.nextVersions?.find(sequence => sequence.documentTypeCode === documentUploadType.value &&
-    sequence.departmentCode === owner.departmentCode && sequence.planStageId === (owner.planStageId ?? null))?.nextVersionNumber ?? 1
-})
+const documentNextVersion = computed(() => protectedDocuments.value?.items
+  .find(item => item.id === documentUploadTarget.value?.documentId)?.nextVersionNumber ?? null)
 const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTypes || []).filter(type => documentDefinition(type) && !documentDefinition(type)?.legacy).map(type => ({
   value: type, label: documentLabel(type),
 })))
@@ -5666,7 +5662,7 @@ async function uploadCaseDocuments() {
   const documentDepartmentCode = documentUploadPending.value?.documentDepartmentCode || documentSelectedOwner.value?.departmentCode
   const ownerStageId = documentUploadPending.value?.ownerStageId || documentUploadOwnerStage.value
   if (!ownerStageId || !documentDepartmentCode || !protectedDocuments.value?.uploadOwners?.some(x => x.stageId === ownerStageId) ||
-      (!documentUploadPending.value && !documentTypeOptions.value.some(x => x.value === documentUploadType.value))) {
+      (!documentUploadPending.value && !documentUploadTarget.value && !documentTypeOptions.value.some(x => x.value === documentUploadType.value))) {
     documentUploadError.value = 'Seleccione un área autorizada y el tipo de documento.'
     return
   }
@@ -5697,6 +5693,8 @@ async function uploadCaseDocuments() {
       } : {
         ownerStageId, storageFileId: uploaded.id, documentTypeCode,
         documentDepartmentCode, fileName: file.name, comment,
+        documentId: documentUploadTarget.value?.documentId,
+        expectedLatestVersionId: documentUploadTarget.value?.id,
       }
       persistDocumentRegistration(id, actor, pending)
       if (!current()) return
@@ -5754,7 +5752,9 @@ watch([caseId, () => auth.userId], () => {
 })
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value))
 const isLatestDocumentVersion = (row: OperationalDocumentRow) => isLatestOperationalDocumentVersion(protectedDocuments.value, caseId.value, row)
-const previewImageRows = computed(() => protectedDocumentRows.value.filter(row => row.documentTypeCode === 'IMAGES' && isLatestDocumentVersion(row)))
+const previewImageRows = computed(() => protectedDocumentRows.value.filter(row => row.documentTypeCode === 'IMAGES' && (!row.versioned || isLatestDocumentVersion(row))))
+const previewDocument = computed(() => protectedDocumentRows.value.find(row => row.storageFileId === previewFile.value?.id &&
+  row.storageOwnerStageId === previewFile.value?.operationsOwnerStageId))
 const previewImageIndex = computed(() => previewImageRows.value.findIndex(row => row.storageFileId === previewFile.value?.id && row.storageOwnerStageId === previewFile.value?.operationsOwnerStageId))
 function navigatePreviewImage(delta: number) {
   if (previewImageIndex.value < 0) return
@@ -5763,9 +5763,9 @@ function navigatePreviewImage(delta: number) {
 }
 function uploadOwnerForDocument(row: OperationalDocumentRow) {
   return documentSecurityOwners.value.find(owner => owner.departmentCode === row.departmentCode &&
-    (row.planStageId ? owner.stageId === row.effectiveOwnerStageId : !owner.planStageId))
+    (row.planStageId ? owner.stageId === row.effectiveOwnerStageId : owner.stageId === row.ownerStageId))
 }
-const canReplaceDocument = (row: OperationalDocumentRow) => row.canReplace && documentTypeOptions.value.some(type => type.value === row.documentTypeCode) &&
+const canReplaceDocument = (row: OperationalDocumentRow) => row.versioned && row.canReplace && !!documentDefinition(row.documentTypeCode) &&
   !!uploadOwnerForDocument(row) && !documentUploadBusy.value && !documentGenerateBusy.value &&
   !documentUploadPending.value && !documentUploadFiles.value.length
 function openDocumentReplacement(row: OperationalDocumentRow) {
@@ -5782,7 +5782,7 @@ const canRemoveDocumentVersion = (row: OperationalDocumentRow) => row.canRemoveV
 function openDocumentRemoval(row: OperationalDocumentRow, mode: 'document' | 'version' = 'document') {
   if (!(mode === 'version' ? canRemoveDocumentVersion(row) : canRemoveDocument(row))) return
   documentRemovalMode.value = mode
-  documentRemovalTarget.value = row; documentRemovalReason.value = ''; protectedDownloadError.value = ''
+  documentRemovalTarget.value = row; documentRemovalReason.value = ''
 }
 function canRemoveOpeningDocument(entry: { source: string; item: { storageId: string | null } } | null) {
   return entry?.source === 'Apertura' && !!entry.item.storageId &&
@@ -5816,7 +5816,6 @@ async function removeCaseDocument() {
     } catch (cause) {
       if (id === caseId.value && actor === auth.userId) {
         const feedback = documentMutationFeedback(cause, toastText('actions.openingReferenceRemoveFailed'))
-        protectedDownloadError.value = feedback.message
         toast.error(feedback.title, feedback.message)
         if (feedback.conflict) await refreshDocumentProjection()
       }
@@ -5830,7 +5829,7 @@ async function removeCaseDocument() {
   const available = protectedDocumentRows.value.find(item => item.documentId === row.documentId &&
     (removingVersion ? item.id === row.id && item.canRemoveVersion : canRemoveDocument(item)))
   if (!available) {
-    protectedDownloadError.value = 'El documento ya no está disponible para eliminar.'
+    toast.error('El documento ya no está disponible para eliminar.')
     return
   }
   const id = caseId.value, actor = auth.userId
@@ -5847,7 +5846,6 @@ async function removeCaseDocument() {
   } catch (cause) {
     if (caseId.value === id && auth.userId === actor) {
       const feedback = documentMutationFeedback(cause, toastText('actions.documentRemoveFailed'))
-      protectedDownloadError.value = feedback.message
       toast.error(feedback.title, feedback.message)
       if (feedback.conflict) {
         await refreshDocumentProjection()
@@ -5909,9 +5907,7 @@ watch([documentSearch, documentTypeFilter, documentPageSize, caseId], () => { do
 watch(filteredRegistryRows, rows => { documentPage.value = Math.min(documentPage.value, Math.max(1, Math.ceil(rows.length / documentPageSize.value))) })
 const documentHistoryVersions = computed(() => {
   const target = documentHistoryTarget.value
-  return target ? protectedDocumentRows.value.filter(row => target.sequenceNumber != null
-    ? row.sequenceKey === target.sequenceKey
-    : row.documentId === target.documentId).sort((a, b) => documentaryVersion(b) - documentaryVersion(a)) : []
+  return target?.versioned ? protectedDocumentRows.value.filter(row => row.documentId === target.documentId).sort((a, b) => documentaryVersion(b) - documentaryVersion(a)) : []
 })
 const isCurrentRegistryVersion = (row: OperationalDocumentRow) => currentRegistryDocuments.value.some(item => item.id === row.id)
 const inheritedDocumentationFields = computed(() => {
@@ -5938,16 +5934,15 @@ const sharedStageRouteFields = computed(() => {
 })
 const protectedDocumentColumns: DhTableColumn<DocumentRegistryRow>[] = [
   { key: 'fileName', group: 'Documento', label: 'Documento', width: '35%' }, { key: 'area', group: 'Documento', label: 'Área', width: '15%' },
-  { key: 'version', group: 'Documento', label: 'Versión', align: 'center' }, { key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' },
+  { key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' },
   { key: 'uploadedAtUtc', group: 'Carga documental', label: 'Fecha de carga' }, { key: 'actions', label: 'Acciones', width: '1%' },
 ]
 async function downloadProtectedDocument(row: OperationalDocumentRow) {
   if (protectedDownloadBusy.value || !protectedDocumentRows.value.some(r => r.id === row.id && r.storageFileId === row.storageFileId && r.ownerStageId === row.ownerStageId)) return
   const requestedCase = caseId.value
   protectedDownloadBusy.value = row.id
-  protectedDownloadError.value = ''
   try { await StorageService.downloadOperationsDocument(row.storageOwnerStageId, row.storageFileId, row.fileName); if (caseId.value === requestedCase) toast.success(toastText('actions.documentDownload')) }
-  catch (cause) { if (caseId.value === requestedCase) { protectedDownloadError.value = 'No se pudo descargar el archivo autorizado.'; toast.backendError(cause, undefined, toastText('actions.documentDownloadFailed')) } }
+  catch (cause) { if (caseId.value === requestedCase) toast.backendError(cause, undefined, toastText('actions.documentDownloadFailed')) }
   finally { if (caseId.value === requestedCase) protectedDownloadBusy.value = null }
 }
 const editing = ref(false)
@@ -6319,7 +6314,6 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
     carrierSyncUnavailable.value = false; originProfileError.value = false
       if (!retain) protectedDocuments.value = null
     protectedDocumentsError.value = false
-    protectedDownloadError.value = ''
     optional.push(operationsApi.caseDocumentsV2(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
       .catch(() => { if (current === sequence) { protectedDocuments.value = null; protectedDocumentsError.value = true } }))
@@ -6843,7 +6837,7 @@ onBeforeRouteLeave(canLeaveCaseEdit)
 onBeforeRouteUpdate(canLeaveCaseEdit)
 onBeforeUnmount(() => { ++reviewGeneration })
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
-watch([caseId, () => auth.userId], () => { reviewCargoOpen.value = false; reviewRouteOpen.value = false; ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { reviewCargoOpen.value = false; reviewRouteOpen.value = false; ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 watch(() => route.query.commercialReview, value => {
   if (value === '1') {
     selectedTab.value = 'QUO'
@@ -9342,11 +9336,13 @@ watch(() => route.query.commercialReview, value => {
         <DhButton v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist) || (selectedTab === 'FINANZAS' && showDepartmentChecklist)" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
       </div>
       <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['APERTURAS','COORDINACION_ORIGEN','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
-<DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || ['APERTURAS','FINANZAS'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
+<DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || ['APERTURAS','FINANZAS'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3 [&>header]:flex-wrap [&>header>div:first-child]:min-w-max [&>header>div:last-child]:max-w-full">
             <template #actions>
-              <DhButton v-if="protectedDocuments?.enabled" :icon="History" size="sm" variant="secondary" label="Datos documentales" @click="cargoDocumentOpen = true" />
-              <DhButton v-if="canInspectGeneration" :icon="FilePlus" size="sm" variant="secondary" label="Generar documento" :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
-              <DhButton v-if="canUploadCaseDocuments" :icon="Upload" size="sm" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir documento'" :disabled="documentUploadBusy || documentGenerateBusy || (originBento && (originPlanningDirty || originPlanningSaving))" @click="openDocumentAction('upload')" />
+              <div class="flex flex-wrap gap-2">
+                <DhButton v-if="protectedDocuments?.enabled" :icon="History" size="sm" variant="secondary" label="Datos documentales" @click="cargoDocumentOpen = true" />
+                <DhButton v-if="canInspectGeneration" :icon="FilePlus" size="sm" variant="secondary" label="Generar documento" :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
+                <DhButton v-if="canUploadCaseDocuments" :icon="Upload" size="sm" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir documento'" :disabled="documentUploadBusy || documentGenerateBusy || (originBento && (originPlanningDirty || originPlanningSaving))" @click="openDocumentAction('upload')" />
+              </div>
             </template>
             <div class="mb-3 space-y-2">
               <div class="grid gap-2 sm:grid-cols-2">
@@ -9358,7 +9354,7 @@ watch(() => route.query.commercialReview, value => {
               <div class="space-y-3">
                 <div v-if="!documentUploadPending" class="grid gap-3 sm:grid-cols-2">
                   <DhSelect v-model="documentUploadOwner" label="Área" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadTarget" />
-                  <DhSelect v-model="documentUploadType" label="Tipo documental" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadTarget" />
+                  <DhSelect v-model="documentUploadType" label="Tipo documental" :options="documentUploadTarget ? [{ value: documentUploadTarget.documentTypeCode, label: documentLabel(documentUploadTarget.documentTypeCode) }] : documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadTarget" />
                 </div>
                 <p v-if="!documentUploadPending && documentNextVersion !== null" class="text-sm text-[var(--dh-text-muted)]" role="status">
                   Se registrará como versión v{{ documentNextVersion }}.<span v-if="documentUploadFiles.length > 1"> Los siguientes archivos se registrarán en orden.</span>
@@ -9388,9 +9384,8 @@ watch(() => route.query.commercialReview, value => {
               </template>
             </DhModal>
             <DhModal :open="!!documentRemovalTarget || !!openingRemovalTarget" :title="documentRemovalMode === 'version' ? 'Eliminar versión' : openingRemovalTarget ? 'Eliminar documento de Aperturas' : 'Eliminar familia documental'" size="md" priority @close="!documentRemovalBusy && (documentRemovalTarget = null, openingRemovalTarget = null)">
-              <p class="text-sm">{{ documentRemovalTarget?.fileName || openingRemovalTarget?.fileName }} · {{ documentRemovalTarget ? documentLabel(documentRemovalTarget.documentTypeCode) + ' · V' + documentaryVersion(documentRemovalTarget) : openingRemovalTarget?.label }}. {{ documentRemovalMode === 'version' ? 'Se eliminará la versión seleccionada.' : openingRemovalTarget ? 'Se retirará la referencia del trámite.' : 'Se retirarán todas las versiones de esta familia.' }} Se conservará el historial.</p>
+              <p class="text-sm">{{ documentRemovalTarget?.fileName || openingRemovalTarget?.fileName }} · {{ documentRemovalTarget ? documentLabel(documentRemovalTarget.documentTypeCode) + (documentRemovalTarget.versioned ? ' · v' + documentaryVersion(documentRemovalTarget) : '') : openingRemovalTarget?.label }}. {{ documentRemovalMode === 'version' ? (documentRemovalTarget?.versioned ? 'Se eliminará la versión seleccionada.' : 'Se retirará el documento seleccionado.') : openingRemovalTarget ? 'Se retirará la referencia del trámite.' : 'Se retirarán todas las versiones de esta familia.' }} Se conservará el historial.</p>
               <DhTextarea v-model="documentRemovalReason" label="Motivo de eliminación (opcional)" :rows="3" :disabled="documentRemovalBusy" />
-              <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
               <template #footer><DhButton variant="danger" label="Confirmar eliminación" :loading="documentRemovalBusy" :disabled="documentRemovalReason.trim().length > 500" @click="removeCaseDocument" /></template>
             </DhModal>
             <DhModal :open="!!documentHistoryTarget" title="Historial de versiones" size="xl" @close="documentHistoryTarget = null">
@@ -9421,7 +9416,6 @@ watch(() => route.query.commercialReview, value => {
             <DhModal :open="!!masterLinkTarget" title="Vincular Master" size="md" surface="solid" @close="!documentRemovalBusy && (masterLinkTarget = null)">
               <DhCheckbox v-if="masterLinkTarget?.canRemove" :model-value="masterLinkRemove" label="Desvincular" @update:model-value="masterLinkRemove = $event; masterLinkCaseId = ''" />
               <DhSelect v-model="masterLinkCaseId" label="Trámite vinculado" :options="masterLinkCaseOptions" searchable :disabled="documentRemovalBusy" />
-              <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
               <template #footer><DhButton :label="masterLinkRemove ? 'Desvincular' : 'Vincular'" :loading="documentRemovalBusy" :disabled="!masterLinkCaseId" @click="changeMasterLink" /></template>
             </DhModal>
             <DhModal :open="cargoDocumentOpen" title="Datos documentales de carga" size="xl" @close="closeCargoDocument">
@@ -9497,7 +9491,10 @@ watch(() => route.query.commercialReview, value => {
                   </div>
                 </div>
               </template>
-              <template #cell-version="{ row }">{{ row.operational ? 'v' + documentaryVersion(row.operational) : '—' }}</template>
+              <template #cell-area="{ row }">
+                {{ row.area }}
+                <span v-if="row.operational?.versioned" class="mt-1 block"><span class="font-semibold">Versión:</span> v{{ documentaryVersion(row.operational) }}</span>
+              </template>
               <template #cell-uploadedAtUtc="{ row }"><span class="whitespace-nowrap">{{ row.uploadedAtUtc ? formatCaseLastUpdate(row.uploadedAtUtc) : '—' }}</span></template>
               <template #cell-actions="{ row }">
                 <div class="flex items-center gap-1 whitespace-nowrap">
@@ -9505,10 +9502,10 @@ watch(() => route.query.commercialReview, value => {
                   <DhButton :icon="Download" size="sm" variant="ghost" title="Descargar" aria-label="Descargar" :loading="row.operational != null && protectedDownloadBusy === row.operational.id" :disabled="!!protectedDownloadBusy || (!row.operational && !row.linked?.item.storageId)" @click="row.operational ? downloadProtectedDocument(row.operational) : row.linked && (row.linked.source === 'Apertura' ? downloadDocument(row.linked.item) : downloadQuoteDocument(row.linked.item))" />
                   <template v-if="row.operational">
                     <DhButton v-if="canReplaceDocument(row.operational)" :icon="Plus" size="sm" variant="ghost" title="Agregar versión" aria-label="Agregar versión" @click="openDocumentReplacement(row.operational)" />
-                    <DhButton :icon="History" size="sm" variant="ghost" title="Historial de versiones" aria-label="Historial de versiones" @click="documentHistoryTarget = row.operational" />
-                    <DhButton v-if="canRemoveDocumentVersion(row.operational)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar versión" aria-label="Eliminar versión" @click="openDocumentRemoval(row.operational, 'version')" />
+                    <DhButton v-if="row.operational.versioned" :icon="History" size="sm" variant="ghost" title="Historial de versiones" aria-label="Historial de versiones" @click="documentHistoryTarget = row.operational" />
+                    <DhButton v-if="canRemoveDocumentVersion(row.operational)" :icon="Trash2" size="sm" variant="ghost" :title="row.operational.versioned ? 'Eliminar versión' : 'Eliminar documento'" :aria-label="row.operational.versioned ? 'Eliminar versión' : 'Eliminar documento'" @click="openDocumentRemoval(row.operational, 'version')" />
                   </template>
-                  <DhButton v-else-if="row.linked && canRemoveOpeningDocument(row.linked)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar documento de Aperturas" aria-label="Eliminar documento de Aperturas" @click="documentRemovalMode = 'document'; openingRemovalTarget = { id: row.linked.item.storageId!, fileName: row.fileName, label: row.type }; documentRemovalReason = ''; protectedDownloadError = ''" />
+                  <DhButton v-else-if="row.linked && canRemoveOpeningDocument(row.linked)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar documento de Aperturas" aria-label="Eliminar documento de Aperturas" @click="documentRemovalMode = 'document'; openingRemovalTarget = { id: row.linked.item.storageId!, fileName: row.fileName, label: row.type }; documentRemovalReason = ''" />
                 </div>
               </template>
             </DhDataTable>
@@ -9517,7 +9514,6 @@ watch(() => route.query.commercialReview, value => {
               <DhPagination v-model:page="documentPage" v-model:page-size="documentPageSize" :total="filteredRegistryRows.length" />
             </div>
             <p v-if="selectedTab === 'DOCUMENTACION' && (documentError || quoteDocumentError)" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
-            <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
       </Teleport>
       <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit, Destination and applicable Origin profiles. -->
@@ -9678,6 +9674,9 @@ watch(() => route.query.commercialReview, value => {
                 <span class="text-sm text-[var(--dh-text-muted)]">{{ previewImageIndex + 1 }} de {{ previewImageRows.length }}</span>
                 <DhButton label="Siguiente" variant="secondary" size="sm" :disabled="previewImageIndex === previewImageRows.length - 1" @click="navigatePreviewImage(1)" />
               </div>
+              <p v-if="previewDocument" class="mb-2 text-sm text-[var(--dh-text-muted)]">
+                {{ previewDocument.uploadedByName || previewDocument.uploadedBy || 'No registrado' }} · {{ formatCaseLastUpdate(previewDocument.uploadedAtUtc) }}
+              </p>
               <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
             </DhModal>
   </div>
