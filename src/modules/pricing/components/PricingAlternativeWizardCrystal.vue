@@ -1162,7 +1162,7 @@ function quotationOperationalConditions(): string[] {
   const operational = form as typeof form & { emptyReturn?: boolean; electronicSeal?: boolean; portHandlingMode?: string }
   if (operational.emptyReturn) flags.push('EmptyReturn')
   if (operational.electronicSeal) flags.push('ElectronicSeal')
-  if (operational.portHandlingMode) flags.push(operational.portHandlingMode)
+  if (form.modality !== 'Air' && operational.portHandlingMode) flags.push(operational.portHandlingMode)
   if (selectedIncotermCode.value === 'EXW') {
     for (const pickup of pickupLocations.value) {
       if (pickup.cargoCondition) flags.push(pickup.cargoCondition)
@@ -1886,6 +1886,14 @@ const equipmentSource = computed(() => {
     const meta = metadata(item)
     const normalizedModality = modality.toLocaleLowerCase()
 
+    if (modality === 'Air') {
+      const modes = [...(meta?.modalities ?? []), ...(meta?.shipmentModes ?? [])]
+      return modes.some(value => /^(air|airconsol|aereo|aereoconsol)$/.test(normalizeCatalogValue(value).replace(/[\s_-]+/g, '')))
+        || (!modes.length && /\b(loose|pallet|uld|carga suelta|tarima aerea)\b/.test(
+          normalizeCatalogValue([item.code, item.slug, item.label, displayValue(item)].join(' ')),
+        ))
+    }
+
     if (meta?.modalities?.length) {
       return meta.modalities.some(
         (value) => String(value).trim().toLocaleLowerCase() === normalizedModality,
@@ -1899,18 +1907,13 @@ const equipmentSource = computed(() => {
       }
     }
 
-    if (modality === 'Air') {
-      const value = displayValue(item).toUpperCase()
-      return ['LOOSE', 'PALLET', 'ULD'].some((kind) => value.includes(kind))
-    }
-
     return true
   })
 })
 
 // land-equipment-sizes already contains the selectable FTL furgones.
 const equipmentHasSizes = computed(() =>
-  form.modality !== 'Land' && equipmentSource.value.some((item) => Boolean(metadata(item)?.size)),
+  form.modality !== 'Land' && form.modality !== 'Air' && equipmentSource.value.some((item) => Boolean(metadata(item)?.size)),
 )
 
 const equipmentSizeOptions = computed(() => {
@@ -2572,11 +2575,10 @@ const salesExecutiveOptions = computed(() => catalogs.salesExecutives.map((item)
 
 const shipmentModeForApi = computed<ShipmentMode>(() => {
   const value = form.shipmentMode.toUpperCase().replace(/[\s_-]+/g, '')
-  if (value === 'LCL') return form.modality === 'Air' ? 'AirConsol' : 'Lcl'
+  if (form.modality === 'Air') return ['AIR', 'AEREO', 'AÉREO'].includes(value) ? 'Air' : 'AirConsol'
+  if (value === 'LCL') return 'Lcl'
   if (value === 'FTL') return 'Ftl'
   if (value === 'LTL') return 'Ltl'
-  if (value === 'AIRCONSOL' || value === 'AEREOCONSOL' || value === 'AÉREOCONSOL') return 'AirConsol'
-  if (value === 'AIR' || value === 'AEREO' || value === 'AÉREO') return 'Air'
   return 'Fcl'
 })
 const saveIdtra = usePricingIdtraLookup(() => ({
@@ -2731,7 +2733,7 @@ const incotermRoute = computed(() => incotermRouteVisualization(
 ))
 const consolidatedCargoMode = computed(() =>
   shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl' ||
-  shipmentModeForApi.value === 'AirConsol' || (Boolean(props.operationsReviewId) && shipmentModeForApi.value === 'Air'),
+  form.modality === 'Air',
 )
 const ltlCargoMode = computed(() => shipmentModeForApi.value === 'Ltl')
 
@@ -3662,8 +3664,8 @@ const requiredStepIssues = computed<RequiredFieldIssue[]>(() => {
       && shipmentModeForApi.value !== 'Lcl'
       && shipmentModeForApi.value !== 'Ltl'
     add(Boolean(standaloneEquipmentSelectorVisible && equipmentHasSizes.value && !form.equipmentSize), 'equipmentSize', 'Tamaño de equipo')
-    add(!['Lcl', 'Ltl'].includes(shipmentModeForApi.value) && !selectedEquipment.value, 'equipmentType', 'Tipo de equipo')
-    add(!['Lcl', 'Ltl'].includes(shipmentModeForApi.value) && !(form.equipmentQuantity > 0), 'equipmentQuantity', 'Cantidad de equipo')
+    add(form.modality !== 'Air' && !['Lcl', 'Ltl'].includes(shipmentModeForApi.value) && !selectedEquipment.value, 'equipmentType', 'Tipo de equipo')
+    add(form.modality !== 'Air' && !['Lcl', 'Ltl'].includes(shipmentModeForApi.value) && !(form.equipmentQuantity > 0), 'equipmentQuantity', 'Cantidad de equipo')
     add(!form.incotermId, 'incotermId', 'Incoterm')
     add(!form.serviceIds.length, 'serviceIds', 'Servicios')
     add(!form.loadDate, 'loadDate', 'Fecha de carga lista')
@@ -4139,7 +4141,7 @@ const manualChargeBasisOptions = computed(() => ([
   'PerPallet',
   'PerPackage',
   'PerDocument',
-] as ChargeBasis[]).filter((value) => value !== 'PerLb' || form.modality === 'Air')
+] as ChargeBasis[]).filter((value) => (value !== 'PerLb' || form.modality === 'Air') && !airIncompatibleChargeBasis(value))
   .map((value) => ({ value, label: chargeBasisLabel(value) })))
 
 
@@ -4196,7 +4198,20 @@ function resolvedConditionalCost(cost: CostSelectDto) {
     }), cargo, costs.value)
 }
 
+function airIncompatibleChargeBasis(basis?: string | null) {
+  return form.modality === 'Air' && ['PerContainer', 'PerTeu', 'PerTruck'].includes(basis ?? '')
+}
+
+function isAirMaritimeCost(cost: { name: string; operationalConditions?: readonly string[] | null; chargeBasis?: string | null }) {
+  return form.modality === 'Air' && (
+    cost.operationalConditions?.some(condition => ['Anticipado', 'Redestino', 'CarrierHaulage', 'EmptyReturn', 'ElectronicSeal'].includes(condition))
+    || /\b(muellaje|redestino|naviera)\b|^anticipado\b/.test(normalizeCatalogValue(cost.name))
+    || airIncompatibleChargeBasis(cost.chargeBasis)
+  )
+}
+
 function applicableCost(cost: CostSelectDto) {
+  if (isAirMaritimeCost(cost)) return false
   // Fiscal storage days are not freight free days. Require the actual operator
   // measurement before showing any automatically priced warehouse line.
   if (cost.services?.some((service) =>
@@ -4886,7 +4901,23 @@ function selectDefaultService() {
 }
 
 function chooseModality(value: Modality) {
+  if (form.modality !== value && (form.modality === 'Air' || value === 'Air')) {
+    form.originId = ''
+    form.destinationId = ''
+    form.carrierId = ''
+    form.carrierRoute = ''
+    form.carrierComments = ''
+    form.freeDays = 0
+    form.selectedImportRateId = ''
+    form.equipmentQuantity = 1
+    form.carrierHaulage = false
+    form.merchantHaulage = false
+    form.freightCost = 0
+    form.freightSale = 0
+    rateLines.value = []
+  }
   form.modality = value
+  if (value === 'Land' || value === 'Air') form.podId = ''
   form.shipmentMode = ''
   form.equipmentSize = ''
   form.equipmentType = ''
@@ -5777,7 +5808,7 @@ async function hydrateExistingRate() {
     // Tarifas nuevas persisten WarehouseId. Para tarifas históricas, resolver por
     // dirección/coordenadas evita que una revisión FCA pierda el WHS seleccionado.
     form.warehouseId = selectedIncotermCode.value === 'FCA' ? resolvePersistedWarehouseId(rate) : ''
-    form.freeDays = Number(rate.freeDays || 0)
+    form.freeDays = form.modality === 'Air' ? 0 : Number(rate.freeDays || 0)
     form.transitDays = Math.max(0, Math.trunc(number(rate.transitDays ?? transitDaysFrom(rate.transitTime))))
     form.carrierRoute = rate.carrierRoute ?? ''
     form.carrierComments = rate.carrierComments ?? ''
@@ -6994,7 +7025,7 @@ async function saveOpenRequest() {
   const equipment = selectedEquipment.value
   const incoterm = selectedIncoterm.value
   const currency = selectedCurrency.value ?? catalogs.currencies[0]
-  if (!origin || !poe || !equipment || !incoterm || !currency) {
+  if (!origin || !poe || (!equipment && form.modality !== 'Air') || !incoterm || !currency) {
     step.value = 3
     void Promise.resolve().then(() => { validateRequiredFields() })
     return
@@ -7021,9 +7052,9 @@ async function saveOpenRequest() {
       podId: selectedPod.value?.id ?? null,
       podName: selectedPod.value ? displayValue(selectedPod.value) : null,
       podCode: selectedPod.value?.code ?? null,
-      containerTypeId: equipment.id,
+      containerTypeId: equipment?.id ?? '00000000-0000-0000-0000-000000000000',
       containerTypeName: equipmentName,
-      containerTypeCode: equipment.code,
+      containerTypeCode: equipment?.code ?? '',
       incotermId: incoterm.id,
       incotermName: displayValue(incoterm),
       incotermCode: incoterm.code,
@@ -7063,12 +7094,12 @@ async function saveOpenRequest() {
       freeDays: 0,
       validFrom: form.loadDate,
       validTo: addDaysIso(form.loadDate, 30),
-      containerQuantity: consolidatedCargoMode.value ? 0 : form.equipmentQuantity,
+      containerQuantity: form.modality === 'Air' ? (equipment ? Math.max(1, number(form.equipmentQuantity)) : 0) : consolidatedCargoMode.value ? 0 : form.equipmentQuantity,
       rateType: form.rateType,
       operationType: operationType.value,
       services: effectiveServices.value.map((service) => ({ id: service.id, name: displayValue(service) || service.label, code: String(service.code ?? displayValue(service)).trim() })),
       shipmentMode: shipmentModeForApi.value,
-      containers: consolidatedCargoMode.value ? [] : [{ containerTypeId: equipment.id, containerTypeName: equipmentName, containerTypeCode: equipment.code, quantity: form.equipmentQuantity }],
+      containers: consolidatedCargoMode.value || !equipment ? [] : [{ containerTypeId: equipment.id, containerTypeName: equipmentName, containerTypeCode: equipment.code, quantity: form.equipmentQuantity }],
       storageDays: Math.trunc(number(form.storageDays)) > 0 ? Math.trunc(number(form.storageDays)) : null,
       cargoValue: Math.max(0, number(form.cargoValue)),
       totalPackages: number(form.cargoPackages) > 0
@@ -7338,14 +7369,14 @@ async function saveRate() {
   const missing: string[] = []
   if (!origin) missing.push('origen')
   if (!poe) missing.push('destino/POE')
-  if (!equipment) missing.push(form.modality === 'Land' ? 'furgón / equipo terrestre' : 'equipo')
+  if (!equipment && form.modality !== 'Air') missing.push(form.modality === 'Land' ? 'furgón / equipo terrestre' : 'equipo')
   if (!incoterm) missing.push('Incoterm')
   if (!agent) missing.push('agente')
   if (!carrier) missing.push('proveedor')
   if (!currency) missing.push('moneda')
 
   if (missing.length) {
-    step.value = !origin || !poe || !equipment || !incoterm ? 3 : 6
+    step.value = !origin || !poe || (!equipment && form.modality !== 'Air') || !incoterm ? 3 : 6
     toastStore.warning('No se puede guardar todavía',
       'Revise los datos de la tarifa: ' + missing.join(', ') + '.')
     void Promise.resolve().then(() => { validateRequiredFields() })
@@ -7528,7 +7559,7 @@ async function saveRate() {
 
   try {
     saving.value = true
-    const equipmentName = displayValue(equipment!)
+    const equipmentName = displayValue(equipment)
     const createPayload: CreateRateRequest = {
       sourceImportFclRateId: form.selectedImportRateId || null,
       agentId: agent!.id,
@@ -7546,9 +7577,9 @@ async function saveRate() {
       podId: pod?.id ?? null,
       podName: pod ? displayValue(pod) : null,
       podCode: pod?.code ?? null,
-      containerTypeId: equipment!.id,
+      containerTypeId: equipment?.id ?? '00000000-0000-0000-0000-000000000000',
       containerTypeName: equipmentName,
-      containerTypeCode: equipment!.code,
+      containerTypeCode: equipment?.code ?? '',
       incotermId: incoterm!.id,
       incotermName: displayValue(incoterm),
       incotermCode: incoterm!.code,
@@ -8975,12 +9006,12 @@ onMounted(async () => {
               <DhSelect
                 v-model="form.equipmentType"
                 data-required-field="equipmentType" :error="fieldError('equipmentType')"
-                :label="form.modality === 'Land' ? 'Tipo de furgón' : equipmentHasSizes ? 'Tipo de equipo' : 'Tipo de equipo'"
-                :placeholder="form.modality === 'Land' ? 'Seleccione furgón' : equipmentHasSizes ? 'Seleccione tipo' : 'Seleccione equipo'"
+                :label="form.modality === 'Air' ? 'Equipo aéreo (opcional)' : form.modality === 'Land' ? 'Tipo de furgón' : 'Tipo de equipo'"
+                :placeholder="form.modality === 'Air' ? '' : form.modality === 'Land' ? 'Seleccione furgón' : equipmentHasSizes ? 'Seleccione tipo' : 'Seleccione equipo'"
                 :disabled="equipmentHasSizes && !form.equipmentSize"
-                :options="equipmentTypeOptions"
+                :options="form.modality === 'Air' ? [{ value: '', label: 'Sin equipo' }, ...equipmentTypeOptions] : equipmentTypeOptions"
               />
-              <DhInput v-model.number="form.equipmentQuantity" data-required-field="equipmentQuantity" :error="fieldError('equipmentQuantity')" type="number" min="1" :label="form.modality === 'Land' ? 'Cantidad de unidades' : 'Cantidad de equipo'" />
+              <DhInput v-if="form.modality !== 'Air' || selectedEquipment" v-model.number="form.equipmentQuantity" data-required-field="equipmentQuantity" :error="fieldError('equipmentQuantity')" type="number" min="1" :label="form.modality === 'Land' ? 'Cantidad de unidades' : 'Cantidad de equipo'" />
             </div>
 
             <!-- Fila 4: Incoterm y fecha de carga lista. -->
@@ -9086,7 +9117,7 @@ onMounted(async () => {
                 label="Días de almacenaje fiscal" placeholder="Ingrese los días en almacén" />
               <p class="mt-2 text-xs text-[var(--dh-text-muted)]">
                 Ingrese los días de almacenamiento para calcular los costos y recargos asociados.
-                Estos días son independientes de los días libres de naviera.
+                {{ form.modality === 'Air' ? 'Días de almacenaje fiscal de la carga.' : 'Estos días son independientes de los días libres de naviera.' }}
               </p>
             </div>
           </div>
@@ -9580,13 +9611,13 @@ onMounted(async () => {
             <DhInput v-model.number="form.freightSale" type="number" min="0" step="0.01" label="Flete internacional · venta" />
               <p v-if="fieldError('freightSale')" class="mt-1 text-xs font-bold text-red-500">{{ fieldError('freightSale') }}</p>
             </div>
-            <DhInput v-if="form.modality !== 'Land' && shipmentModeForApi !== 'Lcl'" v-model.number="form.freeDays" type="number" min="0" label="Días libres" :disabled="number(selectedImportRate?.freeDays) > 0" />
-            <div v-else-if="form.modality !== 'Land'" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-3 py-2 text-sm font-bold text-[var(--dh-text-muted)]"><span class="block text-[10px] font-black uppercase tracking-[0.12em]">Días libres</span><span class="mt-1 block text-[var(--dh-text)]">No aplica para LCL</span></div>
+            <DhInput v-if="form.modality !== 'Air' && form.modality !== 'Land' && shipmentModeForApi !== 'Lcl'" v-model.number="form.freeDays" type="number" min="0" label="Días libres" :disabled="number(selectedImportRate?.freeDays) > 0" />
+            <div v-else-if="form.modality !== 'Air' && form.modality !== 'Land'" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-3 py-2 text-sm font-bold text-[var(--dh-text-muted)]"><span class="block text-[10px] font-black uppercase tracking-[0.12em]">Días libres</span><span class="mt-1 block text-[var(--dh-text)]">No aplica para LCL</span></div>
             <DhInput v-model.number="form.transitDays" type="number" min="0" label="Días de tránsito" />
           </div>
           <div v-if="form.modality !== 'Land'" class="mt-3 grid gap-4 md:grid-cols-2">
-            <DhInput v-model="form.carrierRoute" label="Ruta de la naviera" placeholder="Puertos de conexión o escalas de la naviera" />
-            <DhTextarea v-model="form.carrierComments" label="Comentarios de la naviera" placeholder="Observaciones, transbordos o condiciones de la naviera" :rows="3" />
+            <DhInput v-model="form.carrierRoute" :label="form.modality === 'Air' ? 'Ruta aérea / Aeropuertos de conexión' : 'Ruta de la naviera'" :placeholder="form.modality === 'Air' ? 'Ej. MIA → PTY → SJO' : 'Puertos de conexión o escalas de la naviera'" />
+            <DhTextarea v-model="form.carrierComments" :label="form.modality === 'Air' ? 'Observaciones del transporte aéreo' : 'Comentarios de la naviera'" :placeholder="form.modality === 'Air' ? undefined : 'Observaciones, transbordos o condiciones de la naviera'" :rows="3" />
           </div>
 
           <div class="crystal-route-summary grid gap-3 md:grid-cols-4">
@@ -9809,7 +9840,7 @@ onMounted(async () => {
                 <p class="text-sm font-black">Días de almacenaje fiscal</p>
                 <p class="mt-1 text-xs text-[var(--dh-text-muted)]">
                   Ingrese o ajuste los días para actualizar los cargos de almacenamiento.
-                  No son días libres de naviera.
+                  {{ form.modality === 'Air' ? 'Días de almacenaje fiscal de la carga.' : 'No son días libres de naviera.' }}
                 </p>
               </div>
               <DhInput v-model.number="form.storageDays" type="number" min="1" step="1"
@@ -10726,7 +10757,7 @@ onMounted(async () => {
             <div class="crystal-soft p-5">
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Vigencia y cambio</p>
               <p class="mt-3 text-sm font-bold">{{ formatDate(editingRate.validFrom) }} → {{ formatDate(editingRate.validTo) }}</p>
-              <p v-if="editingRate.shipmentMode !== 'Lcl'" class="mt-1 text-sm font-bold">Días libres: {{ editingRate.freeDays }}</p>
+              <p v-if="editingRate.shipmentMode !== 'Lcl' && form.modality !== 'Air'" class="mt-1 text-sm font-bold">Días libres: {{ editingRate.freeDays }}</p>
               <p class="mt-1 text-sm font-bold">Tránsito: {{ editingRate.transitTime || 'Por confirmar' }}</p>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">TC venta: {{ Number(editingRate.exchangeRateSale || editingRate.exchangeRateApplied || 0).toLocaleString('es-CR', { minimumFractionDigits: 2 }) }}</p>
             </div>
@@ -10797,7 +10828,7 @@ onMounted(async () => {
             <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Ruta, proveedor y servicios</p>
             <div class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <div><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">Ruta</span><p class="mt-1 font-bold">{{ editingRate.polName }} → {{ editingRate.poeName }}<span v-if="editingRate.podName"> → {{ editingRate.podName }}</span></p></div>
-              <div><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">Naviera / proveedor</span><p class="mt-1 font-bold">{{ editingRate.carrierName || 'Sin asignar' }}</p></div>
+              <div v-if="form.modality !== 'Air'"><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">Naviera / proveedor</span><p class="mt-1 font-bold">{{ editingRate.carrierName || 'Sin asignar' }}</p></div>
               <div><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">Agente</span><p class="mt-1 font-bold">{{ editingRate.agentName || 'Sin asignar' }}</p></div>
               <div><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">Equipo</span><p class="mt-1 font-bold">{{ editingRate.containerQuantity }} × {{ editingRate.containerTypeName }}</p></div>
             </div>

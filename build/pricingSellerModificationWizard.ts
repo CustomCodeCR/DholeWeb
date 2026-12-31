@@ -316,7 +316,7 @@ async function submitSellerModification() {
         supportDocuments: supportDocuments.value,
         sellerContext: {
           cargoReadyDate: form.loadDate,
-          portHandlingMode: withoutPod ? null : sellerPortHandlingMode.value || null,
+          portHandlingMode: withoutPod || form.modality === 'Air' ? null : sellerPortHandlingMode.value || null,
           // The same payload as a normal seller request: preserve each package,
           // normalized kilogram weights, saved input dimensions and stackability.
           consolidatedCargoLines: consolidatedCargoMode.value

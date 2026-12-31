@@ -1244,7 +1244,7 @@ onMounted(async () => {
                   :variant="marginTone(Number(row.marginPercentage || 0))"
                 />
               </div>
-              <p class="mt-2 text-[11px] font-bold text-[var(--dh-text-soft)]">{{ row.freeDays }} días libres</p>
+              <p v-if="row.shipmentMode !== 'Air' && row.shipmentMode !== 'AirConsol'" class="mt-2 text-[11px] font-bold text-[var(--dh-text-soft)]">{{ row.freeDays }} días libres</p>
             </div>
 
             <div class="mt-3 grid grid-flow-col auto-cols-[2.75rem] justify-center gap-2 border-t border-[var(--dh-border)] pt-2.5" @click.stop>
@@ -1340,7 +1340,7 @@ onMounted(async () => {
             <template #cell-validity="{ row }">
               <p class="whitespace-nowrap font-bold">{{ formatDate(row.validFrom) }}</p>
               <p class="whitespace-nowrap text-xs text-[var(--dh-text-muted)]">hasta {{ formatDate(row.validTo) }}</p>
-              <p class="whitespace-nowrap text-xs">{{ row.freeDays }} días libres</p>
+              <p v-if="row.shipmentMode !== 'Air' && row.shipmentMode !== 'AirConsol'" class="whitespace-nowrap text-xs">{{ row.freeDays }} días libres</p>
             </template>
             <template #cell-status="{ row }">
               <DhBadge :label="rowStatusLabel(row)" :variant="rowStatusTone(row)" />
