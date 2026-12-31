@@ -164,7 +164,7 @@ function patchWizard(source: string): string {
     code = replaceRequired(
       code,
       '  hint: pricingStepHints[index] ?? \'\',',
-      '  hint: pricingStepHints[(visibleWizardSteps.value[index] ?? index + 1) - 1] ?? \'\',',
+      '  hint: form.modality === \'Air\' && (visibleWizardSteps.value[index] ?? index + 1) === 6 ? \'Agente y flete aéreo\' : pricingStepHints[(visibleWizardSteps.value[index] ?? index + 1) - 1] ?? \'\',',
       'shared wizard step hint',
     )
   } else {
@@ -389,7 +389,7 @@ function patchWizard(source: string): string {
   // No international-freight metadata should survive in a customs-only quote.
   code = code.replace(
     "freeDays: (form.modality === 'Land' || shipmentModeForApi.value === 'Lcl') ? 0 : number(form.freeDays),",
-    "freeDays: (!hasInternationalTransportService.value || form.modality === 'Land' || shipmentModeForApi.value === 'Lcl') ? 0 : number(form.freeDays),",
+    "freeDays: (!hasInternationalTransportService.value || form.modality === 'Air' || form.modality === 'Land' || shipmentModeForApi.value === 'Lcl') ? 0 : number(form.freeDays),",
   )
   code = replaceRequired(
     code,

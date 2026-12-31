@@ -117,7 +117,7 @@ const miamiWeightUnitOptions = [
     code,
     `const cargoVolumeUnit = computed(() => isUnitedStatesPol.value ? 'CFT' : 'CBM')`,
     `const isAirLcl = computed(() =>
-  form.modality === 'Air' && shipmentModeForApi.value === 'Lcl',
+  form.modality === 'Air',
 )
 
 const isMiamiLcl = computed(() => {

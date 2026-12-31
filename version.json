@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.47.47",
-  "ecosystemVersion": "7.47.47",
-  "releaseId": "DH-20261231-DOCUMENT-MANAGEMENT-P0-74747",
+  "version": "7.47.48",
+  "ecosystemVersion": "7.47.48",
+  "releaseId": "DH-20261231-PRICING-AIR-P0-74748",
   "releaseStatus": "candidate-ci-production-pending",
-  "businessReleaseId": "DH-20261231-DOCUMENT-MANAGEMENT-P0-74747"
+  "businessReleaseId": "DH-20261231-PRICING-AIR-P0-74748"
 }

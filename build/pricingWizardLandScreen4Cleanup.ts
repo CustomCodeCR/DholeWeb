@@ -80,12 +80,13 @@ function patchWizard(source: string) {
   () => [form.modality, form.destinationId] as const,
   ([modality]) => {
     const multimodalViaPanama = isMultimodalViaPanama(selectedDestination.value)
-    if (modality !== 'Land' && !multimodalViaPanama) return
+    if (modality !== 'Land' && modality !== 'Air' && !multimodalViaPanama) return
 
     form.merchantHaulage = false
     form.carrierHaulage = false
     form.portHandlingMode = ''
     sellerPortHandlingMode.value = ''
+    if (modality === 'Air') requestedPortHandlingMode.value = ''
     syncHaulageOptionalLines()
   },
   { immediate: true },
