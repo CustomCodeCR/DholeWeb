@@ -10,7 +10,8 @@ const origin = { id: 'document-1', documentTypeCode: 'HBL', ownerStageId: 'stage
   createdAtUtc: version.uploadedAtUtc, versions: [version] }
 const transit = { ...origin, id: 'document-2', ownerStageId: 'stage-transit',
   departmentCode: 'TRANSITO', versions: [{ ...version, id: 'version-2', storageFileId: 'file-2' }] }
-const response = { caseId: 'case-1', enabled: true, items: [origin, transit] }
+const response = { caseId: 'case-1', enabled: true, items: [origin, transit],
+  documentCatalog: [{ code: 'HBL', versioned: true }, { code: 'COMMERCIAL_INVOICE', versioned: false }] }
 
 test('both tabs reuse the identical document and Storage reference', () => {
   const all = operationalDocumentRows(response, 'case-1')
@@ -130,7 +131,7 @@ test('explicit current version, cross-department provenance, user name and autho
   assert.equal(newer.documentNumber,'HBL-1')
   const [row, old] = unifiedDocumentRows([newer,older],[],code=>code)
   assert.equal(row.uploadedBy,'Operador autorizado')
-  assert.equal(old.uploadedBy,'No registrado')
+  assert.equal(old.uploadedBy,'operator-1')
 })
 
 test('registry shows server-selected version and independent unlimited documents', () => {
@@ -168,4 +169,17 @@ test('legacy families share the current version across owner regeneration, with 
   assert.equal(filterDocumentRegistry(registry, 'ALL', 'reserva original', rows).length, 1)
   assert.deepEqual(currentDocumentRegistryRows(snapshot, 'case-1', rows.filter(row => row.id !== 'new-version')).map(row => row.id),
     ['version-1', 'version-2'])
+})
+
+test('unlimited historical files remain separate and never include deleted revisions', () => {
+  const historical = { ...version, id: 'historic', storageFileId: 'historic-file', comment: 'Sólo esta imagen' }
+  const deleted = { ...historical, id: 'deleted', removedAtUtc: version.uploadedAtUtc }
+  const snapshot = { ...response, items: [{ ...origin, documentTypeCode: 'IMAGES', versions: [version, historical, deleted] }],
+    documentCatalog: [{ code: 'IMAGES', versioned: false }] }
+  const projected = operationalDocumentRows(snapshot, 'case-1')
+  const rows = currentDocumentRegistryRows(snapshot, 'case-1', projected)
+  assert.deepEqual(rows.map(row => row.id), ['version-1', 'historic'])
+  assert.ok(rows.every(row => !row.versioned))
+  const registry = unifiedDocumentRows(rows, [], () => 'Imágenes')
+  assert.deepEqual(filterDocumentRegistry(registry, 'ALL', 'sólo esta imagen', projected).map(row => row.id), ['operational:historic'])
 })
