@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref, toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { createUuid } from '@/core/utils/id'
 import { i18n } from '@/core/i18n'
@@ -92,7 +92,7 @@ export const useToastStore = defineStore('toast', () => {
 
   function same(item: ToastItem, input: ToastInput) {
     return item.type === input.type && item.title === input.title && item.message === input.message
-      && item.traceId === input.traceId && item.action === input.action
+      && item.traceId === input.traceId && toRaw(item.action) === toRaw(input.action)
   }
 
   function show(input: ToastInput) {

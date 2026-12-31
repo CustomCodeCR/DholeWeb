@@ -98,7 +98,10 @@ test('contextual actions allow extra reading time and run only once', async () =
   const pinia = createPinia()
   const toast = useToastStore(pinia)
   let opened = 0
-  toast.show({ type: 'success', title: 'Apertura creada', action: { label: 'Abrir expediente', run: () => { opened++ } } })
+  const action = { label: 'Abrir expediente', run: () => { opened++ } }
+  const id = toast.show({ type: 'success', title: 'Apertura creada', action })
+  assert.equal(toast.show({ type: 'success', title: 'Apertura creada', action }), id)
+  assert.equal(toast.items.length, 1)
   const [item] = toast.items
   assert.equal(item.duration, 15_000)
   await Promise.all([toast.runAction(item), toast.runAction(item)])
@@ -122,6 +125,9 @@ test('normalizes statuses, known blockers and diagnostic IDs without rendering r
   assert.match(normalizeToastError(new DOMException(raw, 'TimeoutError')).message, /tardó/)
   assert.match(normalizeToastError(new ApiError(raw, '/test', 'PATCH', 409, 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED', { field: 'pol' })).message, /Rectificar POL/)
   assert.equal(normalizeToastError(new Error(raw), raw).traceId, undefined)
+  for (const internal of ['Respuesta inesperada: <html>detalle</html>', 'Respuesta: {"detail":"falla interna"}']) {
+    assert.notEqual(normalizeToastError(new Error(internal), internal).message, internal)
+  }
   await assert.rejects(handleApiResponse(new Response(raw, { status: 502, headers: { 'x-trace-id': traceId } }), '/test', 'GET'), error => normalizeToastError(error).traceId === traceId)
   i18n.global.locale.value = 'en'
   assert.match(normalizeToastError(new ApiError(raw, '/test', 'PATCH', 409)).message, /Another user/)

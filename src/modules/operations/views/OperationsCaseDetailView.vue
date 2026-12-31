@@ -983,8 +983,14 @@ function saveAttachments() {
   }, () => { attachmentTarget.value = null; queuedFiles.value = [] })
 }
 async function downloadNoteAttachment(note: CollaborationNote, attachment: CollaborationAttachment) {
-  try { await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName) }
-  catch { collaborationError.value = 'No se pudo descargar el documento privado autorizado.' }
+  try {
+    await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName)
+    toast.success(toastText('actions.documentDownload'))
+  } catch (cause) {
+    const title = toastText('actions.documentDownloadFailed')
+    collaborationError.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
+  }
 }
 function openInstruction(instruction?: CollaborationInstruction) {
   instructionEditTarget.value = instruction || null
@@ -1533,6 +1539,8 @@ async function saveSelectedCostChecks() {
   let version = detail.version, saved = 0, failure = ''
   checkBusy.value = true; costBatchBusy.value = true; costBatchRealtimePending = false
   costBatchError.value = ''; checkMessage.value = ''
+  const progress = toast.loading(toastText('actions.costChecksSaving'))
+  let traceId: string | undefined
   try {
     for (const lineId of ids) {
       if (!active() || sequence !== initialSequence || record.value?.version !== detail.version ||
@@ -1551,18 +1559,27 @@ async function saveSelectedCostChecks() {
       version = result.version
     }
   } catch (cause) {
-    failure = cause instanceof Error ? cause.message : 'No se pudieron guardar todas las coincidencias.'
+    const details = normalizeToastError(cause, toastText('actions.costChecksFailed'))
+    failure = details.message
+    traceId = details.traceId
   } finally {
     try {
       if (active()) {
         selectedMatchIds.value = selectedMatchIds.value.filter(id => !savedIds.has(id))
         await finishCostMutation(failure ? [] : [...savedIds], version)
         if (active()) {
-          if (failure) costBatchError.value = saved + ' de ' + ids.length + ' coincidencias guardadas. ' + failure + ' Revisa los pendientes antes de reintentar.'
-          else toast.success(saved + ' coincidencias guardadas')
+          const summary = toastText('actions.costChecksSummary', { saved, total: ids.length })
+          if (failure) costBatchError.value = summary + ' ' + failure
+          toast.update(progress, {
+            type: failure ? (saved ? 'warning' : 'error') : 'success',
+            title: toastText(failure ? 'actions.costChecksFailed' : 'actions.costChecksSaved'),
+            message: failure ? costBatchError.value : summary,
+            traceId,
+          })
         }
       }
     } finally {
+      if (!active()) toast.dismiss(progress)
       costBatchBusy.value = false; checkBusy.value = false; costBatchRealtimePending = false
     }
   }
@@ -4043,9 +4060,16 @@ async function completeLegacyDestination(section:DestinationCommonSection) {
   try {
     await operationsApi.completeLegacyDestination(snapshot.caseId,section.scope.stageId,{expectedCaseVersion:snapshot.caseVersion,expectedStageVersion:section.stageVersion})
     if(caseId.value!==snapshot.caseId||auth.userId!==actor) return
+    toast.success(toastText('actions.destinationCompleted'))
     await load(true)
     message.value='Destino completado. Resultados transferidos al flujo operativo.'
-  } catch {if(caseId.value===snapshot.caseId&&auth.userId===actor) commonSaveError.value='No se pudo completar Destino. Verifica las evidencias y la asignación.'}
+  } catch (cause) {
+    if (caseId.value === snapshot.caseId && auth.userId === actor) {
+      const title = toastText('actions.destinationCompleteFailed')
+      commonSaveError.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
+    }
+  }
   finally {commonSaveBusy.value=false}
 }
 function destinationCommonForLeg(legId:string) { return destinationCommonRows.value.find(row=>row.scope.legId===legId) }
@@ -5735,10 +5759,15 @@ async function removeCaseDocument() {
       await operationsApi.reviewCaseDocument(id, target.id, { expectedVersion: version, decision: 'REMOVED', reason: documentRemovalReason.value.trim() || 'Eliminación confirmada por el usuario' })
       if (id !== caseId.value || actor !== auth.userId) return
       openingRemovalTarget.value = null
+      toast.success(toastText('actions.openingReferenceRemoved'))
       await refreshDocumentProjection()
       if (!originEditing.value && !documentationEditing.value && !editing.value) await load(true)
-    } catch {
-      if (id === caseId.value && actor === auth.userId) protectedDownloadError.value = 'No se pudo retirar la referencia de Aperturas.'
+    } catch (cause) {
+      if (id === caseId.value && actor === auth.userId) {
+        const title = toastText('actions.openingReferenceRemoveFailed')
+        protectedDownloadError.value = normalizeToastError(cause, title).message
+        toast.backendError(cause, undefined, title)
+      }
     } finally { documentRemovalBusy.value = false }
     return
   }
@@ -5752,11 +5781,16 @@ async function removeCaseDocument() {
       await operationsApi.removeCaseDocumentVersion(id, row.documentId, row.id, { expectedVersion: row.documentVersion, reason })
     else await operationsApi.reviewCaseDocument(id, row.documentId, { expectedVersion: row.documentVersion, decision: 'REMOVED', reason })
     if (caseId.value !== id || auth.userId !== actor) return
+    toast.success(toastText(documentRemovalMode.value === 'version' ? 'actions.documentVersionRemoved' : 'actions.documentRemoved'))
     documentRemovalTarget.value = null
     await refreshDocumentProjection(true)
     if (documentHistoryTarget.value && !documentHistoryVersions.value.length) documentHistoryTarget.value = null
-  } catch {
-    if (caseId.value === id && auth.userId === actor) protectedDownloadError.value = 'No se pudo retirar el documento. Actualice el expediente y confirme los permisos.'
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) {
+      const title = toastText('actions.documentRemoveFailed')
+      protectedDownloadError.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
+    }
   } finally { documentRemovalBusy.value = false }
 }
 let documentProjectionSequence = 0
@@ -6381,9 +6415,17 @@ async function saveReviewCargo() {
   documentationSaving.value = true
   try {
     await operationsApi.saveCargoDetail(id, { ...draft, stage })
-    if (caseId.value === id) { resetCargoDraft(); await load(true) }
+    if (caseId.value === id) {
+      toast.success(toastText('actions.cargoSaved'))
+      resetCargoDraft()
+      await load(true)
+    }
   } catch (cause) {
-    if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la carga.'
+    if (caseId.value === id) {
+      const title = toastText('actions.cargoSaveFailed')
+      error.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
+    }
   } finally { documentationSaving.value = false }
 }
 async function requestCommercialReview() {

@@ -11,7 +11,7 @@ import {
   type TestAgentEndpointCaptureResponse,
 } from '@/core/interfaces/agent'
 import { AgentService } from '@/core/services/agentService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 
 const props = defineProps<{
   profileId: string
@@ -145,9 +145,13 @@ async function testRule() {
       url: testForm.url.trim(),
       contentType: testForm.contentType.trim() || null,
     })
+    toastStore.show({
+      type: testResult.value.matches ? 'success' : 'info',
+      title: toastText(testResult.value.matches ? 'actions.agentRuleMatched' : 'actions.agentRuleNoMatch'),
+    })
   } catch (error) {
     testResult.value = null
-    toastStore.backendError(error, 'No se pudo probar la regla.')
+    toastStore.backendError(error, undefined, toastText('actions.agentRuleTestFailed'))
   } finally {
     testing.value = false
   }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -167,6 +169,8 @@ function categoryLabel(type: string, code: string): string {
 function openCategoryEditor() {
   void router.push({ path: '/crm/accounts/' + encodeURIComponent(props.accountId), query: { edit: '1' } })
 }
+const toast = useToastStore()
+
 async function loadCosts() {
   if (!canReadPricingConcepts.value) {
     costMessage.value = 'Los tipos de rubro son los de Pricing. Para elegir conceptos ya configurados se requiere permiso de consulta de costos de Pricing.'
@@ -216,8 +220,9 @@ async function saveSettings() {
       notes: settingsNotes.value.trim() || null,
     })
     await reload()
-    success.value = 'Condiciones comerciales guardadas.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmBenefitsTermsSaved')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmBenefitsTermsFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmBenefitsTermsFailed')) }
   finally { saving.value = false }
 }
 function beginCreate() {
@@ -342,8 +347,9 @@ async function saveRate() {
     editorOpen.value = false
     await reload()
     tab.value = draft.modality
-    success.value = editingId.value ? 'Beneficio actualizado.' : 'Beneficio registrado.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmBenefitsRateSaved')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmBenefitsRateFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmBenefitsRateFailed')) }
   finally { saving.value = false }
 }
 async function setActive(rate: Rate, active: boolean) {
@@ -370,8 +376,9 @@ async function setActive(rate: Rate, active: boolean) {
     })
     if (editorOpen.value && editingId.value === rate.id) editorOpen.value = false
     await reload()
-    success.value = active ? 'Beneficio reactivado.' : 'Beneficio desactivado, sin borrar su historial.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmBenefitsStateSaved')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmBenefitsStateFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmBenefitsStateFailed')) }
   finally { saving.value = false }
 }
 function displayValue(rate: Rate): string {

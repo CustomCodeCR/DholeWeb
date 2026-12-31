@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, reactive, ref, watch } from 'vue'
 import { Building2, ContactRound, CreditCard, FileCheck2, MapPin, Save, ShieldCheck, UserRound, Wallet, X } from 'lucide-vue-next'
 import { DhInput, DhSelect, DhSwitch, DhTextarea } from '@/shared/components/atoms'
@@ -199,6 +201,8 @@ function beginAddressEdit(address: CrmRow) {
   accountAddressAutosave.begin()
   relatedError.value = ''
 }
+const toast = useToastStore()
+
 async function saveContact() {
   const previous = relatedContacts.value.find(c => String(c.id) === editingContactId.value)
   if ((!previous && !creatingContact.value) || relationSaving.value ||
@@ -236,8 +240,9 @@ async function saveContact() {
     editingContactId.value = ''
     creatingContact.value = false
     relatedSuccess.value = previous ? 'Contacto actualizado.' : 'Contacto creado y vinculado a esta cuenta.'
+    toast.success(toastText('actions.crmAccountContactSaved'))
     emit('saved')
-  } catch (cause) { relatedError.value = crmError(cause) }
+  } catch (cause) { relatedError.value = normalizeToastError(cause, toastText('actions.crmAccountContactFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmAccountContactFailed')) }
   finally { relationSaving.value = false }
 }
 async function saveAddress() {
@@ -261,8 +266,9 @@ async function saveAddress() {
     editingAddressId.value = ''
     creatingAddress.value = false
     relatedSuccess.value = previous ? 'Dirección actualizada.' : 'Dirección registrada.'
+    toast.success(toastText('actions.crmAccountAddressSaved'))
     emit('saved')
-  } catch (cause) { relatedError.value = crmError(cause) }
+  } catch (cause) { relatedError.value = normalizeToastError(cause, toastText('actions.crmAccountAddressFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmAccountAddressFailed')) }
   finally { relationSaving.value = false }
 }
 const loadedProfile = ref(false)
@@ -401,12 +407,15 @@ async function save() {
         { ...profileDraft, expectedVersion: profileVersion.value }, crmUuid())
       businessSnapshot.value = JSON.stringify(profileDraft)
     }
+    toast.success(toastText('actions.crmAccountSaved'))
     accountAutosave.commit()
     emit('dirty-change', false)
     emit('saved')
     emit('close')
   } catch (cause) {
-    error.value = crmError(cause) + (identityCommitted
+    const title = toastText('actions.crmAccountSaveFailed')
+    toast.backendError(cause, undefined, title)
+    error.value = normalizeToastError(cause, title).message + (identityCommitted
       ? ' Los datos generales sí se guardaron. Actualizá la ficha antes de volver a intentar.'
       : '')
   } finally { saving.value = false }

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { DhButton, DhInput, DhPasswordInput, DhMultiSelect, DhSwitch } from '@/shared/components/atoms'
 import { useDrawerStore } from '@/core/stores/drawerStore'
 import { useModalStore } from '@/core/stores/modalStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { SYSTEM_OPTIONS } from '@/core/auth/systems'
@@ -193,11 +193,11 @@ async function save() {
       }
     }
 
-    toastStore.success('Guardado', 'Usuario guardado correctamente.')
+    toastStore.success(toastText('actions.userSaved'))
     await props.onSaved?.()
     drawerStore.close()
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo guardar el usuario.')
+    toastStore.backendError(error, undefined, toastText('actions.userSaveFailed'))
   } finally {
     loading.value = false
   }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useToastStore, toastText } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -469,6 +470,7 @@ async function runApiTest() {
   }
   const started = performance.now()
   testRunning.value = true
+  const progress = toast.loading(toastText('actions.thirdPartyTesting'))
   try {
     const response = await fetch(url.toString(), request)
     const content = await response.text()
@@ -477,12 +479,26 @@ async function runApiTest() {
       try { formatted = JSON.stringify(JSON.parse(content), null, 2) }
       catch { /* A non-JSON upstream response is displayed as text. */ }
     }
-    if (!can(S.edit)) return
+    if (!can(S.edit)) { toast.dismiss(progress); return }
     testResult.value = { status: response.status, durationMs: Math.round(performance.now() - started), ok: response.ok }
-    testResponse.value = formatted
-  } catch (e) {
-    testError.value = (e instanceof Error ? e.message : 'No se pudo probar la API.') +
-      ' Revisá la conexión a API Gateway y las reglas CORS.'
+    if (!response.ok) {
+      const title = toastText('actions.thirdPartyTestFailed')
+      const cause = new ApiError(title, draft.value.target, method.value, response.status)
+      const details = normalizeToastError(cause, title)
+      testError.value = details.message
+      toast.update(progress, { type: 'error', title, ...details })
+    } else {
+      testResponse.value = formatted
+      toast.update(progress, response.status === 202
+        ? { type: 'info', title: toastText('actions.thirdPartyTestAccepted') }
+        : { type: 'success', title: toastText('actions.thirdPartyTestSucceeded') })
+    }
+  } catch (cause) {
+    if (!can(S.edit)) { toast.dismiss(progress); return }
+    const title = toastText('actions.thirdPartyTestFailed')
+    const details = normalizeToastError(cause, toastText('actions.thirdPartyTestConnection'))
+    testError.value = details.message
+    toast.update(progress, { type: 'error', title, ...details })
   } finally {
     testRunning.value = false
     mutationConfirmed.value = false
@@ -715,7 +731,12 @@ async function registerManualRoute() {
     if (!can(S.resolve)) return
     if (!catalog.value.some(t => t.code === target.code)) catalog.value.push(target)
     chooseTarget(target)
-  } catch (e) { error.value = e instanceof Error ? e.message : 'No se pudo validar la ruta.' }
+    toast.success(toastText('actions.thirdPartyRouteValidated'))
+  } catch (cause) {
+    const title = toastText('actions.thirdPartyRouteFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
+  }
 }
 function addDynamicField(section: 'input' | 'output') {
   if (!draft.value.target.startsWith('route.')) return

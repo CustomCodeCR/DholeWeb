@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -128,6 +130,8 @@ function refreshQuotesAfterLink() {
   void loadQuotedRoutes()
 }
 const quoteLink = (id: unknown) => '/pricing/rates?rateId=' + encodeURIComponent(String(id || ''))
+
+const toast = useToastStore()
 
 async function loadAnalyses() {
   const generation = ++analysisGeneration
@@ -272,8 +276,9 @@ async function createAnalysis() {
     newMarket.value = ''; newObservations.value = ''; newVolume.value = ''
     await loadAnalyses()
     analysisAutosave.begin()
-    success.value = 'Análisis comercial agregado al prospecto.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmLeadAnalysisCreated')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmLeadAnalysisFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmLeadAnalysisFailed')) }
   finally { busy.value = false }
 }
 async function addRoute() {
@@ -298,8 +303,9 @@ async function addRoute() {
       originCountryCode: '', destinationCountryCode: '', frequencyPerMonth: '', notes: '' })
     await loadRoutes(selectedAnalysisId.value)
     routeAutosave.begin()
-    success.value = 'Ruta vinculada al análisis comercial.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmLeadRouteLinked')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmLeadRouteFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmLeadRouteFailed')) }
   finally { busy.value = false }
 }
 async function createOpportunity() {
@@ -318,8 +324,9 @@ async function createOpportunity() {
     opportunityTitle.value = ''
     await loadOpportunities()
     opportunityAutosave.begin()
-    success.value = 'Oportunidad creada para vincular cotizaciones.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmLeadOpportunityCreated')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmLeadOpportunityFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmLeadOpportunityFailed')) }
   finally { busy.value = false }
 }
 async function linkQuote() {
@@ -340,8 +347,9 @@ async function linkQuote() {
     quotePage.value = 1
     refreshQuotesAfterLink()
     quoteAutosave.begin()
-    success.value = 'Cotización vinculada a la oportunidad de este prospecto.'
-  } catch (cause) { error.value = crmError(cause) }
+    success.value = toastText('actions.crmLeadQuoteLinked')
+    toast.success(success.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmLeadQuoteLinkFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmLeadQuoteLinkFailed')) }
   finally { busy.value = false }
 }
 function quotePageChange(delta: number) {

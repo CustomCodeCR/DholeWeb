@@ -205,10 +205,15 @@ async function testCarrier() {
   try {
     const next = await fetchClient<CarrierProbe>(carrierRoot.value + '/test', { method: 'POST',
       body: { operation: selectedOperation.value, receipt: receipt.value.trim().toUpperCase(), delivery: delivery.value.trim().toUpperCase(), port: port.value.trim().toUpperCase() } })
-    if (!disposed && canTestCarrier.value && id === probeSequence) probe.value = next
+    if (!disposed && canTestCarrier.value && id === probeSequence) {
+      probe.value = next
+      if (next.connected) toast.success(tr('Prueba de conexión con la naviera completada', 'Carrier connection test completed'))
+      else toast.warning(tr('La naviera no confirmó la conexión', 'The carrier did not confirm the connection'))
+    }
   } catch (error) {
     if (!disposed && canTestCarrier.value && id === probeSequence) {
       probeError.value = true
+      toast.backendError(error, undefined, tr('No se pudo probar la conexión con la naviera', 'Could not test the carrier connection'))
       if (error instanceof ApiError) {
         const code = error.code && /^(?:CARRIER_|INVALID_CARRIER_)[A-Z_]+$/.test(error.code) ? error.code : ''
         const data = error.data as { carrierStatus?: unknown } | null

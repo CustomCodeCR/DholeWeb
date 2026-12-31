@@ -5,7 +5,7 @@ export function safeFeedbackText(value: unknown): string | undefined {
   if (typeof value !== 'string') return
   const message = value.trim()
   if (!message || /^(?:null|undefined|error|success|ok|something went wrong|operation completed)\.?$/i.test(message)) return
-  const technicalBody = /^[<{\[]|\bHTTP\s+[45]\d\d\b|\bstack trace\b|\n\s+at\s|\b\w+(?:\.\w+)+Exception\b/i
+  const technicalBody = /^[<{\[]|<\/?[a-z][\w-]*(?:\s[^>]*|\/?)>|\{\s*"[^"]+"\s*:|\bHTTP\s+[45]\d\d\b|\bstack\s*trace\b|\n\s+at\s|\b\w+(?:\.\w+)+Exception\b/i
   const secret = /\b(?:Bearer\s+[\w.-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?:password|contraseña|api[_ -]?key|(?:access|refresh)[_ -]?token|client[_ -]?secret|authorization)\s*[:=])/i
   if (technicalBody.test(message) || secret.test(message) || /^[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}$/.test(message)) return
   return message.slice(0, 600)

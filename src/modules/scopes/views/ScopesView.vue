@@ -10,15 +10,17 @@ import { ScopesService } from '@/core/services/scopesService'
 import type { ScopeSelectDto } from '@/core/interfaces/scopes'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { useViewShortcuts } from '@/core/composables/useViewShortcuts'
 
 const { t } = useI18n()
 const route = useRoute()
-const toastStore = useToastStore()
+
 const authStore = useAuthStore()
 const canView = computed(() => authStore.hasScope(AUTH_SCOPES.scopes.view))
 const loading = ref(false)
+const loadError = ref('')
 const search = ref(typeof route.query.search === 'string' ? route.query.search : '')
 const page = ref(1)
 const pageSize = ref(25)
@@ -36,13 +38,14 @@ const filteredScopes = computed(() => {
 })
 
 async function loadScopes() {
+  loadError.value = ''
   if (!canView.value) { scopes.value = []; return }
   try {
     loading.value = true
     const result = await ScopesService.select()
     scopes.value = canView.value ? result : []
   } catch (error) {
-    toastStore.backendError(error, 'No se pudieron cargar los permisos.')
+    if (canView.value) loadError.value = normalizeToastError(error, toastText('actions.scopesLoadFailed')).message
   } finally {
     loading.value = false
   }
@@ -73,6 +76,7 @@ onMounted(loadScopes)
       />
 
       <div class="mt-5">
+        <p v-if="loadError" role="alert" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ loadError }}</p>
         <DhDataTable :columns="columns" :rows="filteredScopes" :loading="loading" :empty-text="t('scopes.empty')">
           <template #cell-code="{ value }"><DhBadge :label="String(value)" variant="primary" /></template>
         </DhDataTable>

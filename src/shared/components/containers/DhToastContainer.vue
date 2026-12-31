@@ -90,6 +90,8 @@ onBeforeUnmount(() => toastStore.clear())
   width: min(24rem, calc(100% - 2rem));
   display: grid;
   gap: .5rem;
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
   pointer-events: none;
 }
 
@@ -171,6 +173,14 @@ onBeforeUnmount(() => toastStore.clear())
     inset-block-start: max(.5rem, env(safe-area-inset-top));
     inset-inline: max(.5rem, env(safe-area-inset-left)) max(.5rem, env(safe-area-inset-right));
     width: auto;
+  }
+}
+
+@media (max-height: 32rem) {
+  .dh-toast-stack {
+    inset-inline-start: auto;
+    width: min(23rem, calc(100% - 1rem));
+    max-block-size: 40dvh;
   }
 }
 
