@@ -58,16 +58,19 @@ test('automatic opening requires only one approval and sends to Origin', () => {
   assert.match(dashboard, /Math\.min\(1, row\.approvedReviews\) \+ ' \/ 1'/)
 })
 
-test('commercial snapshot cost metadata and terms use shared controls and finance permission', () => {
+test('commercial snapshot cost metadata and terms use shared controls and the QUO financial permission', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  const costTable = detail.slice(detail.indexOf('title="Costos de la QUO"'), detail.indexOf('title="Condiciones de la QUO aceptada"'))
+  const costTable = detail.slice(detail.indexOf('title="Costos de la QUO"'), detail.indexOf('data-operational-workspace'))
   assert.match(costTable, /#cell-unitCost/)
   assert.match(costTable, /chargeBasisLabel\(row\.chargeBasis\)/)
   assert.match(costTable, /row\.quantity/)
   assert.match(costTable, /amountLabel\(row\.unitCost\)/)
   assert.match(detail, /key: 'costDetailType'/)
-  assert.match(detail, /auth\.hasScope\('operations\.finance\.manage'\) && commercialConditions/)
-  assert.match(detail, /commercialConditions\.value = null/)
+  assert.match(detail, /auth\.hasScope\(OPERATIONS_SCOPES\.quote\.viewFinancialDetail\)/)
+  const financial = read('src/modules/operations/components/OperationsQuoteFinancialDetail.vue')
+  assert.match(financial, /title="Condiciones de la QUO aceptada"/)
+  assert.match(financial, /detail\.value = undefined/)
+  assert.match(financial, /detail\.value\?\.conditions/)
 })
 
 

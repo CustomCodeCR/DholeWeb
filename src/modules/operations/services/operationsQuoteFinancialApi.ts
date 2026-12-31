@@ -1,4 +1,5 @@
 import { fetchClient } from '@/core/api/fetchConfig'
+import type { OperationsCommercialConditions } from './operationsApi'
 
 export interface QuoteFinancialAmounts {
   currency: string
@@ -32,6 +33,7 @@ export interface QuoteFinancialDetail {
   rateCode: string
   exchangeRate: number | null
   marginPercentage: number
+  conditions?: OperationsCommercialConditions
   summary: QuoteFinancialAmounts
   currencies: QuoteFinancialAmounts[]
   categories: { category: string; lines: QuoteFinancialLine[]; totals: QuoteFinancialAmounts[] }[]

@@ -1,3 +1,7 @@
+## [7.47.51] - 2026-12-31
+
+- Habilita el detalle financiero de QUO con el nuevo permiso y distingue los errores de consulta.
+
 ## [7.47.50] - 2026-12-31
 
 - Coordina la versión de Web con la validación de staging del versionado documental.
