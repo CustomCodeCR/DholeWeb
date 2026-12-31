@@ -1,6 +1,17 @@
 {
   "toast": {
     "actions": {
+      "crmInviteesSaved": "Calendar invitees saved",
+      "crmInviteesSaveFailed": "Could not save the calendar invitees",
+      "crmCalendarSaved": "Entry saved in the sales calendar",
+      "crmCalendarSaveFailed": "Could not save the full calendar entry",
+      "crmCalendarMoveFailed": "Could not reschedule the activity",
+      "crmContractDocumentAttached": "Signed document attached to the contract",
+      "crmContractAttachmentFailed": "Could not attach the signed document",
+      "crmContractSaving": "Saving the credit contract…",
+      "crmContractSaved": "Credit contract saved",
+      "crmContractPartiallySaved": "Contract saved with a pending document",
+      "crmContractSaveFailed": "Could not save the credit contract",
       "dashboardSlaExport": "Response time report download started",
       "dashboardSlaExportFailed": "Could not export the response time report",
       "dashboardPendingExport": "Pending rates report download started",

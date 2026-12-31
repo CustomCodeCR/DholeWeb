@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeToastError } from '@/core/api/toastError'
 import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useResourceRealtime } from '@/core/realtime/useResourceRealtime'
@@ -1159,8 +1160,11 @@ async function attachExistingContract(item: CrmRow, file: File | null) {
     await uploadSignedContract(String(item.id), file)
     contractFiles.value[String(item.id)] = null
     await loadRelation()
-    documentStatus.value = 'Documento firmado adjuntado correctamente al contrato.'
-  } catch (cause) { error.value = crmError(cause) }
+    documentStatus.value = toastText('actions.crmContractDocumentAttached')
+    toast.success(documentStatus.value)
+  } catch (cause) { const title = toastText('actions.crmContractAttachmentFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title) }
   finally { documentBusy.value = false }
 }
 async function downloadSignedContract(fileId: string) {
@@ -1171,7 +1175,10 @@ async function downloadSignedContract(fileId: string) {
       id: stored.id, fileName: stored.originalFileName,
       contentType: stored.contentType, extension: stored.extension,
     })
-  } catch (cause) { error.value = crmError(cause) }
+    toast.success(toastText('actions.documentDownload'))
+  } catch (cause) { const title = toastText('actions.documentDownloadFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title) }
 }
 async function createContract() {
   if (!can('crm.contract.manage') || saving.value) return
@@ -1193,6 +1200,7 @@ async function createContract() {
     return
   }
   saving.value = true; error.value = ''; success.value = ''
+  const progress = toast.loading(toastText('actions.crmContractSaving'))
   try {
     // Never create a second contract if the first creation succeeded but
     // the separate Storage upload / signed-document association failed.
@@ -1213,10 +1221,15 @@ async function createContract() {
     contractCreateKey.value = crmUuid()
     showRelationForm.value = false
     await loadRelation()
+    toast.update(progress, { type: 'success', title: toastText('actions.crmContractSaved') })
     success.value = 'Contrato creado correctamente' + (hasSignedFile ? ' con su documento firmado.' : '.') 
   } catch (cause) {
     await loadRelation()
-    error.value = crmError(cause) + (newlyCreatedContractId.value
+    const partial = Boolean(newlyCreatedContractId.value)
+    const title = toastText(partial ? 'actions.crmContractPartiallySaved' : 'actions.crmContractSaveFailed')
+    const details = normalizeToastError(cause, title)
+    toast.update(progress, { type: partial ? 'warning' : 'error', title, ...details })
+    error.value = details.message + (newlyCreatedContractId.value
       ? ' El contrato ya está creado. Volvé a intentar asociar el archivo; no se generará otro contrato.'
       : ' Verificá los datos e intentá nuevamente.')
   } finally { saving.value = false }
