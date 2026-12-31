@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fetchClient } from '@/core/api/fetchConfig'
@@ -20,6 +21,8 @@ type Quote = Record<string, unknown> & {
   podName?: string | null
 }
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
+
+const toast = useToastStore()
 
 const props = withDefaults(defineProps<{
   accountId?: string
@@ -242,9 +245,11 @@ async function syncLinkedClient() {
       })
     await reloadAll()
     success.value = `Datos del CRM sincronizados en ${result.total} QUO vinculada(s); ${result.updated} actualizada(s).`
+    toast.success('Datos del cliente sincronizados en las QUO', success.value)
     emit('changed')
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No fue posible actualizar el cliente en las tarifas.'
+    error.value = 'No fue posible actualizar el cliente en las tarifas.'
+    toast.backendError(cause, 'No se pudo sincronizar el cliente en las QUO')
   } finally {
     busy.value = false
   }
@@ -279,9 +284,11 @@ async function reconcile() {
     catalogPage.value = 1
     await reloadAll()
     success.value = `${result.linked} QUO vinculada(s) a ${props.clientName}. Ya no aparecen entre las pendientes; la tarifa muestra ahora el cliente CRM y el ejecutivo asignado.`
+    toast.success('Vinculación de QUO procesada', success.value)
     emit('changed')
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudieron vincular las cotizaciones.'
+    error.value = 'No se pudieron vincular las cotizaciones.'
+    toast.backendError(cause, error.value)
   } finally {
     busy.value = false
   }

@@ -15,7 +15,8 @@ import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
 import OperationsQuoteFinancialDetail from '../components/OperationsQuoteFinancialDetail.vue'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
-import { useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { useOperationsCostStore } from '../stores/operationsCostStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { NotificationsService } from '@/core/services/notificationsService'
@@ -221,13 +222,14 @@ async function saveDocumentationEdit() {
       documentationEditing.value = false
       documentationVersion.value = null
       resetCargoDraft()
-      toast.success('Cambios guardados correctamente.')
+      toast.success(toastText('actions.cargoSaved'))
       await load(true)
     }
   } catch (cause) {
     if (caseId.value === id && auth.userId === actor) {
-      error.value = getApiErrorMessage(cause)
-      toast.error('No se pudieron guardar los cambios.', error.value)
+      const title = toastText('actions.cargoSaveFailed')
+      error.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
     }
   }
   finally { documentationSaving.value = false }
@@ -932,7 +934,7 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
         if (caseId.value === id && currentTasks?.caseId === id) collaboration.value = currentTasks
       }
       if (caseId.value === id) collaborationError.value = openingTask ? openingChecklistError(cause) : 'No se pudo guardar. Actualice el expediente y verifique los permisos.'
-      if (caseId.value === id) toast.error('No se pudieron guardar los cambios.', collaborationError.value)
+      if (caseId.value === id) toast.backendError(cause, collaborationError.value, 'No se pudieron guardar los cambios de colaboración')
     }
   }
   finally {
@@ -981,8 +983,14 @@ function saveAttachments() {
   }, () => { attachmentTarget.value = null; queuedFiles.value = [] })
 }
 async function downloadNoteAttachment(note: CollaborationNote, attachment: CollaborationAttachment) {
-  try { await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName) }
-  catch { collaborationError.value = 'No se pudo descargar el documento privado autorizado.' }
+  try {
+    await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName)
+    toast.success(toastText('actions.documentDownload'))
+  } catch (cause) {
+    const title = toastText('actions.documentDownloadFailed')
+    collaborationError.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
+  }
 }
 function openInstruction(instruction?: CollaborationInstruction) {
   instructionEditTarget.value = instruction || null
@@ -1085,32 +1093,48 @@ async function submitQuoteLink(rateId: string, reconcile = false) {
   const detail = record.value
   if (!detail || !canManageQuoteLink.value || quoteLinkBusy.value) return
   quoteLinkBusy.value = true; quoteLinkError.value = ''; quoteLinkMessage.value = ''
+  const notice = toast.loading(toastText('actions.quoteLinking'))
+  const linked = () => toast.update(notice, { type: 'success', title: toastText('actions.quoteLinked') })
   try {
     const result = reconcile
       ? await operationsApi.changeAcceptedQuoteLink(detail.id, rateId, detail.version, false, true)
       : await operationsApi.linkQuote(detail.id, rateId, detail.version)
     if (caseId.value !== detail.id) return
     quoteLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada; pendiente de confirmación de Pricing.'
+    if (result.status === 'ACCEPTED') linked()
+    else toast.update(notice, { type: 'info', title: toastText('actions.quoteLinkPending'), duration: 20_000 })
     quoteSelection.value = ''; quoteCandidates.value = []
     await load(true)
     for (let attempt = 0; result.requestId && attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 1500))
-      if (caseId.value !== detail.id || leaving || record.value?.sourceQuoteOptionId === rateId && !pendingQuoteLink.value) return
+      if (caseId.value !== detail.id || leaving) return
+      if (record.value?.sourceQuoteOptionId === rateId && !pendingQuoteLink.value) {
+        linked()
+        return
+      }
       const status = await operationsApi.pricingQuoteLinkStatus(result.requestId, rateId)
       if (status.status === 'LINK_REJECTED') {
         quoteLinkMessage.value = ''
         quoteLinkError.value = pricingIdtraLinkError({ code: status.reason })
+        toast.update(notice, { type: 'error', title: toastText('actions.quoteLinkFailed'), message: quoteLinkError.value })
         await load(true)
         break
       }
       if (status.status === 'ACCEPTED') {
         quoteLinkMessage.value = 'Vínculo confirmado.'
+        linked()
         await load(true)
         break
       }
     }
-  } catch (error) { quoteLinkError.value = pricingIdtraLinkError(error) }
-  finally { quoteLinkBusy.value = false }
+  } catch (error) {
+    quoteLinkError.value = pricingIdtraLinkError(error)
+    if (caseId.value === detail.id && toast.items.some(item => item.id === notice && item.type === 'loading'))
+      toast.update(notice, { type: 'error', title: toastText('actions.quoteLinkFailed'), ...normalizeToastError(error, quoteLinkError.value) })
+  } finally {
+    if (toast.items.some(item => item.id === notice && item.type === 'loading')) toast.dismiss(notice)
+    quoteLinkBusy.value = false
+  }
 }
 const access = ref<OperationsCaseTab[]>([])
 const costs = ref<OperationsCaseCost[]>([])
@@ -1515,6 +1539,8 @@ async function saveSelectedCostChecks() {
   let version = detail.version, saved = 0, failure = ''
   checkBusy.value = true; costBatchBusy.value = true; costBatchRealtimePending = false
   costBatchError.value = ''; checkMessage.value = ''
+  const progress = toast.loading(toastText('actions.costChecksSaving'))
+  let traceId: string | undefined
   try {
     for (const lineId of ids) {
       if (!active() || sequence !== initialSequence || record.value?.version !== detail.version ||
@@ -1533,18 +1559,27 @@ async function saveSelectedCostChecks() {
       version = result.version
     }
   } catch (cause) {
-    failure = cause instanceof Error ? cause.message : 'No se pudieron guardar todas las coincidencias.'
+    const details = normalizeToastError(cause, toastText('actions.costChecksFailed'))
+    failure = details.message
+    traceId = details.traceId
   } finally {
     try {
       if (active()) {
         selectedMatchIds.value = selectedMatchIds.value.filter(id => !savedIds.has(id))
         await finishCostMutation(failure ? [] : [...savedIds], version)
         if (active()) {
-          if (failure) costBatchError.value = saved + ' de ' + ids.length + ' coincidencias guardadas. ' + failure + ' Revisa los pendientes antes de reintentar.'
-          else toast.success(saved + ' coincidencias guardadas')
+          const summary = toastText('actions.costChecksSummary', { saved, total: ids.length })
+          if (failure) costBatchError.value = summary + ' ' + failure
+          toast.update(progress, {
+            type: failure ? (saved ? 'warning' : 'error') : 'success',
+            title: toastText(failure ? 'actions.costChecksFailed' : 'actions.costChecksSaved'),
+            message: failure ? costBatchError.value : summary,
+            traceId,
+          })
         }
       }
     } finally {
+      if (!active()) toast.dismiss(progress)
       costBatchBusy.value = false; checkBusy.value = false; costBatchRealtimePending = false
     }
   }
@@ -1788,12 +1823,16 @@ async function saveQuoteServiceProposal() {
     resetQuoteServiceProposal()
     try {
       await refreshCommercialProjection(draft.caseId)
+      if (caseId.value === draft.caseId && auth.userId === actor) toast.success(toastText('actions.quoteServicesSaved'))
     } catch {
       if (caseId.value === draft.caseId && auth.userId === actor)
         toast.warning('Servicios guardados', 'No se pudo actualizar el estado comercial. Utiliza Actualizar.')
     }
   } catch (cause) {
-    if (active()) quoteServiceError.value = cause instanceof Error ? cause.message : 'No se pudieron registrar los servicios.'
+    if (active()) {
+      quoteServiceError.value = cause instanceof Error ? cause.message : 'No se pudieron registrar los servicios.'
+      toast.backendError(cause, undefined, toastText('actions.quoteServicesFailed'))
+    }
   } finally {
     if (active()) quoteServiceBusy.value = false
   }
@@ -3137,12 +3176,13 @@ async function persistCustomerChange() {
       accountName.value = result.accountName
       changeCustomerOpen.value = false
       changeCustomerDraft.value = null
-      toast.success('Cliente actualizado.')
+      toast.success(toastText('actions.customerChanged'))
       await load(true)
     }
   } catch (cause) {
-    changeCustomerError.value = cause instanceof Error ? cause.message : 'No se pudo modificar el cliente.'
-    if (record.value?.id === d.caseId) toast.error('No se pudo modificar el cliente.', changeCustomerError.value)
+    const title = toastText('actions.customerChangeFailed')
+    changeCustomerError.value = normalizeToastError(cause, title).message
+    if (record.value?.id === d.caseId) toast.backendError(cause, undefined, title)
   } finally { changeCustomerBusy.value = false }
 }
 watch(() => record.value?.accountId, (account, previous) => {
@@ -3226,17 +3266,29 @@ async function sendCustomerNotification() {
   const draft = customerDraft.value, id = caseId.value
   if (!draft || !id || customerBusy.value || !customerContactIds.value.length) return
   customerBusy.value = true; customerError.value = ''
+  const notice = toast.loading(toastText('actions.customerNotificationPreparing'))
+  let queued = false
   try {
     const attachments = await Promise.all(customerFiles.value.map(async file=>({fileName:file.name,contentBase64:await fileBase64(file)})))
     if (caseId.value !== id) return
     await operationsApi.sendCustomerNotification(id,{requestId:draft.requestId,expectedVersion:draft.expectedVersion,statusCode:draft.statusCode,contactIds:[...customerContactIds.value],attachments})
     if (caseId.value !== id) return
+    queued = true
+    toast.update(notice, { type: 'info', title: toastText('actions.customerNotificationQueued') })
     customerDialog.value = false; customerDraft.value = null; customerFiles.value = []
     customerSuccess.value = 'Solicitud registrada en la cola. El envío se confirma en el historial de entregas.'
     const history = await operationsApi.customerNotifications(id)
     if (caseId.value === id) {customerHistory.value = history; await refreshCustomerDeliveries(id)}
-  } catch { if (caseId.value === id) customerError.value = 'No se pudo confirmar la solicitud. Verifique permisos, versión y contactos antes de reintentar.' }
-  finally { customerBusy.value = false }
+  } catch (cause) {
+    if (caseId.value === id) {
+      customerError.value = 'No se pudo confirmar la solicitud. Verifique permisos, versión y contactos antes de reintentar.'
+      if (!queued) toast.update(notice, { type: 'error', title: toastText('actions.customerNotificationFailed'), ...normalizeToastError(cause) })
+    }
+  }
+  finally {
+    if (!queued && caseId.value !== id) toast.dismiss(notice)
+    customerBusy.value = false
+  }
 }
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
@@ -3301,10 +3353,14 @@ async function saveFinancialStatus() {
   try {
     await operationsApi.recordFinancialStatus(current.id,{expectedCaseVersion:current.version,statusCode:financeStatusDraft.value,evidence:financeEvidenceDraft.value.trim()})
     if(caseId.value===current.id&&auth.userId===actor) {
+      toast.success(toastText('actions.financeSaved'))
       financeStatusDraft.value='';financeEvidenceDraft.value='';await load(true)
     }
   } catch(e) {
-    if(caseId.value===current.id&&auth.userId===actor) financeStatusError.value=e instanceof Error?e.message:'No se pudo registrar el avance financiero.'
+    if (caseId.value === current.id && auth.userId === actor) {
+      financeStatusError.value = e instanceof Error ? e.message : 'No se pudo registrar el avance financiero.'
+      toast.backendError(e, undefined, toastText('actions.financeFailed'))
+    }
   } finally {financeStatusBusy.value=false}
 }
 const currentResponsibility = computed(() => workspaceResponsibility(workspace.value))
@@ -3513,9 +3569,15 @@ async function submitTransitReview() {
     if (caseId.value !== id || auth.userId !== actor) return
     transitReviewOpen.value = false; transitReviewReason.value = ''; transitReviewVersion.value = null
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Revisión de Origen registrada.'
-  } catch {
-    if (caseId.value === id && auth.userId === actor) transitReviewError.value = 'No se pudo registrar la revisión. Verifica los datos y la versión vigente.'
+    if (caseId.value === id && auth.userId === actor) {
+      message.value = 'Revisión de Origen registrada.'
+      toast.success(toastText('actions.originReview'))
+    }
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) {
+      transitReviewError.value = 'No se pudo registrar la revisión. Verifica los datos y la versión vigente.'
+      toast.backendError(cause, undefined, toastText('actions.originReviewFailed'))
+    }
   } finally { if (caseId.value === id && auth.userId === actor) transitReviewBusy.value = false }
 }
 
@@ -3730,9 +3792,12 @@ async function saveLegConsolidation() {
   legConsolidationBusy.value=true; legConsolidationError.value=''
   try {
     await consolidationItineraryApi.linkLeg(draft.scheduleId,{idtra:draft.idtra,legId:draft.legId,expectedCaseVersion:draft.caseVersion,expectedLegVersion:draft.legVersion})
-    if(caseId.value===draft.caseId) { legConsolidationDraft.value=null; await load(true) }
+    if(caseId.value===draft.caseId) { toast.success(toastText('actions.itineraryConsolidation')); legConsolidationDraft.value=null; await load(true) }
   } catch(cause) {
-    if(caseId.value===draft.caseId) legConsolidationError.value=workflowFailure(cause)
+    if (caseId.value === draft.caseId) {
+      legConsolidationError.value = workflowFailure(cause)
+      toast.backendError(cause, legConsolidationError.value, toastText('actions.itineraryConsolidationFailed'))
+    }
   } finally { legConsolidationBusy.value=false }
 }
 watch([caseId,()=>auth.userId],()=>{legConsolidationDraft.value=null;legConsolidationOptions.value=[];legConsolidationError.value=''})
@@ -3967,7 +4032,7 @@ async function saveDestinationCommon(validate=false) {
       }
     }
   } catch (cause) {
-    if (current()) { commonSaveError.value = getApiErrorMessage(cause, 'No se pudo guardar el avance.'); toast.error(commonSaveError.value) }
+    if (current()) { commonSaveError.value = getApiErrorMessage(cause, 'No se pudo guardar el avance.'); toast.backendError(cause, 'No se pudo guardar el avance de Destino') }
   } finally { commonSaveBusy.value=false }
 }
 async function startDestinationCommon(section:DestinationCommonSection) {
@@ -3978,9 +4043,15 @@ async function startDestinationCommon(section:DestinationCommonSection) {
     await operationsApi.startDestinationCommon(snapshot.caseId,section.scope.stageId,section.scope.key,{expectedCaseVersion:snapshot.caseVersion,expectedStageVersion:section.stageVersion})
     if(caseId.value!==snapshot.caseId || auth.userId!==actor) return
     await load(true)
-    if(caseId.value===snapshot.caseId && auth.userId===actor) message.value='Gestión de Destino iniciada y auditada.'
-  } catch(e) {
-    if(caseId.value===snapshot.caseId && auth.userId===actor) commonSaveError.value=e instanceof Error?e.message:'No se pudo iniciar Destino.'
+    if (caseId.value === snapshot.caseId && auth.userId === actor) {
+      message.value = 'Gestión de Destino iniciada y auditada.'
+      toast.success(message.value)
+    }
+  } catch (cause) {
+    if (caseId.value === snapshot.caseId && auth.userId === actor) {
+      commonSaveError.value = normalizeToastError(cause, 'No se pudo iniciar la gestión de Destino').message
+      toast.backendError(cause, 'No se pudo iniciar la gestión de Destino')
+    }
   } finally { commonSaveBusy.value=false }
 }
 async function validateDestinationCommon(section:DestinationCommonSection) {
@@ -3995,9 +4066,16 @@ async function completeLegacyDestination(section:DestinationCommonSection) {
   try {
     await operationsApi.completeLegacyDestination(snapshot.caseId,section.scope.stageId,{expectedCaseVersion:snapshot.caseVersion,expectedStageVersion:section.stageVersion})
     if(caseId.value!==snapshot.caseId||auth.userId!==actor) return
+    toast.success(toastText('actions.destinationCompleted'))
     await load(true)
     message.value='Destino completado. Resultados transferidos al flujo operativo.'
-  } catch {if(caseId.value===snapshot.caseId&&auth.userId===actor) commonSaveError.value='No se pudo completar Destino. Verifica las evidencias y la asignación.'}
+  } catch (cause) {
+    if (caseId.value === snapshot.caseId && auth.userId === actor) {
+      const title = toastText('actions.destinationCompleteFailed')
+      commonSaveError.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
+    }
+  }
   finally {commonSaveBusy.value=false}
 }
 function destinationCommonForLeg(legId:string) { return destinationCommonRows.value.find(row=>row.scope.legId===legId) }
@@ -4181,8 +4259,16 @@ async function prepareWorkflow() {
     await operationsApi.prepareWorkflow(id, { expectedCaseVersion: current.caseVersion, transfers: [] })
     if (caseId.value !== id || auth.userId !== actor) return
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Etapas de documentación y destino final preparadas.'
-  } catch (cause) { if (caseId.value === id && auth.userId === actor) workflowError.value = workflowFailure(cause) }
+    if (caseId.value === id && auth.userId === actor) {
+      message.value = 'Etapas de documentación y destino final preparadas.'
+      toast.success(message.value)
+    }
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) {
+      workflowError.value = workflowFailure(cause)
+      toast.backendError(cause, 'No se pudieron preparar las etapas de Documentación y Destino')
+    }
+  }
   finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
 const directItineraryInput = computed(() => {
@@ -4288,8 +4374,8 @@ async function saveStandardHubPlan(){
     const legs=buildStandardHubLegs(d.countries,d.stops.filter((x):x is ConnectionLocation=>!!x),d.services,prepared.stages,d.transitId,d.shipment)
     if(!legs)throw new Error('Etapas, servicios o terminales no verificados')
     await operationsApi.createItineraryDraft(d.caseId,{requestId:d.requestId,expectedCaseVersion:prepared.caseVersion,reviseExisting:d.reviseExisting,legs})
-    if(caseId.value===d.caseId&&auth.userId===actor){standardHubDraft.value=null;await load(true);message.value=d.reviseExisting?'Itinerario HUB actualizado sin alterar fechas reales.':'Itinerario HUB generado sin alterar fechas reales.'}
-  }catch(cause){if(caseId.value===d.caseId&&auth.userId===actor){await load(true);workflowError.value=workflowFailure(cause)}}
+    if(caseId.value===d.caseId&&auth.userId===actor){toast.success(toastText('actions.itinerarySaved'));standardHubDraft.value=null;await load(true);message.value=d.reviseExisting?'Itinerario HUB actualizado sin alterar fechas reales.':'Itinerario HUB generado sin alterar fechas reales.'}
+  }catch(cause){if(caseId.value===d.caseId&&auth.userId===actor){await load(true);workflowError.value=workflowFailure(cause);toast.backendError(cause, workflowError.value, toastText('actions.itinerarySaveFailed'))}}
   finally{if(caseId.value===d.caseId&&auth.userId===actor)workflowBusy.value=false}
 }
 watch([caseId,()=>auth.userId],()=>{standardHubDraft.value=null;standardHubCatalog.value=[]})
@@ -4365,9 +4451,12 @@ async function saveConnectionPlan() {
     if (!current()) return
     connectionDraft.value = null
     await load(true)
-    if (current()) message.value = 'Itinerario por tramos registrado. Confirma los movimientos reales de cada tramo.'
-  } catch {
-    if (current()) { connectionDraft.value = null; await load(true); if (current()) workflowError.value = 'No se pudo registrar el itinerario. Verifica los permisos, servicios y terminales; las etapas preparadas se conservan para reintentar.' }
+    if (current()) {
+      message.value = 'Itinerario por tramos registrado. Confirma los movimientos reales de cada tramo.'
+      toast.success(toastText('actions.itinerarySaved'))
+    }
+  } catch (cause) {
+    if (current()) { toast.backendError(cause, undefined, toastText('actions.itinerarySaveFailed')); connectionDraft.value = null; await load(true); if (current()) workflowError.value = 'No se pudo registrar el itinerario. Verifica los permisos, servicios y terminales; las etapas preparadas se conservan para reintentar.' }
   } finally { if (current()) workflowBusy.value = false }
 }
 async function prepareDirectItinerary() {
@@ -4378,8 +4467,11 @@ async function prepareDirectItinerary() {
     await operationsApi.createItineraryDraft(id, { ...input, requestId: crypto.randomUUID() })
     if (caseId.value !== id || auth.userId !== actor) return
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Itinerario directo registrado como borrador.'
-  } catch { if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudo registrar el itinerario. Verifica los identificadores de ruta y los tipos de terminal.' }
+    if (caseId.value === id && auth.userId === actor) {
+      message.value = 'Itinerario directo registrado como borrador.'
+      toast.success(toastText('actions.itinerarySaved'))
+    }
+  } catch (cause) { if (caseId.value === id && auth.userId === actor) { toast.backendError(cause, undefined, toastText('actions.itinerarySaveFailed')); workflowError.value = 'No se pudo registrar el itinerario. Verifica los identificadores de ruta y los tipos de terminal.' } }
   finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
@@ -4431,8 +4523,10 @@ async function saveLegEstimates() {
     legDraft.value = null
     await load(true)
     message.value = 'Estimaciones del tramo guardadas y auditadas.'
-  } catch {
+    toast.success(toastText('actions.itineraryEstimate'))
+  } catch (cause) {
     if (caseId.value === id && auth.userId === actor) {
+      toast.backendError(cause, undefined, toastText('actions.itineraryEstimateFailed'))
       legStale.value = true
       itineraryError.value = 'No se pudo guardar. Recarga el expediente y verifica la versión del tramo.'
     }
@@ -4520,9 +4614,11 @@ async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo', forma
       link.download = 'BORRADOR-' + kind + '-' + id + '-v' + snapshot.draftVersion + '.' + format
       document.body.appendChild(link)
       try { link.click() } finally { link.remove() }
+      toast.success(toastText('actions.documentDownload'))
       roadDocumentMessage.value = 'Borrador ' + (format === 'pdf' ? 'PDF' : 'Word') + ' generado.'
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   } catch (error) {
+    if (caseId.value === id && auth.userId === actor) toast.backendError(error, undefined, toastText('actions.documentDownloadFailed'))
     if (current()) {
       roadDocumentError.value = roadPreviewErrorMessage(error)
     }
@@ -4644,8 +4740,10 @@ async function saveRoadDocument() {
     const saved = await operationsApi.saveRoadDocumentDraft(id, { expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion, draft })
     if (!current() || saved.caseId !== id) return
     installRoadDocument(saved); roadDocumentMessage.value = 'Borrador guardado.'
+    toast.success(toastText('actions.transportDocumentSaved'))
   } catch (cause) {
     if (current()) {
+      toast.backendError(cause, undefined, toastText('actions.transportDocumentFailed'))
       const code = cause instanceof ApiError ? cause.code : ''
       if (code === 'OPERATIONS_OCR_SOURCE_CHANGED') {
         roadDocumentError.value = 'El documento de respaldo cambió. Revise nuevamente la extracción o quite sus referencias OCR antes de guardar manualmente.'
@@ -4777,13 +4875,22 @@ async function analyzeRoadOcr() {
   const generation = roadOcrGeneration, identity = roadOcrIdentity.value
   const current = () => generation === roadOcrGeneration && identity === roadOcrIdentity.value && roadDocumentVisible.value
   roadOcrBusy.value = true
+  const progress = toast.loading(toastText('actions.roadOcrAnalyzing'))
   try {
     const result = await operationsApi.analyzeRoadDocument(caseId.value, { documentId: source.documentId,
       versionId: source.versionId, expectedCaseVersion: snapshot.caseVersion })
     if (current() && result.caseId === caseId.value && result.caseVersion === snapshot.caseVersion &&
-        result.versionId === source.versionId && result.documentId === source.documentId) roadOcrResult.value = result
-  } catch {
-    if (current()) roadOcrError.value = 'No se pudo analizar el documento. Verifique que el adjunto siga vigente, que DataExtraction esté disponible y que el archivo no supere 20 MB.'
+        result.versionId === source.versionId && result.documentId === source.documentId) {
+      roadOcrResult.value = result
+      toast.update(progress, { type: 'success', title: toastText('actions.roadOcrAnalyzed') })
+    } else toast.dismiss(progress)
+  } catch (cause) {
+    if (current()) {
+      const title = toastText('actions.roadOcrFailed')
+      const details = normalizeToastError(cause, toastText('actions.roadOcrRecovery'))
+      roadOcrError.value = details.message
+      toast.update(progress, { type: 'error', title, ...details })
+    } else toast.dismiss(progress)
   } finally { if (current()) roadOcrBusy.value = false }
 }
 type RoadOriginProposal = { caseId: string; caseVersion: number; actor: string | null | undefined; versionId: string; fileName: string; field: RoadOcrField; target: string }
@@ -4925,8 +5032,10 @@ async function downloadGroupedManifest(row: RoadManifestPreparationRow, format: 
       link.download = 'BORRADOR-manifiesto-' + row.number.replace(/[^a-zA-Z0-9-]/g, '_') + '.' + format
       document.body.appendChild(link)
       try { link.click() } finally { link.remove() }
+      toast.success(toastText('actions.documentDownload'))
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   } catch (error) {
+    if (caseId.value === id && auth.userId === actor) toast.backendError(error, undefined, toastText('actions.documentDownloadFailed'))
     if (current()) {
       manifestError.value = roadPreviewErrorMessage(error, true)
     }
@@ -4991,10 +5100,14 @@ async function changeMasterLink() {
   try {
     await operationsApi.changeDocumentMasterLink(id, row.documentId, { expectedVersion: row.documentVersion, linkedCaseId }, masterLinkRemove.value)
     if (id !== caseId.value || actor !== auth.userId) return
+    toast.success(toastText('actions.masterLinkChanged'))
     masterLinkTarget.value = null
     await refreshDocumentProjection()
-  } catch {
-    if (id === caseId.value && actor === auth.userId) protectedDownloadError.value = 'No se pudo actualizar el vínculo Master.'
+  } catch (cause) {
+    if (id === caseId.value && actor === auth.userId) {
+      protectedDownloadError.value = 'No se pudo actualizar el vínculo Master.'
+      toast.backendError(cause, undefined, toastText('actions.masterLinkFailed'))
+    }
   } finally { documentRemovalBusy.value = false }
 }
 const documentUploadTarget = ref<OperationalDocumentRow | null>(null)
@@ -5131,8 +5244,12 @@ async function captureCargoDocument() {
   cargoDocumentError.value = ''
   try {
     await operationsApi.captureCargoDocument(id, { kind, expectedFingerprint: data.fingerprint, expectedVersion: data.latestVersion, requestId: cargoDocumentRequest.id })
-  } catch {
-    if (id === caseId.value && actor === auth.userId) cargoDocumentError.value = 'No se pudo guardar; consulte los datos actuales antes de reintentar.'
+    if (id === caseId.value && actor === auth.userId) toast.success('Versión del documento de carga guardada')
+  } catch (cause) {
+    if (id === caseId.value && actor === auth.userId) {
+      cargoDocumentError.value = 'No se pudo guardar; consulte los datos actuales antes de reintentar.'
+      toast.backendError(cause, 'No se pudo guardar la versión del documento de carga')
+    }
   } finally {
     cargoDocumentSaving.value = false
     if (id === caseId.value && actor === auth.userId && cargoDocumentOpen.value) {
@@ -5356,9 +5473,11 @@ async function saveOwnHbl() {
     ownHblBase.value = JSON.stringify(form)
     ownHblStale.value = true
     ownHblMessage.value = 'Borrador guardado.'
+    toast.success(toastText('actions.transportDocumentSaved'))
     await load(true)
   } catch (cause) {
     if (current()) {
+      toast.backendError(cause, undefined, toastText('actions.transportDocumentFailed'))
       ownHblError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el borrador.'
       ownHblStale.value = true
     }
@@ -5397,9 +5516,11 @@ async function downloadOwnHbl(format: 'docx' | 'pdf') {
       link.download = 'BORRADOR-HBL-' + idtra.replace(/[^a-zA-Z0-9_.-]/g, '_') + '-v' + snapshot.draftVersion + '.' + format
       document.body.appendChild(link)
       try { link.click() } finally { link.remove() }
+      toast.success(toastText('actions.documentDownload'))
       ownHblMessage.value = 'Borrador generado. No es un BL emitido.'
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) toast.backendError(cause, undefined, toastText('actions.documentDownloadFailed'))
     if (current()) {
       const code = cause instanceof ApiError ? cause.code : ''
       ownHblError.value = code === 'OPERATIONS_HBL_PREVIEW_LAYOUT_OR_DATA' ? 'Revise los datos: uno o más campos no caben en la plantilla original.' :
@@ -5539,6 +5660,7 @@ async function uploadCaseDocuments() {
   for (const file of documentUploadFiles.value) documentFileProgress.value.set(file, 'Pendiente')
   documentUploadError.value = ''
   documentUploadMessage.value = ''
+  const notice = toast.loading(toastText('actions.documentsUploading'))
   let registered = 0
   try {
     while (current() && (documentUploadFiles.value.length || documentUploadPending.value)) {
@@ -5576,7 +5698,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       if (documents?.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; toast.success(documentUploadMessage.value); documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null }
+    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; toast.update(notice, { type: 'success', title: toastText('actions.documentsRegistered'), message: toastText('actions.documentsCount', { count: registered }) }); documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
@@ -5586,8 +5708,17 @@ async function uploadCaseDocuments() {
       ? 'El archivo ya se cargó. Reintente registrar su asociación sin volver a subirlo.'
       : 'No se pudo completar la carga. Revise el expediente documental antes de reintentar.')
       + (diagnostic ? ' (' + diagnostic + ')' : '')
-    if (current()) toast.error(documentUploadError.value)
+    if (current()) {
+      const feedback = normalizeToastError(cause, documentUploadError.value)
+      toast.update(notice, {
+        type: 'error',
+        title: toastText('actions.documentUploadFailed'),
+        ...feedback,
+        message: registered ? toastText('actions.documentsPartial', { count: registered }) + ' ' + feedback.message : feedback.message,
+      })
+    }
   } finally {
+    if (!current() || toast.items.some(item => item.id === notice && item.type === 'loading')) toast.dismiss(notice)
     if (current()) {
       documentUploadBusy.value = false
       if (registered) await refreshDocumentProjection(true)
@@ -5646,10 +5777,15 @@ async function removeCaseDocument() {
       await operationsApi.reviewCaseDocument(id, target.id, { expectedVersion: version, decision: 'REMOVED', reason: documentRemovalReason.value.trim() || 'Eliminación confirmada por el usuario' })
       if (id !== caseId.value || actor !== auth.userId) return
       openingRemovalTarget.value = null
+      toast.success(toastText('actions.openingReferenceRemoved'))
       await refreshDocumentProjection()
       if (!originEditing.value && !documentationEditing.value && !editing.value) await load(true)
-    } catch {
-      if (id === caseId.value && actor === auth.userId) protectedDownloadError.value = 'No se pudo retirar la referencia de Aperturas.'
+    } catch (cause) {
+      if (id === caseId.value && actor === auth.userId) {
+        const title = toastText('actions.openingReferenceRemoveFailed')
+        protectedDownloadError.value = normalizeToastError(cause, title).message
+        toast.backendError(cause, undefined, title)
+      }
     } finally { documentRemovalBusy.value = false }
     return
   }
@@ -5663,11 +5799,16 @@ async function removeCaseDocument() {
       await operationsApi.removeCaseDocumentVersion(id, row.documentId, row.id, { expectedVersion: row.documentVersion, reason })
     else await operationsApi.reviewCaseDocument(id, row.documentId, { expectedVersion: row.documentVersion, decision: 'REMOVED', reason })
     if (caseId.value !== id || auth.userId !== actor) return
+    toast.success(toastText(documentRemovalMode.value === 'version' ? 'actions.documentVersionRemoved' : 'actions.documentRemoved'))
     documentRemovalTarget.value = null
     await refreshDocumentProjection(true)
     if (documentHistoryTarget.value && !documentHistoryVersions.value.length) documentHistoryTarget.value = null
-  } catch {
-    if (caseId.value === id && auth.userId === actor) protectedDownloadError.value = 'No se pudo retirar el documento. Actualice el expediente y confirme los permisos.'
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) {
+      const title = toastText('actions.documentRemoveFailed')
+      protectedDownloadError.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
+    }
   } finally { documentRemovalBusy.value = false }
 }
 let documentProjectionSequence = 0
@@ -5748,8 +5889,8 @@ async function downloadProtectedDocument(row: OperationalDocumentRow) {
   const requestedCase = caseId.value
   protectedDownloadBusy.value = row.id
   protectedDownloadError.value = ''
-  try { await StorageService.downloadOperationsDocument(row.storageOwnerStageId, row.storageFileId, row.fileName) }
-  catch { if (caseId.value === requestedCase) protectedDownloadError.value = 'No se pudo descargar el archivo autorizado.' }
+  try { await StorageService.downloadOperationsDocument(row.storageOwnerStageId, row.storageFileId, row.fileName); if (caseId.value === requestedCase) toast.success(toastText('actions.documentDownload')) }
+  catch (cause) { if (caseId.value === requestedCase) { protectedDownloadError.value = 'No se pudo descargar el archivo autorizado.'; toast.backendError(cause, undefined, toastText('actions.documentDownloadFailed')) } }
   finally { if (caseId.value === requestedCase) protectedDownloadBusy.value = null }
 }
 const editing = ref(false)
@@ -6232,8 +6373,10 @@ async function retryCommercialReviewDelivery() {
   try {
     const result = await operationsApi.retryQuoteReviewDelivery(id, review.id)
     if (caseId.value !== id) return
+    toast.info(toastText('actions.reviewQueued'))
     message.value = result.duplicate ? 'La solicitud ya está en cola de envío.' : 'Se volvió a poner en cola la misma solicitud. No se creó otra.'
   } catch (cause) {
+    if (caseId.value === id) toast.backendError(cause, undefined, toastText('actions.reviewQueueFailed'))
     if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo reintentar el envío.'
   } finally { requestingReview.value = false }
 }
@@ -6290,9 +6433,17 @@ async function saveReviewCargo() {
   documentationSaving.value = true
   try {
     await operationsApi.saveCargoDetail(id, { ...draft, stage })
-    if (caseId.value === id) { resetCargoDraft(); await load(true) }
+    if (caseId.value === id) {
+      toast.success(toastText('actions.cargoSaved'))
+      resetCargoDraft()
+      await load(true)
+    }
   } catch (cause) {
-    if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la carga.'
+    if (caseId.value === id) {
+      const title = toastText('actions.cargoSaveFailed')
+      error.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
+    }
   } finally { documentationSaving.value = false }
 }
 async function requestCommercialReview() {

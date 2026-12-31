@@ -26,7 +26,7 @@ import { DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader } from '@/shared/components/organisms'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { ScrapingService } from '@/core/services/scrapingService'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import type {
   ExtractionMappingRuleDto,
@@ -687,6 +687,7 @@ async function deleteSource(row: ScrapingSourceDto) {
 async function toggleSource(row: ScrapingSourceDto) {
   try {
     await ScrapingService.setSourceActive(row.id, !row.isActive)
+    toastStore.success(toastText('actions.scrapingSourceState'))
     await load()
   } catch (error) {
     toastStore.backendError(error, t('scraping.updateError'))
@@ -774,6 +775,7 @@ async function rotateCredential(row: ScrapingCredentialDto) {
 async function toggleCredential(row: ScrapingCredentialDto) {
   try {
     await ScrapingService.setCredentialActive(row.id, !/active/i.test(row.statusName))
+    toastStore.success(toastText('actions.scrapingCredentialState'))
     await load()
   } catch (error) {
     toastStore.backendError(error, t('scraping.updateError'))
@@ -833,7 +835,7 @@ async function failJob(jobId: string) {
     multiline: true,
   })
   if (!failureMessage) return
-  try { await ScrapingService.failJob(jobId, { failureReason: 'ManualFailure', failureMessage }); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) }
+  try { await ScrapingService.failJob(jobId, { failureReason: 'ManualFailure', failureMessage }); toastStore.success(toastText('actions.scrapingJobFailureRecorded')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) }
 }
 
 async function createRun() {
@@ -861,7 +863,7 @@ async function createRun() {
 }
 
 async function startRun(runId: string) { try { await ScrapingService.startRun(runId); toastStore.success(t('scraping.runStarted')); await load() } catch (error) { toastStore.backendError(error, t('scraping.runStartError')) } }
-async function completeRun(runId: string) { try { await ScrapingService.completeRun(runId, { extractedRateCount: 0, evidenceCount: 0, outputSummaryJson: null, metadataJson: null }); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
+async function completeRun(runId: string) { try { await ScrapingService.completeRun(runId, { extractedRateCount: 0, evidenceCount: 0, outputSummaryJson: null, metadataJson: null }); toastStore.success(toastText('actions.scrapingRunCompleted')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
 async function retryRun(runId: string) { try { await ScrapingService.retryRun(runId, t('scraping.retryFromWeb')); toastStore.success(t('scraping.runRetried')); await load() } catch (error) { toastStore.backendError(error, t('scraping.runRetryError')) } }
 async function failRun(row: ScrapingRunDto) {
   const reason = await prompt({
@@ -877,7 +879,7 @@ async function failRun(row: ScrapingRunDto) {
     multiline: true,
   })
   if (!message) return
-  try { await ScrapingService.failRun(row.id, { failureReason: Number(reason) || 99, failureMessage: message, metadataJson: null }); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) }
+  try { await ScrapingService.failRun(row.id, { failureReason: Number(reason) || 99, failureMessage: message, metadataJson: null }); toastStore.success(toastText('actions.scrapingRunFailureRecorded')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) }
 }
 
 function resetRuleForm() { Object.assign(ruleForm, { id: '', scrapingSourceId: '', fieldName: 'rateAmount', displayName: 'Monto de tarifa', ruleType: '1', expression: '.rate, [data-rate]', minimumConfidenceScore: '70', metadataJson: '{"createdFrom":"DholeWeb"}' }) }
@@ -893,10 +895,10 @@ async function saveRule() {
   } catch (error) { toastStore.backendError(error, t('scraping.ruleCreateError')) }
   finally { saving.value = false }
 }
-async function deleteRule(row: ExtractionMappingRuleDto) { if (!(await confirm({ title: t('common.confirm'), message: t('scraping.confirmDelete'), danger: true }))) return; try { await ScrapingService.deleteExtractionRule(row.id); await load() } catch (error) { toastStore.backendError(error, t('scraping.deleteError')) } }
-async function toggleRule(row: ExtractionMappingRuleDto) { try { await ScrapingService.setExtractionRuleActive(row.id, !/active/i.test(row.statusName)); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
-async function approveRule(row: ExtractionMappingRuleDto) { try { await ScrapingService.approveExtractionRule(row.id, t('scraping.approvedFromWeb')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
-async function rejectRule(row: ExtractionMappingRuleDto) { const reason = await prompt({ title: t('scraping.rejectionReason'), label: t('scraping.rejectionReason'), multiline: true }); if (!reason) return; try { await ScrapingService.rejectExtractionRule(row.id, reason); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
+async function deleteRule(row: ExtractionMappingRuleDto) { if (!(await confirm({ title: t('common.confirm'), message: t('scraping.confirmDelete'), danger: true }))) return; try { await ScrapingService.deleteExtractionRule(row.id); toastStore.success(toastText('actions.scrapingRuleRemoved')); await load() } catch (error) { toastStore.backendError(error, t('scraping.deleteError')) } }
+async function toggleRule(row: ExtractionMappingRuleDto) { try { await ScrapingService.setExtractionRuleActive(row.id, !/active/i.test(row.statusName)); toastStore.success(toastText('actions.scrapingRuleState')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
+async function approveRule(row: ExtractionMappingRuleDto) { try { await ScrapingService.approveExtractionRule(row.id, t('scraping.approvedFromWeb')); toastStore.success(toastText('actions.scrapingRuleApproved')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
+async function rejectRule(row: ExtractionMappingRuleDto) { const reason = await prompt({ title: t('scraping.rejectionReason'), label: t('scraping.rejectionReason'), multiline: true }); if (!reason) return; try { await ScrapingService.rejectExtractionRule(row.id, reason); toastStore.success(toastText('actions.scrapingRuleRejected')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
 
 async function createEvidence() {
   if (!evidenceForm.scrapingRunId || !evidenceForm.scrapingSourceId || !evidenceForm.storageObjectKey.trim()) { toastStore.error(t('common.error'), t('scraping.requiredEvidenceFields')); return }
@@ -907,7 +909,7 @@ async function createEvidence() {
   } catch (error) { toastStore.backendError(error, t('scraping.evidenceCreateError')) }
   finally { saving.value = false }
 }
-async function deleteEvidence(row: ScrapedEvidenceDto) { if (!(await confirm({ title: t('common.confirm'), message: t('scraping.confirmDelete'), danger: true }))) return; try { await ScrapingService.deleteEvidence(row.id); await load() } catch (error) { toastStore.backendError(error, t('scraping.deleteError')) } }
+async function deleteEvidence(row: ScrapedEvidenceDto) { if (!(await confirm({ title: t('common.confirm'), message: t('scraping.confirmDelete'), danger: true }))) return; try { await ScrapingService.deleteEvidence(row.id); toastStore.success(toastText('actions.scrapingEvidenceRemoved')); await load() } catch (error) { toastStore.backendError(error, t('scraping.deleteError')) } }
 
 async function createCandidate() {
   if (!candidateForm.scrapingRunId || !candidateForm.scrapingSourceId || !candidateForm.rawJson.trim()) { toastStore.error(t('common.error'), t('scraping.requiredCandidateFields')); return }
@@ -945,10 +947,10 @@ async function createCandidate() {
   } catch (error) { toastStore.backendError(error, t('scraping.candidateCreateError')) }
   finally { saving.value = false }
 }
-async function normalizeCandidate(row: ScrapedRateCandidateDto) { const normalizedJson = await prompt({ title: t('scraping.normalizedJson'), label: t('scraping.normalizedJson'), initialValue: row.normalizedJson || row.rawJson || '{}', multiline: true }); if (!normalizedJson) return; try { await ScrapingService.normalizeRateCandidate(row.id, { normalizedJson, confidenceScore: row.confidenceScore ?? 80, validFrom: row.validFrom ?? null, validTo: row.validTo ?? null }); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
+async function normalizeCandidate(row: ScrapedRateCandidateDto) { const normalizedJson = await prompt({ title: t('scraping.normalizedJson'), label: t('scraping.normalizedJson'), initialValue: row.normalizedJson || row.rawJson || '{}', multiline: true }); if (!normalizedJson) return; try { await ScrapingService.normalizeRateCandidate(row.id, { normalizedJson, confidenceScore: row.confidenceScore ?? 80, validFrom: row.validFrom ?? null, validTo: row.validTo ?? null }); toastStore.success(toastText('actions.scrapingCandidateNormalized')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
 async function approveCandidate(candidateId: string) { try { await ScrapingService.approveRateCandidate(candidateId, t('scraping.approvedFromWeb')); toastStore.success(t('scraping.candidateApproved')); await load() } catch (error) { toastStore.backendError(error, t('scraping.candidateApproveError')) } }
 async function rejectCandidate(candidateId: string) { const reason = await prompt({ title: t('scraping.rejectionReason'), label: t('scraping.rejectionReason'), initialValue: t('scraping.rejectedFromWeb'), multiline: true }); if (!reason) return; try { await ScrapingService.rejectRateCandidate(candidateId, reason); toastStore.success(t('scraping.candidateRejected')); await load() } catch (error) { toastStore.backendError(error, t('scraping.candidateRejectError')) } }
-async function sendCandidateToPricing(row: ScrapedRateCandidateDto) { const pricingRateId = await prompt({ title: t('scraping.pricingRateId'), label: t('scraping.pricingRateId') }); if (!pricingRateId) return; try { await ScrapingService.sendRateCandidateToPricing(row.id, { pricingRateId }); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
+async function sendCandidateToPricing(row: ScrapedRateCandidateDto) { const pricingRateId = await prompt({ title: t('scraping.pricingRateId'), label: t('scraping.pricingRateId') }); if (!pricingRateId) return; try { await ScrapingService.sendRateCandidateToPricing(row.id, { pricingRateId }); toastStore.success(toastText('actions.scrapingCandidateSubmitted')); await load() } catch (error) { toastStore.backendError(error, t('scraping.updateError')) } }
 
 function toggleAdvancedModules() {
   showAdvancedModules.value = !showAdvancedModules.value

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock, Ban, ChevronDown, ChevronUp } from 'lucide-vue-next'
@@ -17,6 +18,8 @@ import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { effectiveOperationsStatus, operationsStageState, operationsLabel, operationalStatusOptions, workspaceResponsibility, quickSummaryEquipment, latestQuickSummaryEntry } from '../utils/caseOverview'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable } from '../utils/commercialPresentation'
+
+const toast = useToastStore()
 
 const route = useRoute()
 const { openingField, serviceLabels } = useCommercialLabels()
@@ -79,8 +82,9 @@ async function saveSequence() {
     sequenceCurrent.value = result.nextNumber
     sequenceNext.value = String(result.nextNumber)
     sequenceReason.value = ''
+    toast.success(toastText('actions.sequenceSaved'))
     sequenceSuccess.value = 'Próximo ' + sequenceLabel.value + ' confirmado por Operations.'
-  } catch { sequenceError.value = 'No se guardó el consecutivo. Es posible que se haya creado un trámite o que otro administrador lo haya cambiado. Consulte el valor actual.' }
+  } catch (cause) { toast.backendError(cause, undefined, toastText('actions.sequenceFailed')); sequenceError.value = 'No se guardó el consecutivo. Es posible que se haya creado un trámite o que otro administrador lo haya cambiado. Consulte el valor actual.' }
   finally { sequenceBusy.value = false }
 }
 const page = ref(1)
@@ -127,9 +131,11 @@ async function confirmCancellation() {
   cancelError.value = ''
   try {
     await operationsApi.cancelCase(target.id, cancelReason.value.trim())
+    toast.success(toastText('actions.caseCancelled'))
     cancelTarget.value = null
     await Promise.all([load(), refreshSelected()])
-  } catch {
+  } catch (cause) {
+    toast.backendError(cause, undefined, toastText('actions.caseCancelFailed'))
     cancelError.value = 'No se pudo cancelar el trámite. Consulte el estado e intente nuevamente.'
   } finally { cancelBusy.value = false }
 }

@@ -25,7 +25,7 @@ import {
 import { DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useModalStore } from '@/core/stores/modalStore'
-import { useToastStore } from '@/core/stores/toastStore'
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { STORAGE_SCOPES } from '@/core/auth/scopes'
 import { StorageService, storagePreviewKind } from '@/core/services/storageService'
 import type {
@@ -184,6 +184,7 @@ async function openFile(row: StorageFileListItemDto) {
   if (storagePreviewKind(descriptor) === 'download') {
     try {
       await StorageService.downloadFile(descriptor)
+      toastStore.success(toastText('actions.documentDownload'))
     } catch (error) {
       toastStore.backendError(error, t('storage.downloadError'))
     }

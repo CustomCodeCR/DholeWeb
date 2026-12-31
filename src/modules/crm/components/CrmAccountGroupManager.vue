@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, ref, watch } from 'vue'
 import { DhModal } from '@/shared/components/organisms'
 import { DhButton } from '@/shared/components/atoms'
@@ -13,6 +14,8 @@ type Member = {
   rowVersion: number
 }
 type AccountGroup = { primaryId: string; members: Member[] }
+
+const toast = useToastStore()
 
 const props = defineProps<{ accountId: string; canManage: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -80,11 +83,15 @@ async function linkAccount() {
       memberAccountId: selected.value.id,
       expectedVersion: selected.value.rowVersion,
     })
+    toast.success('Cuenta vinculada al grupo comercial')
     await refresh()
     candidates.value = candidates.value.filter(item => item.id !== selectedId.value)
     selectedId.value = ''
     emit('changed')
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) {
+    error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo vincular la cuenta al grupo comercial')
+  }
   finally { working.value = false }
 }
 
@@ -101,9 +108,13 @@ async function unlinkAccount(member: Member) {
       'group/members/' + encodeURIComponent(member.id)) +
       '?expectedVersion=' + encodeURIComponent(String(member.rowVersion)), 'DELETE')
     removingId.value = ''
+    toast.success('Cuenta desvinculada del grupo comercial')
     await refresh()
     emit('changed')
-  } catch (cause) { error.value = crmError(cause) }
+  } catch (cause) {
+    error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo desvincular la cuenta del grupo comercial')
+  }
   finally { working.value = false }
 }
 function showManager() {

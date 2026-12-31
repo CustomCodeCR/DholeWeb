@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, ref } from 'vue'
 import { DhButton } from '@/shared/components/atoms'
 import { operationsApi, type OperationsItineraryAirline } from '../services/operationsApi'
@@ -12,6 +14,7 @@ const emit = defineEmits<{ saved: [] }>()
 const draft = ref<{ airlineId: string; caseVersion: number; legVersion: number } | null>(null)
 const busy = ref(false)
 const error = ref('')
+const toast = useToastStore()
 const stale = computed(() => draft.value &&
   (draft.value.caseVersion !== props.caseVersion || draft.value.legVersion !== props.legVersion))
 
@@ -31,9 +34,12 @@ async function save() {
       airlineId: draft.value.airlineId || null, stageId: props.stageId,
     })
     draft.value = null
+    toast.success(toastText('actions.itineraryAirlineSaved'))
     emit('saved')
-  } catch {
-    error.value = 'No se pudo guardar la aerolínea. Verifica los permisos y la versión del tramo.'
+  } catch (cause) {
+    const title = toastText('actions.itineraryAirlineFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
   } finally {
     busy.value = false
   }

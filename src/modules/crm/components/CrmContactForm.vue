@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhInput, DhSwitch } from '@/shared/components/atoms'
@@ -7,7 +9,7 @@ import CrmReferencePicker from './CrmReferencePicker.vue'
 import CrmCatalogPicker from './CrmCatalogPicker.vue'
 import CrmPhoneInput from './CrmPhoneInput.vue'
 import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
-import { crmError, crmGet, crmRequest, crmUuid, type CrmRow } from '../services/crmApi'
+import { crmGet, crmRequest, crmUuid, type CrmRow } from '../services/crmApi'
 
 const props = withDefaults(defineProps<{ accountId?: string }>(), { accountId: '' })
 const emit = defineEmits<{
@@ -50,6 +52,8 @@ watch(() => draft.accountId, async accountId => {
 const valid = computed(() => Boolean(draft.accountId && draft.firstName.trim() && draft.lastName.trim()
   && auth.hasScope('crm.contact.create')))
 
+const toast = useToastStore()
+
 async function save() {
   if (saving.value || !valid.value) return
   saving.value = true
@@ -67,9 +71,10 @@ async function save() {
       }, operationKey.value)
     contactAutosave.commit()
     operationKey.value = crmUuid()
+    toast.success(toastText('actions.crmContactCreated'))
     emit('saved', result)
   } catch (cause) {
-    error.value = crmError(cause)
+    error.value = normalizeToastError(cause, toastText('actions.crmContactCreateFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmContactCreateFailed'))
   } finally {
     saving.value = false
   }

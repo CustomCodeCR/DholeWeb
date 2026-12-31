@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import DhMultiSelect from '@/shared/components/atoms/DhMultiSelect.vue'
 import { crmPath, crmRequest, type CrmRow } from '../services/crmApi'
 import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 
 type DeliveryTarget = 'seller' | 'client'
 interface DeliveryPreference {
@@ -25,6 +27,7 @@ const emit = defineEmits<{
 }>()
 
 const destination = ref<DeliveryTarget>('seller')
+const toast = useToastStore()
 const selectedContactIds = ref<string[]>([])
 const rowVersion = ref(0)
 const updatedAtUtc = ref<string | null>(null)
@@ -32,7 +35,6 @@ const loading = ref(false)
 const saving = ref(false)
 const loaded = ref(false)
 const error = ref('')
-const notice = ref('')
 let generation = 0
 const deliveryAutosave = useCrmDraftAutosave({
   scope: () => 'account-quote-delivery:' + props.accountId,
@@ -68,7 +70,6 @@ async function loadPreference() {
   loaded.value = false
   loading.value = true
   error.value = ''
-  notice.value = ''
   try {
     const preference = await crmRequest<DeliveryPreference>(
       crmPath('accounts', props.accountId, 'quote-delivery-preference'))
@@ -95,7 +96,6 @@ async function savePreference() {
   if (!canSave.value) return
   saving.value = true
   error.value = ''
-  notice.value = ''
   try {
     const saved = await crmRequest<DeliveryPreference>(
       crmPath('accounts', props.accountId, 'quote-delivery-preference'), 'PUT', {
@@ -110,11 +110,12 @@ async function savePreference() {
     updatedAtUtc.value = saved.updatedAtUtc
     deliveryAutosave.commit()
     deliveryAutosave.begin()
-    notice.value = 'Preferencia guardada para todas las cotizaciones futuras de esta cuenta.'
+    toast.success(toastText('actions.crmQuoteDeliverySaved'))
     emit('saved')
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message :
-      'No se pudo guardar la configuración. No se cambiaron los destinatarios.'
+    const title = toastText('actions.crmQuoteDeliveryFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
   } finally {
     saving.value = false
   }
@@ -184,7 +185,6 @@ async function savePreference() {
     <p v-if="updatedAtUtc" class="text-xs text-[var(--dh-text-muted)]">
       Última actualización: {{ new Date(updatedAtUtc).toLocaleString('es-CR') }}
     </p>
-    <p v-if="notice" role="status" class="text-xs font-semibold text-emerald-500">{{ notice }}</p>
     <p v-if="error" role="alert" class="text-xs font-semibold text-red-500">{{ error }}</p>
     <div class="flex justify-end">
       <button type="submit" :disabled="!canSave"

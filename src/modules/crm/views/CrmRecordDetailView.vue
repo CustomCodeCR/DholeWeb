@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { normalizeToastError } from '@/core/api/toastError'
+import { useToastStore, toastText } from '@/core/stores/toastStore'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useResourceRealtime } from '@/core/realtime/useResourceRealtime'
 import { ArrowLeft, BriefcaseBusiness, Plus, ChevronDown, UsersRound, MapPin,
@@ -40,6 +42,8 @@ import { hasCrmCalendarAdministratorRole } from '../model/crmCalendarAdministrat
 import { useI18n } from 'vue-i18n'
 import { crmEnabled, crmError, crmGet, crmPath, crmRequest, crmHaciendaRequest,
   crmUuid, toUtc, fromUtc, type CrmRow } from '../services/crmApi'
+
+const toast = useToastStore()
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -607,9 +611,11 @@ async function markCommitmentCompleted(commitment: CrmRow) {
       outcome: 'Compromiso completado desde la actividad principal',
       nextFollowupAt: null,
     }, crmUuid())
+    toast.success('Compromiso de la actividad completado')
     await loadAgendaDetails(record.value, 'activities')
   } catch (cause) {
     agendaDetailsWarning.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo completar el compromiso de la actividad')
   } finally {
     commitmentSaving.value = ''
   }
@@ -795,6 +801,11 @@ async function perform(action: string, body: unknown, scope: string, path?: stri
     await crmRequest(path ?? crmPath(section.value, id.value, action), 'POST', body, crmUuid())
     await load()
     success.value = t('crm.saved')
+    const labels: Record<string, string> = {
+      cancel: 'crmCancelled', close: 'crmOpportunityClosed', complete: 'crmAgendaComplete',
+      reschedule: 'crmAgendaRescheduled', 'move-stage': 'crmStageMoved',
+    }
+    toast.success(toastText('actions.' + (labels[action] ?? 'crmSaved')))
   } catch (cause) {
     if (section.value === 'activities' && action === 'complete') {
       // A completion can already be persisted (another tab/session) even if this request failed.
@@ -806,6 +817,7 @@ async function perform(action: string, body: unknown, scope: string, path?: stri
           : message
       }
     } else error.value = crmError(cause)
+    if (error.value) toast.backendError(cause, undefined, toastText('actions.crmActionFailed'))
   }
   finally { saving.value = false }
 }
@@ -935,7 +947,8 @@ async function reassignExecutive() {
     showExecutiveDrawer.value = false
     await load()
     success.value = t('crm.saved')
-  } catch (e) { error.value = crmError(e) }
+    toast.success(toastText('actions.crmExecutiveChanged'))
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmActionFailed')) }
   finally { saving.value = false }
 }
 function version() { return Number(record.value?.rowVersion ?? 0) }
@@ -948,8 +961,8 @@ async function createRelation(tab: string, body: unknown, requiredScope: string)
     pendingCreateKeys.set(fingerprint, key)
     await crmRequest(endpoint(tab), 'POST', body, key)
     pendingCreateKeys.delete(fingerprint)
-    await loadRelation(); success.value = t('crm.saved'); showRelationForm.value = false
-  } catch (e) { error.value = crmError(e) }
+    await loadRelation(); success.value = t('crm.saved'); toast.success(toastText('actions.' + (tab === 'rate-requests' ? 'crmRequestCreated' : tab === 'quotes' ? 'crmQuoteLinked' : 'crmRelationCreated'))); showRelationForm.value = false
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmActionFailed')) }
   finally { saving.value = false }
 }
 function onLinkedContactSaved() {
@@ -1149,8 +1162,11 @@ async function attachExistingContract(item: CrmRow, file: File | null) {
     await uploadSignedContract(String(item.id), file)
     contractFiles.value[String(item.id)] = null
     await loadRelation()
-    documentStatus.value = 'Documento firmado adjuntado correctamente al contrato.'
-  } catch (cause) { error.value = crmError(cause) }
+    documentStatus.value = toastText('actions.crmContractDocumentAttached')
+    toast.success(documentStatus.value)
+  } catch (cause) { const title = toastText('actions.crmContractAttachmentFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title) }
   finally { documentBusy.value = false }
 }
 async function downloadSignedContract(fileId: string) {
@@ -1161,7 +1177,10 @@ async function downloadSignedContract(fileId: string) {
       id: stored.id, fileName: stored.originalFileName,
       contentType: stored.contentType, extension: stored.extension,
     })
-  } catch (cause) { error.value = crmError(cause) }
+    toast.success(toastText('actions.documentDownload'))
+  } catch (cause) { const title = toastText('actions.documentDownloadFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title) }
 }
 async function createContract() {
   if (!can('crm.contract.manage') || saving.value) return
@@ -1183,6 +1202,7 @@ async function createContract() {
     return
   }
   saving.value = true; error.value = ''; success.value = ''
+  const progress = toast.loading(toastText('actions.crmContractSaving'))
   try {
     // Never create a second contract if the first creation succeeded but
     // the separate Storage upload / signed-document association failed.
@@ -1203,10 +1223,15 @@ async function createContract() {
     contractCreateKey.value = crmUuid()
     showRelationForm.value = false
     await loadRelation()
+    toast.update(progress, { type: 'success', title: toastText('actions.crmContractSaved') })
     success.value = 'Contrato creado correctamente' + (hasSignedFile ? ' con su documento firmado.' : '.') 
   } catch (cause) {
     await loadRelation()
-    error.value = crmError(cause) + (newlyCreatedContractId.value
+    const partial = Boolean(newlyCreatedContractId.value)
+    const title = toastText(partial ? 'actions.crmContractPartiallySaved' : 'actions.crmContractSaveFailed')
+    const details = normalizeToastError(cause, title)
+    toast.update(progress, { type: partial ? 'warning' : 'error', title, ...details })
+    error.value = details.message + (newlyCreatedContractId.value
       ? ' El contrato ya está creado. Volvé a intentar asociar el archivo; no se generará otro contrato.'
       : ' Verificá los datos e intentá nuevamente.')
   } finally { saving.value = false }
@@ -1233,7 +1258,8 @@ async function actOnChild(item: CrmRow, action: string, required: string, body: 
     drafts.operationId = crmUuid()
     await loadRelation()
     success.value = t('crm.saved')
-  } catch (e) { error.value = crmError(e) }
+    toast.success(toastText('actions.crmSaved'))
+  } catch (e) { error.value = crmError(e); toast.backendError(e, undefined, toastText('actions.crmActionFailed')) }
   finally { saving.value = false }
 }
 function savePolicy() {
@@ -1246,8 +1272,14 @@ function savePolicy() {
     channelStrategy: drafts.channelStrategy, frequencyDays: Number(drafts.frequencyDays),
     nextDueAt: toUtc(drafts.date), timezoneId: drafts.timezoneId,
     reminderLeadMinutes: Number(drafts.reminderLeadMinutes), pausedUntil: null,
-  }).then(async () => { await loadRelation(); success.value = t('crm.saved') })
-    .catch(e => { error.value = crmError(e) }).finally(() => { saving.value = false })
+  }).then(async () => {
+    toast.success('Política de seguimiento guardada')
+    await loadRelation()
+    success.value = t('crm.saved')
+  }).catch(e => {
+    error.value = crmError(e)
+    toast.backendError(e, 'No se pudo guardar la política de seguimiento')
+  }).finally(() => { saving.value = false })
 }
 function addService() {
   return createRelation('services', {

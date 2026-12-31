@@ -25,6 +25,7 @@ export class ApiError extends Error {
   public status?: number
   public endpoint: string
   public method: string
+  public traceId?: string
   public code?: string
   public data?: unknown
 
@@ -55,6 +56,7 @@ export class NetworkError extends ApiError {
   constructor(endpoint: string, method: string, originalError: Error) {
     super(`Network error while accessing ${endpoint}: ${originalError.message}`, endpoint, method)
     this.name = 'NetworkError'
+    this.cause = originalError
 
     Object.setPrototypeOf(this, NetworkError.prototype)
   }
@@ -329,15 +331,13 @@ export async function handleApiResponse(
   const code = extractBackendCode(errorData)
   const message = backendMessage ?? fallbackMessageByStatus(status)
 
-  if (status >= 400 && status < 500) {
-    throw new ClientError(endpoint, method, status, message, errorData, code)
-  }
-
-  if (status >= 500) {
-    throw new ServerError(endpoint, method, status, message, errorData, code)
-  }
-
-  throw new ApiError(message, endpoint, method, status, code, errorData)
+  const error = status >= 400 && status < 500
+    ? new ClientError(endpoint, method, status, message, errorData, code)
+    : status >= 500
+      ? new ServerError(endpoint, method, status, message, errorData, code)
+      : new ApiError(message, endpoint, method, status, code, errorData)
+  error.traceId = response.headers.get('x-trace-id') ?? response.headers.get('traceparent') ?? undefined
+  throw error
 }
 
 /**

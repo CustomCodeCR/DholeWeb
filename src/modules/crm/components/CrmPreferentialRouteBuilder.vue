@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import type { CostSelectDto } from '@/core/interfaces/pricing'
 import CrmPricingLocationSelect from './CrmPricingLocationSelect.vue'
@@ -27,6 +28,8 @@ type SavedRate = {
   validFrom?: string | null; validUntil?: string | null
   updatedAt?: string | null
 }
+const toast = useToastStore()
+
 const props = defineProps<{
   accountId: string; categoryType: string; categoryCode: string; showCategory: boolean
   costs: CostSelectDto[]; rates: SavedRate[]
@@ -417,7 +420,10 @@ async function save() {
     editedSales.value = {}
     editedTiers.value = {}
     success.value = count + ' ítem(s) guardado(s). El costo original de Pricing no se alteró.'
+    toast.success('Precios preferenciales guardados', success.value)
   } catch (cause) {
+    if (count) toast.backendWarning(cause, undefined, `Se guardaron ${count} ítems antes del fallo`)
+    else toast.backendError(cause, 'No se pudieron guardar los precios preferenciales')
     error.value = crmError(cause) + (count ? ' Se guardaron ' + count +
       ' ítems; las ediciones pendientes se conservaron para reintentar sin duplicados.' : '')
   } finally {
@@ -467,8 +473,10 @@ async function saveManual() {
     }
     manual.name = ''; manual.amount = ''
     success.value = 'Cargo manual confirmado en CRM. Se conservará al actualizar la cuenta.'
+    toast.success('Cargo preferencial manual guardado')
     emit('saved')
   } catch (cause) {
+    toast.backendError(cause, 'No se pudo confirmar el cargo preferencial manual')
     error.value = (accepted ? 'No se pudo confirmar el cargo manual después de enviarlo: ' : '') + crmError(cause)
     // Never blindly retry a POST: a failed follow-up GET can still mean committed data.
     if (accepted) emit('saved')

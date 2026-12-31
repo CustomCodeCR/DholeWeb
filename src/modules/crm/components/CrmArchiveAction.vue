@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, ref } from 'vue'
 import { Archive, AlertTriangle } from 'lucide-vue-next'
 import { DhModal } from '@/shared/components/organisms'
@@ -7,6 +8,8 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { crmError, crmPath, crmRequest } from '../services/crmApi'
 
 type Resource = 'accounts' | 'leads' | 'contacts' | 'activities' | 'followups'
+const toast = useToastStore()
+
 const props = withDefaults(defineProps<{
   resource: Resource
   recordId: string
@@ -43,9 +46,11 @@ async function archive() {
     })
     show.value = false
     reason.value = ''
+    toast.success('Registro comercial archivado', props.recordName)
     emit('archived')
   } catch(cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo archivar el registro comercial')
   } finally {
     busy.value = false
   }

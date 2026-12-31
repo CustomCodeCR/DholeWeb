@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { computed, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { ChevronDown, ClipboardList, Pencil, Plus, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-vue-next'
@@ -17,6 +19,7 @@ type Procedure = {
   rowVersion: number
   updatedAt: string
 }
+const toast = useToastStore()
 const props = defineProps<{ accountId: string }>()
 const auth = useAuthStore()
 const canEdit = computed(() => auth.hasScope('crm.account.update'))
@@ -116,6 +119,8 @@ async function save() {
   }
   saving.value = true
   error.value = ''
+  const progress = toast.loading(toastText('actions.crmProcedureSaving'))
+  let persisted = false
   try {
     const url = editingId.value ? endpoint() + '/' + encodeURIComponent(editingId.value) : endpoint()
     const result = await crmRequest<Procedure>(url, editingId.value ? 'PUT' : 'POST', {
@@ -124,6 +129,7 @@ async function save() {
     })
     // Remember a successful creation before attempting Storage uploads.
     // A failed attachment must never cause a second procedure on retry.
+    persisted = true
     procedureAutosave.commit()
     editingId.value = result.id
     procedures.value = [result, ...procedures.value.filter(item => item.id !== result.id)]
@@ -148,14 +154,23 @@ async function save() {
       if (failed.length) {
         await load()
         error.value = failed.length + ' archivo(s) no se pudieron subir. El procedimiento ya se guardó; podés reintentar sin duplicarlo.'
+        toast.update(progress, {
+          type: 'warning',
+          title: toastText('actions.crmProcedurePartial'),
+          message: toastText('actions.crmProcedureAttachmentsPending', { count: failed.length }),
+        })
         return
       }
     }
+    toast.update(progress, { type: 'success', title: toastText('actions.crmProcedureSaved') })
     closeEditor()
     success.value = 'Procedimiento guardado correctamente.'
     await load()
   } catch (cause) {
-    error.value = crmError(cause)
+    const title = toastText(persisted ? 'actions.crmProcedurePartial' : 'actions.crmProcedureSaveFailed')
+    const details = normalizeToastError(cause, title)
+    error.value = details.message
+    toast.update(progress, { type: persisted ? 'warning' : 'error', title, ...details })
   } finally {
     saving.value = false
   }
@@ -174,10 +189,11 @@ async function remove(item: Procedure) {
       'DELETE')
     deleteCandidate.value = null
     if (expandedId.value === item.id) expandedId.value = null
-    success.value = 'Procedimiento eliminado.'
+    success.value = toastText('actions.crmProcedureRemoved')
+    toast.success(success.value)
     await load()
   } catch (cause) {
-    error.value = crmError(cause)
+    const title = toastText('actions.crmProcedureRemoveFailed'); error.value = normalizeToastError(cause, title).message; toast.backendError(cause, undefined, title)
   } finally {
     saving.value = false
   }

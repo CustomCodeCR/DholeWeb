@@ -697,6 +697,9 @@ async function deleteSupplier() {
         : code === 'srm_system_supplier_cannot_be_deleted'
           ? (en.value ? 'System suppliers cannot be deleted.' : 'No se pueden eliminar proveedores del sistema.')
           : detail || (en.value ? 'Could not remove supplier.' : 'No se pudo eliminar el proveedor.')
+    const title = en.value ? 'Could not remove supplier' : 'No se pudo eliminar el proveedor'
+    if (code?.startsWith('srm_')) toastStore.error(title, deleteError.value)
+    else toastStore.backendError(cause, undefined, title)
   } finally {
     deleteBusy.value = false
   }
@@ -1004,9 +1007,11 @@ async function importLegacy(item: SrmLegacyPartner) {
   try {
     await SrmApi.importLegacyPartner(item.sourceGroup, item.id)
     success.value = (en.value ? 'Partner incorporated in SRM directory: ' : 'Socio incorporado al directorio SRM: ') + item.name
+    toastStore.success(success.value)
     await load()
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('srm.loadError')
+    toastStore.backendError(cause, en.value ? 'Could not import the partner' : 'No se pudo importar el socio')
   } finally {importBusy.value = ''}
 }
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -123,6 +125,8 @@ const initial = (): Overview => ({
 })
 const overview = ref<Overview>(initial())
 const groupAccountIds = ref<string[]>([])
+const toast = useToastStore()
+
 async function accountGroupIds(accountId: string): Promise<string[]> {
   try {
     const result = await get<{ members: Array<{ id: string }> }>(crmPath('accounts', accountId, 'group'))
@@ -210,8 +214,9 @@ async function saveDivision() {
       })
     if (String(props.account.id) !== id) return
     divisionFormOpen.value = false
+    toast.success(toastText('actions.crmDivisionSaved'))
     await load()
-  } catch (cause) { if (String(props.account.id) === id) divisionError.value = message(cause) }
+  } catch (cause) { if (String(props.account.id) === id) { divisionError.value = normalizeToastError(cause, toastText('actions.crmDivisionFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmDivisionFailed')) } }
   finally { divisionBusy.value = false }
 }
 
@@ -970,8 +975,9 @@ async function saveRouteEvidence() {
     routeCaptureOpen.value = false
     routeHistoryPage.value = 1
     await loadRouteHistory()
-    saved.value = 'Ruta documentada en análisis comercial con su reunión o cotización de origen.'
-  } catch (cause) { error.value = message(cause) }
+    saved.value = toastText('actions.crmRouteEvidenceSaved')
+    toast.success(saved.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmRouteEvidenceFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmRouteEvidenceFailed')) }
   finally { busy.value = false }
 }
 function changeRouteHistoryPage(nextPage: number) {
@@ -999,8 +1005,9 @@ async function saveProfile() {
       'PUT', { ...profileDraft.value, expectedVersion: businessProfile.value?.rowVersion ?? null }, crmUuid())
     businessProfile.value = profile
     profileOpen.value = false
-    saved.value = 'Información empresarial actualizada.'
-  } catch (cause) { error.value = message(cause) }
+    saved.value = toastText('actions.crmBusinessProfileSaved')
+    toast.success(saved.value)
+  } catch (cause) { error.value = normalizeToastError(cause, toastText('actions.crmBusinessProfileFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmBusinessProfileFailed')) }
   finally { profileSaving.value = false }
 }
 
@@ -1041,9 +1048,10 @@ async function saveRoute() {
     routeEditor.value = false
     saved.value = result.created + ' rutas guardadas' +
       (result.alreadyExisting ? ' · ' + result.alreadyExisting + ' existentes' : '') + '.'
+    toast.show({ type: result.created ? 'success' : 'info', title: toastText('actions.crmRouteBatchSaved'), message: toastText('actions.crmRouteBatchCount', { created: result.created, existing: result.alreadyExisting }) })
     await load()
     activeTab.value = 'commercial'
-  } catch (cause) { routeFormError.value = message(cause) }
+  } catch (cause) { routeFormError.value = normalizeToastError(cause, toastText('actions.crmRouteBatchFailed')).message; toast.backendError(cause, undefined, toastText('actions.crmRouteBatchFailed')) }
   finally { busy.value = false }
 }
 </script>
