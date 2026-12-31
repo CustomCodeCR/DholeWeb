@@ -296,7 +296,7 @@ watch(
   code = replaceOne(
     code,
     requestContextAnchor,
-    `              poeId: destination.id,\n              poeName: displayValue(destination),\n              podId: finalDestination?.id ?? form.podId ?? null,\n              podName: finalDestination ? displayValue(finalDestination) : null,\n              equipmentQuantity: shipmentModeForApi.value === 'Fcl' ? Math.max(1, fclContainerTotal.value) : Math.max(1, Number(form.equipmentQuantity || 1)),\n              containers: fclContainerAllocations.value.map((row) => ({\n                containerTypeId: row.containerTypeId,\n                containerTypeName: row.containerTypeName,\n                containerTypeCode: row.containerTypeCode,\n                quantity: row.quantity,\n              })),`,
+    `              poeId: destination.id,\n              poeName: displayValue(destination),\n              podId: finalDestination?.id ?? form.podId ?? null,\n              podName: finalDestination ? displayValue(finalDestination) : null,\n              equipmentQuantity: form.modality === 'Air' ? (equipment ? Math.max(1, Math.trunc(number(form.equipmentQuantity))) : 0) : shipmentModeForApi.value === 'Fcl' ? Math.max(1, fclContainerTotal.value) : Math.max(1, Number(form.equipmentQuantity || 1)),\n              containers: fclContainerAllocations.value.map((row) => ({\n                containerTypeId: row.containerTypeId,\n                containerTypeName: row.containerTypeName,\n                containerTypeCode: row.containerTypeCode,\n                quantity: row.quantity,\n              })),`,
     'seller FCL/POD request context',
   )
 

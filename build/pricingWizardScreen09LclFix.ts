@@ -16,7 +16,7 @@ function patchWizard(source: string) {
   code = replaceOne(
     code,
     `<div><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">Equipo</span><p class="mt-1 font-bold">{{ editingRate.containerQuantity }} × {{ editingRate.containerTypeName }}</p></div>`,
-    `<div><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">{{ editingRate.shipmentMode === 'Lcl' ? 'Embarque' : 'Equipo' }}</span><p class="mt-1 font-bold">{{ editingRate.shipmentMode === 'Lcl' ? \`LCL · ${'${Number(editingRate.chargeableQuantity || 0).toFixed(3)}'} CBM cobrable\` : \`${'${editingRate.containerQuantity}'} × ${'${editingRate.containerTypeName}'}\` }}</p></div>`,
+    `<div v-if="form.modality !== 'Air' || editingRate.containerQuantity > 0"><span class="text-[10px] font-black uppercase text-[var(--dh-text-muted)]">{{ editingRate.shipmentMode === 'Lcl' ? 'Embarque' : 'Equipo' }}</span><p class="mt-1 font-bold">{{ editingRate.shipmentMode === 'Lcl' ? \`LCL · ${'${Number(editingRate.chargeableQuantity || 0).toFixed(3)}'} CBM cobrable\` : \`${'${editingRate.containerQuantity}'} × ${'${editingRate.containerTypeName}'}\` }}</p></div>`,
     'Pantalla 09 LCL equipment summary',
   )
 
