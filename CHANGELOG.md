@@ -1,3 +1,7 @@
+## [7.48.2] - 2026-12-31
+
+- Alinea la versión de DholeWeb con la corrección de sincronización de correos de tarifas.
+
 ## [7.48.1] - 2026-12-31
 
 - Muestra la identidad de carga y el historial documental según la clasificación del catálogo.
