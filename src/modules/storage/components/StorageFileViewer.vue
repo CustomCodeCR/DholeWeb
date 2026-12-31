@@ -11,7 +11,7 @@ import {
 import { StorageService, storagePreviewKind } from '@/core/services/storageService'
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { DhButton } from '@/shared/components/atoms'
-import { useToastStore } from '@/core/stores/toastStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
 
 const props = defineProps<StorageFileDescriptor & { operationsOwnerStageId?: string }>()
 let disposed = false
@@ -115,11 +115,10 @@ async function load() {
     }
 
     errorMessage.value = 'Este formato no tiene una vista previa disponible.'
-  } catch (error) {
+  } catch {
     errorMessage.value = props.operationsOwnerStageId
       ? 'Vista previa no disponible. Descargue el original.'
       : 'No se pudo cargar el contenido del archivo.'
-    if (!props.operationsOwnerStageId) toastStore.backendError(error, errorMessage.value)
   } finally {
     loading.value = false
   }
@@ -133,8 +132,9 @@ async function downloadCurrentFile() {
     if (props.operationsOwnerStageId)
       await StorageService.downloadOperationsDocument(props.operationsOwnerStageId, props.id, props.fileName)
     else await StorageService.downloadFile(props)
+    toastStore.success(toastText('actions.documentDownload'))
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo descargar el original.')
+    toastStore.backendError(error, undefined, toastText('actions.documentDownloadFailed'))
   } finally { downloading.value = false }
 }
 

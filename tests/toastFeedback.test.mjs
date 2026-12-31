@@ -75,13 +75,32 @@ test('updates one loading notification on response and distinguishes queued work
   disposePinia(pinia)
 })
 
-test('contextual actions stay visible and run only once', async () => {
+test('reports failure after loading is dismissed and ignores work from a cleared session', async () => {
+  const pinia = createPinia()
+  const toast = useToastStore(pinia)
+  for (const clear of [false, true]) {
+    const request = Promise.withResolvers()
+    const result = toast.promise(() => request.promise, {
+      loading: 'Guardando el expediente',
+      success: 'Expediente guardado',
+      error: 'No se pudo guardar el expediente',
+    })
+    if (clear) toast.clear()
+    else toast.dismiss(toast.items[0].id)
+    request.reject(new Error('Remote failure'))
+    await assert.rejects(result)
+    assert.deepEqual(toast.items.map(item => item.type), clear ? [] : ['error'])
+  }
+  disposePinia(pinia)
+})
+
+test('contextual actions allow extra reading time and run only once', async () => {
   const pinia = createPinia()
   const toast = useToastStore(pinia)
   let opened = 0
   toast.show({ type: 'success', title: 'Apertura creada', action: { label: 'Abrir expediente', run: () => { opened++ } } })
   const [item] = toast.items
-  assert.equal(item.duration, 0)
+  assert.equal(item.duration, 15_000)
   await Promise.all([toast.runAction(item), toast.runAction(item)])
   assert.equal(opened, 1)
   assert.equal(toast.items.length, 0)

@@ -31,6 +31,7 @@ export const toastText = (key: string, values: Record<string, string | number> =
 
 export const useToastStore = defineStore('toast', () => {
   const items = ref<ToastItem[]>([])
+  let generation = 0
   const timers = new Map<string, {
     remaining: number
     started: number
@@ -85,7 +86,7 @@ export const useToastStore = defineStore('toast', () => {
       ...input,
       title: safeFeedbackText(input.title) || toastText(input.type === 'error' || input.type === 'warning' ? 'failed' : input.type),
       message,
-      duration: input.type === 'loading' ? 0 : (input.duration ?? (input.action ? 0 : durations[input.type])),
+      duration: input.type === 'loading' ? 0 : (input.duration ?? (input.action ? 15_000 : durations[input.type])),
     }
   }
 
@@ -125,6 +126,7 @@ export const useToastStore = defineStore('toast', () => {
   }
 
   function clear() {
+    generation++
     for (const id of timers.keys()) clearTimer(id)
     items.value = []
   }
@@ -152,13 +154,18 @@ export const useToastStore = defineStore('toast', () => {
     success: string | ((result: T) => ToastInput)
     error: string
   }): Promise<T> {
+    const current = generation
     const id = loading(labels.loading)
     try {
       const result = await run()
       update(id, typeof labels.success === 'string' ? { type: 'success', title: labels.success } : labels.success(result))
       return result
     } catch (cause) {
-      update(id, { type: 'error', title: labels.error, ...normalizeToastError(cause) })
+      if (current === generation) {
+        const feedback = { type: 'error' as const, title: labels.error, ...normalizeToastError(cause) }
+        if (items.value.some(item => item.id === id)) update(id, feedback)
+        else show(feedback)
+      }
       throw cause
     }
   }

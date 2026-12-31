@@ -4,6 +4,8 @@ import { MapPinned, Pencil, Plus, Save, Trash2, X } from 'lucide-vue-next'
 import { DhMultiSelect, DhSelect } from '@/shared/components/atoms'
 import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
+import { toastText, useToastStore } from '@/core/stores/toastStore'
+import { normalizeToastError } from '@/core/api/toastError'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
@@ -15,6 +17,7 @@ const props = defineProps<{
 }>()
 
 const auth = useAuthStore()
+const toast = useToastStore()
 const canView = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesView))
 const canCreate = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesCreate))
 const canEdit = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesEdit))
@@ -145,10 +148,13 @@ async function save() {
     if (editingId.value) await SrmApi.updateSupplierRoute(props.supplierId, editingId.value, payload)
     else await SrmApi.createSupplierRoute(props.supplierId, payload)
     if (currentId !== props.supplierId || currentIdentity !== auth.userId) return
+    toast.success(toastText('actions.supplierRouteSaved'))
     reset()
     await reload()
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la cobertura.'
+    const title = toastText('actions.supplierRouteSaveFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
   } finally { saving.value = false }
 }
 async function remove(route: SrmSupplierRoute) {
@@ -163,9 +169,12 @@ async function remove(route: SrmSupplierRoute) {
     if (currentId !== props.supplierId || currentIdentity !== auth.userId) return
     deletingId.value = ''
     if (editingId.value === route.id) reset()
+    toast.success(toastText('actions.supplierRouteRemoved'))
     await reload()
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo eliminar la ruta.'
+    const title = toastText('actions.supplierRouteRemoveFailed')
+    error.value = normalizeToastError(cause, title).message
+    toast.backendError(cause, undefined, title)
   } finally { saving.value = false }
 }
 

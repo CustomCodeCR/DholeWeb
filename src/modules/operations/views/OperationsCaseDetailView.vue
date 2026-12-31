@@ -222,13 +222,14 @@ async function saveDocumentationEdit() {
       documentationEditing.value = false
       documentationVersion.value = null
       resetCargoDraft()
-      toast.success('Cambios guardados correctamente.')
+      toast.success(toastText('actions.cargoSaved'))
       await load(true)
     }
   } catch (cause) {
     if (caseId.value === id && auth.userId === actor) {
-      error.value = getApiErrorMessage(cause)
-      toast.error('No se pudieron guardar los cambios.', error.value)
+      const title = toastText('actions.cargoSaveFailed')
+      error.value = normalizeToastError(cause, title).message
+      toast.backendError(cause, undefined, title)
     }
   }
   finally { documentationSaving.value = false }
@@ -3158,12 +3159,13 @@ async function persistCustomerChange() {
       accountName.value = result.accountName
       changeCustomerOpen.value = false
       changeCustomerDraft.value = null
-      toast.success('Cliente actualizado.')
+      toast.success(toastText('actions.customerChanged'))
       await load(true)
     }
   } catch (cause) {
-    changeCustomerError.value = cause instanceof Error ? cause.message : 'No se pudo modificar el cliente.'
-    if (record.value?.id === d.caseId) toast.error('No se pudo modificar el cliente.', changeCustomerError.value)
+    const title = toastText('actions.customerChangeFailed')
+    changeCustomerError.value = normalizeToastError(cause, title).message
+    if (record.value?.id === d.caseId) toast.backendError(cause, undefined, title)
   } finally { changeCustomerBusy.value = false }
 }
 watch(() => record.value?.accountId, (account, previous) => {
@@ -4835,13 +4837,22 @@ async function analyzeRoadOcr() {
   const generation = roadOcrGeneration, identity = roadOcrIdentity.value
   const current = () => generation === roadOcrGeneration && identity === roadOcrIdentity.value && roadDocumentVisible.value
   roadOcrBusy.value = true
+  const progress = toast.loading(toastText('actions.roadOcrAnalyzing'))
   try {
     const result = await operationsApi.analyzeRoadDocument(caseId.value, { documentId: source.documentId,
       versionId: source.versionId, expectedCaseVersion: snapshot.caseVersion })
     if (current() && result.caseId === caseId.value && result.caseVersion === snapshot.caseVersion &&
-        result.versionId === source.versionId && result.documentId === source.documentId) roadOcrResult.value = result
-  } catch {
-    if (current()) roadOcrError.value = 'No se pudo analizar el documento. Verifique que el adjunto siga vigente, que DataExtraction esté disponible y que el archivo no supere 20 MB.'
+        result.versionId === source.versionId && result.documentId === source.documentId) {
+      roadOcrResult.value = result
+      toast.update(progress, { type: 'success', title: toastText('actions.roadOcrAnalyzed') })
+    } else toast.dismiss(progress)
+  } catch (cause) {
+    if (current()) {
+      const title = toastText('actions.roadOcrFailed')
+      const details = normalizeToastError(cause, toastText('actions.roadOcrRecovery'))
+      roadOcrError.value = details.message
+      toast.update(progress, { type: 'error', title, ...details })
+    } else toast.dismiss(progress)
   } finally { if (current()) roadOcrBusy.value = false }
 }
 type RoadOriginProposal = { caseId: string; caseVersion: number; actor: string | null | undefined; versionId: string; fileName: string; field: RoadOcrField; target: string }

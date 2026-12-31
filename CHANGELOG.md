@@ -1,6 +1,6 @@
 ## [7.47.45] - 2026-12-30
 
-- Rediseña el proveedor de toast de DholeWeb, normaliza los errores de acciones y amplía el feedback contextual.
+- Rediseña el proveedor de toast de DholeWeb, normaliza los errores de acciones y amplía el feedback contextual de expedientes, revisiones, proveedores, adjuntos y preferencias comerciales.
 
 ## [7.47.44] - 2026-12-30
 
