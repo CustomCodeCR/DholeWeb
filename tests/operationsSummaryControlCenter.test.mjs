@@ -125,7 +125,8 @@ test('independent logistics and document sections preserve the canonical records
   assert.match(summary,/summaryDetailSections/)
   assert.doesNotMatch(summary,/summaryChecklistGroups/)
   assert.match(summary,/id="summary-document-registry"/)
-  assert.match(detail,/unifiedDocumentRows\(currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\), linkedCaseDocuments.value, documentLabel\)/)
+  assert.match(detail, /const currentRegistryDocuments = computed\(\(\) => currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\)\)/)
+  assert.match(detail,/unifiedDocumentRows\(currentRegistryDocuments.value, linkedCaseDocuments.value, documentLabel\)/)
   assert.doesNotMatch(summary,/title="Datos del embarque"/)
 })
 
