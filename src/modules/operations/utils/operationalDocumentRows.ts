@@ -4,6 +4,9 @@ export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Rec
   documentId: string
   documentTypeCode: string
   ownerStageId: string
+  effectiveOwnerStageId: string
+  planStageId: string | null
+  sequenceKey: string
   departmentCode: string
   documentStatus: string
   documentVersion: number
@@ -33,7 +36,9 @@ export function operationalDocumentRows(
       if (seen.has(version.id)) continue
       seen.add(version.id)
       rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode,
-        ownerStageId: doc.ownerStageId, departmentCode: version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
+        ownerStageId: doc.ownerStageId, effectiveOwnerStageId: doc.effectiveOwnerStageId || doc.ownerStageId,
+        planStageId: doc.planStageId ?? null, sequenceKey: JSON.stringify([doc.sourceCaseId || caseId, doc.documentTypeCode, doc.departmentCode, doc.planStageId ?? null]),
+        departmentCode: version.sequenceNumber != null ? doc.departmentCode : version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
         canRemoveVersion: version.canRemove === true, storageOwnerStageId: version.storageOwnerStageId || doc.ownerStageId, documentNumber: doc.documentNumber || null, masterDocumentId: doc.masterDocumentId || null, sourceCaseId: doc.sourceCaseId || caseId, linkedCaseIds: doc.linkedCaseIds || [] })
     }
   }
@@ -148,21 +153,31 @@ export function unifiedDocumentRows(
   }
   return rows
 }
-export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string, history: Pick<OperationalDocumentRow, 'documentId' | 'comment'>[] = []): DocumentRegistryRow[] {
+export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string, history: Pick<OperationalDocumentRow, 'sequenceKey' | 'comment'>[] = []): DocumentRegistryRow[] {
   const historicalComments = new Map<string, string[]>()
   for (const version of history) {
     if (!version.comment) continue
-    const comments = historicalComments.get(version.documentId) || []
+    const comments = historicalComments.get(version.sequenceKey) || []
     comments.push(version.comment)
-    historicalComments.set(version.documentId, comments)
+    historicalComments.set(version.sequenceKey, comments)
   }
   return rows.filter(row => matchesDocumentFilter(row.type, [
-    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', ...(row.operational ? historicalComments.get(row.operational.documentId) || [] : []), row.linked?.item.label || '', row.linked?.source || '',
+    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', ...(row.operational ? historicalComments.get(row.operational.sequenceKey) || [] : []), row.linked?.item.label || '', row.linked?.source || '',
   ], selected, search))
 }
 
-/** Keep all authorized revisions for history; show only the server-selected current revision in the registry.
- * Independent unlimited uploads have distinct document IDs and are never collapsed by type. */
+/** Only the newest active revision visible to this caller represents a sequence. */
 export function currentDocumentRegistryRows(response: OperationsDocumentsV2 | null, caseId: string, rows: OperationalDocumentRow[]): OperationalDocumentRow[] {
-  return rows.filter(row => isLatestOperationalDocumentVersion(response, caseId, row))
+  if (!response?.enabled || response.caseId !== caseId) return []
+  const current = new Map<string, OperationalDocumentRow>()
+  for (const row of rows) {
+    if (row.sequenceNumber == null) {
+      if (isLatestOperationalDocumentVersion(response, caseId, row)) current.set(row.documentId, row)
+    } else if (row.sequenceActive && row.sequenceNumber > (current.get(row.sequenceKey)?.sequenceNumber ?? 0)) {
+      current.set(row.sequenceKey, row)
+    }
+  }
+  return [...current.values()]
 }
+
+export const documentaryVersion = (row: OperationalDocumentRow) => row.sequenceNumber ?? row.versionNumber

@@ -19,15 +19,17 @@ test('one authorized, server-labelled registry is reused in all operational area
   assert.match(view,/formatCaseLastUpdate\(row.uploadedAtUtc\)/)
   assert.doesNotMatch(view,/const documentTypeLabels:/)
 })
-test('multi-format intake does not depend on preview; each file has its own classification', () => {
+test('multi-format intake uses the same automatic scope for the ordered selection', () => {
   const queue = view.slice(view.indexOf('function queueCaseDocuments'),view.indexOf('async function uploadCaseDocuments'))
   for (const ext of ['doc','docx','xls','xlsx','pdf','jpg','jpeg','png','webp','gif','tiff','tif','bmp','heic','heif'])
     assert.match(view,new RegExp('\\.'+ext+'[,\']'))
   assert.match(queue,/uploadableFileName\(file.name\)/)
   assert.doesNotMatch(queue,/previewMimes|previewableFileName/)
-  assert.match(view,/const documentTypeCode = documentFileType\(file\)/)
-  assert.match(view,/documentFileTypes.set\(file, String\(\$event/)
-  assert.match(view,/masterDocumentId: family\?\.value \|\| documentFileMaster\(file\)/)
+  assert.match(view,/const documentTypeCode = documentUploadType.value/)
+  assert.match(view,/additionalStorageFileIds/)
+  assert.match(view,/Se registrará como versión v/)
+  const uploadModal = view.slice(view.indexOf('title="Subir documentos al trámite"'),view.indexOf('title="Historial de versiones"'))
+  assert.doesNotMatch(uploadModal,/Documento maestro|Documento nuevo|label="Operación"/)
 })
 test('protected preview accepts only sanitized representations, with a separate authorized original download', () => {
   assert.match(viewer,/getOperationsDocumentPreview\(props.operationsOwnerStageId, props.id\)/)
@@ -52,9 +54,8 @@ test('document registry removes review and comment actions, preserving audit and
   assert.match(api,/documents\/v2\/\$\{documentId\}\/comments/)
   assert.match(view,/entry.comment/)
   assert.match(view,/title="Historial de versiones"/)
-  assert.match(view,/documentDefinition\(row.documentTypeCode\)\?\.versioned === true/)
-  assert.match(view,/title="Nueva versión"/)
-  assert.match(view,/title="Eliminar documento"/)
+  assert.match(view,/title="Agregar versión"/)
+  assert.match(view,/title="Eliminar versión"/)
   assert.match(view,/pagedRegistryRows/)
 })
 test('all system-generated types remain visible without authorizing unapproved templates', () => {
@@ -66,9 +67,10 @@ test('all system-generated types remain visible without authorizing unapproved t
   assert.match(view,/v-if="canGenerateCaseDocuments" class="space-y-3"/)
 })
 
-test('upload comments are per-file with general fallback and rendered only on authorized rows', () => {
-  assert.match(view, /documentFileComments\.value\.get\(file\)\?\.trim\(\) \|\| documentUploadComment\.value\.trim\(\)/)
-  assert.match(view, /comment: documentFileComment\(file\) \|\| null/)
+test('the optional comment is persisted on each uploaded version and rendered on authorized rows', () => {
+  assert.match(view, /const comment = documentUploadComment.value.trim\(\) \|\| null/)
+  assert.match(view, /Ver más/)
+  assert.match(view, /Ver menos/)
   assert.match(view, /row\.operational\?\.comment/)
   assert.match(view, /filterDocumentRegistry\(unifiedRegistryRows\.value, documentTypeFilter\.value, documentSearch\.value, protectedDocumentRows\.value\)/)
 })
