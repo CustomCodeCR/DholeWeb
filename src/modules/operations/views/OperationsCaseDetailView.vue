@@ -9401,12 +9401,13 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div v-if="!documentUploadPending" class="grid gap-3 sm:grid-cols-2">
                 <DhSelect v-model="documentUploadOwner" label="Área" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" />
                 <DhSelect v-model="documentUploadType" label="Tipo predeterminado" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" />
               </div>
               <div v-if="documentUploadPending" class="space-y-2 rounded-lg border border-[var(--dh-border)] p-3 text-sm">
                 <p class="break-words">{{ documentUploadPending.fileName || 'Archivo recuperado' }} · Carga completada, registro pendiente</p>
+                <p>{{ operationalDepartmentLabel(documentUploadPending.documentDepartmentCode) }} · {{ documentLabel(documentUploadPending.documentTypeCode) }}</p>
                 <p v-if="documentUploadPending.comment" class="whitespace-pre-wrap break-words">{{ documentUploadPending.comment }}</p>
                 <DhSelect v-if="documentUploadPending.needsFamily" label="Documento maestro" :model-value="documentUploadPending.masterDocumentId || documentUploadPending.documentId || ''" :options="pendingDocumentFamilies" searchable
                   :disabled="documentUploadBusy" @update:model-value="selectPendingDocumentFamily(String($event || ''))" />
@@ -9417,7 +9418,7 @@ watch(() => route.query.commercialReview, value => {
                 <DhButton size="sm" variant="ghost" label="Descartar registro pendiente" :disabled="documentUploadBusy" @click="discardPendingDocument" />
               </div>
               <DhDropZone v-else title="Arrastre los documentos aquí" :accept="documentAccept" :multiple="!documentUploadTarget" :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Formato no admitido.'" />
-              <div v-for="(file,index) in documentUploadFiles" :key="index" class="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] text-sm">
+              <div v-for="(file,index) in (documentUploadPending ? [] : documentUploadFiles)" :key="index" class="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] text-sm">
                 <div class="min-w-0"><span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span><p role="status" class="text-xs text-[var(--dh-text-muted)]">{{ documentFileProgress.get(file) || 'Pendiente' }}</p></div>
                 <DhSelect :model-value="documentFileType(file)" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" @update:model-value="documentFileTypes.set(file, String($event || ''))" />
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="removeQueuedDocument(file)" />
@@ -9437,12 +9438,14 @@ watch(() => route.query.commercialReview, value => {
               </div>
               <p v-if="documentUploadBusy || documentUploadedNames.length" role="status" class="text-sm">{{ documentUploadCompleted }} de {{ documentUploadTotal }} archivos registrados</p>
               <ul v-if="documentUploadedNames.length" class="space-y-1 text-xs text-[var(--dh-text-muted)]"><li v-for="(name, index) in documentUploadedNames" :key="index" class="break-all">{{ name }} — Registrado</li></ul>
-              <DhTextarea v-model="documentUploadComment" label="Comentario general (opcional)" placeholder="Observaciones comunes a los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
-              <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="documentUploadFormInvalid" @click="uploadCaseDocuments" />
+              <DhTextarea v-if="!documentUploadPending" v-model="documentUploadComment" label="Comentario general (opcional)" placeholder="Observaciones comunes a los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
               <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
 
               </div>
+              <template #footer>
+                <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="documentUploadFormInvalid" @click="uploadCaseDocuments" />
+              </template>
             </DhModal>
             <DhModal :open="!!documentRemovalTarget || !!openingRemovalTarget" :title="documentRemovalMode === 'version' ? 'Eliminar versión' : openingRemovalTarget ? 'Eliminar documento de Aperturas' : 'Eliminar familia documental'" size="md" priority @close="!documentRemovalBusy && (documentRemovalTarget = null, openingRemovalTarget = null)">
               <p class="text-sm">{{ documentRemovalTarget?.fileName || openingRemovalTarget?.fileName }} · {{ documentRemovalTarget ? documentLabel(documentRemovalTarget.documentTypeCode) + ' · V' + documentRemovalTarget.versionNumber : openingRemovalTarget?.label }}. {{ documentRemovalMode === 'version' ? 'Se eliminará la versión seleccionada.' : openingRemovalTarget ? 'Se retirará la referencia del trámite.' : 'Se retirarán todas las versiones de esta familia.' }} Se conservará el historial.</p>
