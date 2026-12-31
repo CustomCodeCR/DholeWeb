@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { appearanceContrast, parseAppearanceTheme } from '../src/core/utils/appearanceThemeFile.ts'
+import { appearanceContrast, hasAppearanceContrastIssue, parseAppearanceTheme } from '../src/core/utils/appearanceThemeFile.ts'
 
 test('versioned exports round trip without private references', () => {
   const data = {
@@ -28,4 +28,6 @@ test('contrast uses WCAG relative luminance', () => {
   assert.equal(appearanceContrast('#ffffff', '#ffffff'), 1)
   assert.ok(appearanceContrast('#12382d', '#ffffff') >= 4.5)
   assert.ok(appearanceContrast('#444444', '#333333') < 4.5)
+  assert.equal(hasAppearanceContrastIssue({}, '#fc2800'), false)
+  assert.equal(hasAppearanceContrastIssue({ primaryColor: '#007759', textColors: { light: '#12382d' } }, '#fc2800'), true)
 })

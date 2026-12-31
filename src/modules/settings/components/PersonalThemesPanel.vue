@@ -18,7 +18,7 @@ import {
   type AppearanceSettings, type PersonalTheme,
 } from '@/core/services/userProfileService'
 import {
-  appearanceContrast, appearanceFileLimit, appearanceImageLimit, appearanceImageTypes,
+  appearanceFileLimit, appearanceImageLimit, appearanceImageTypes, hasAppearanceContrastIssue,
   isAppearanceColor, parseAppearanceTheme, type AppearanceThemeFile,
 } from '@/core/utils/appearanceThemeFile'
 
@@ -45,10 +45,8 @@ const canSave = computed(() => !locked.value && !!draft.value?.name.trim() && dr
 const primary = computed(() => color(draft.value?.theme.primaryColor, branding.defaultPrimaryColor))
 const textColors = computed(() => draft.value?.theme.textColors as { light?: unknown; dark?: unknown } | undefined)
 const safeText = (mode: 'light' | 'dark') => color(textColors.value?.[mode], mode === 'light' ? '#030202' : '#ffffff')
-const hasLowContrast = computed(() => Boolean(draft.value) && (['light', 'dark'] as const).some(mode =>
-  appearanceContrast(safeText(mode), mode === 'light' ? '#ffffff' : '#18181b') < 4.5 ||
-  (isAppearanceColor(textColors.value?.[mode]) || isAppearanceColor(draft.value?.theme.primaryColor)) &&
-  appearanceContrast(color(textColors.value?.[mode], '#ffffff'), primary.value) < 4.5))
+const hasLowContrast = computed(() => !!draft.value && hasAppearanceContrastIssue(draft.value.theme, branding.defaultPrimaryColor))
+const activeLowContrast = computed(() => !!store.active && hasAppearanceContrastIssue(store.active.theme, branding.defaultPrimaryColor))
 const opacity = computed(() => Number(draft.value?.theme.glassOpacity ?? 50))
 const overlay = computed(() => Number(draft.value?.background.overlayOpacity ?? 0.5))
 const previewStyle = computed(() => {
@@ -181,9 +179,11 @@ async function importTheme(event: Event) {
   input.value = ''
   if (!file) return
   const identity = currentProfileIdentity()
-  await store.perform(async () => {
+  let warn = false
+  const saved = await store.perform(async () => {
     if (file.size > appearanceFileLimit) throw new Error(t('personalThemes.invalidFile'))
     const imported = parseAppearanceTheme(await file.text())
+    warn = hasAppearanceContrastIssue(imported.theme, branding.defaultPrimaryColor)
     let image: Blob | undefined
     if (imported.image) {
       if (!allowImage.value) throw new Error(t('personalThemes.imageDenied'))
@@ -194,7 +194,11 @@ async function importTheme(event: Event) {
     if (currentProfileIdentity() === identity) await savePersonalTheme({
       name: imported.name, theme: imported.theme, background: imported.background, backgroundId: null,
     }, undefined, image)
-  }, t('personalThemes.imported'), t('personalThemes.invalidFile'))
+  }, '', t('personalThemes.invalidFile'))
+  if (saved) {
+    if (warn) toast.warning(t('personalThemes.imported'), t('personalThemes.lowContrast'))
+    else toast.success(t('personalThemes.imported'))
+  }
 }
 
 async function exportTheme(item: PersonalTheme, includeImage: boolean) {
@@ -265,6 +269,7 @@ async function remove() {
       <p role="status" class="text-sm">{{ t('personalThemes.failed') }}</p>
       <DhButton variant="secondary" :label="t('personalThemes.retry')" @click="retryLoad" />
     </div>
+    <p v-if="activeLowContrast" class="mb-3 text-sm text-[var(--dh-feedback-warning)]">{{ t('personalThemes.lowContrast') }}</p>
     <p v-if="!canReadProfile(PROFILE_SCOPES.view)" class="text-sm">{{ t('personalThemes.unavailable') }}</p>
     <p v-else-if="!store.ready && !store.loadFailed" role="status" class="text-sm">{{ t('personalThemes.loading') }}</p>
     <p v-else-if="store.ready && !store.library.length" class="text-sm">{{ t(auth.isImpersonating ? 'personalThemes.default' : 'personalThemes.empty') }}</p>

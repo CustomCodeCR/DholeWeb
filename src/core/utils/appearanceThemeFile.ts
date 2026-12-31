@@ -59,3 +59,15 @@ export function appearanceContrast(foreground: string, background: string) {
   const b = luminance(background)
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
+
+export function hasAppearanceContrastIssue(theme: Record<string, unknown>, defaultPrimaryColor: string) {
+  const colors = isObject(theme.textColors) ? theme.textColors : {}
+  const customPrimary = isAppearanceColor(theme.primaryColor) ? theme.primaryColor : null
+  const primary = customPrimary ?? defaultPrimaryColor
+  return (['light', 'dark'] as const).some(mode => {
+    const customText = isAppearanceColor(colors[mode]) ? colors[mode] : null
+    const normalText = customText ?? (mode === 'light' ? '#030202' : '#ffffff')
+    return appearanceContrast(normalText, mode === 'light' ? '#ffffff' : '#18181b') < 4.5 ||
+      Boolean(customText || customPrimary) && appearanceContrast(customText ?? '#ffffff', primary) < 4.5
+  })
+}

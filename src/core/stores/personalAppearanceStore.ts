@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { useI18n } from 'vue-i18n'
+import { hasAppearanceContrastIssue } from '@/core/utils/appearanceThemeFile'
 import { readCachedProfileImage, writeCachedProfileImage } from '@/core/utils/userProfileCache'
 import { useAuthStore } from './authStore'
 import { useThemeStore } from './themeStore'
@@ -110,9 +111,10 @@ export const usePersonalAppearanceStore = defineStore('personalAppearance', () =
     }
   }
 
-  async function select(item: PersonalTheme | null, success: string, failure: string) {
+  async function select(item: PersonalTheme | null, success: string, failure: string, contrastWarning: string) {
     const identity = currentProfileIdentity()
-    return perform(async () => {
+    const warn = !!item && hasAppearanceContrastIssue(item.theme, branding.defaultPrimaryColor)
+    const applied = await perform(async () => {
       const settings = item ?? defaultAppearance()
       const data = settings.backgroundId && settings.backgroundId === activeBackgroundId && branding.hasLocalBackground ? undefined
         : settings.backgroundId ? await image(settings.backgroundId) : null
@@ -121,7 +123,9 @@ export const usePersonalAppearanceStore = defineStore('personalAppearance', () =
       if (currentProfileIdentity() !== identity) return
       library.value = library.value.map(theme => ({ ...theme, active: theme.id === item?.id }))
       apply(settings, data)
-    }, success, failure)
+    }, warn ? '' : success, failure)
+    if (applied && warn) toast.warning(success, contrastWarning)
+    return applied
   }
 
   async function changeMode(mode: ProfilePatch['mode'], name: string, failure: string) {
@@ -147,7 +151,7 @@ export function usePersonalAppearanceActions() {
   const { t } = useI18n()
   return {
     store,
-    select: (item: PersonalTheme | null) => store.select(item, t('personalThemes.applied'), t('personalThemes.failed')),
+    select: (item: PersonalTheme | null) => store.select(item, t('personalThemes.applied'), t('personalThemes.failed'), t('personalThemes.lowContrast')),
     toggleMode: () => store.changeMode(theme.resolvedTheme === 'dark' ? 'light' : 'dark',
       t('personalThemes.currentName'), t('personalThemes.failed')),
   }
