@@ -24,7 +24,7 @@ import type { NotificationMessageDto } from '@/core/interfaces/notifications'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import {
   operationsApi, readOperationsCaseSnapshot, type OperationsCaseDetail, type OperationsCaseWorkspace,
-  type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
+  type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
@@ -1140,7 +1140,6 @@ const access = ref<OperationsCaseTab[]>([])
 const costs = ref<OperationsCaseCost[]>([])
 const costWorkspaceStageId = ref<string>()
 const snapshotCosts = ref<OperationsSnapshotCost[]>([])
-const commercialConditions = ref<OperationsCommercialConditions | null>(null)
 const costError = ref(false)
 const costStore = useOperationsCostStore()
 const costChecks = computed<OperationsCostChecks | null>({
@@ -1724,6 +1723,12 @@ const visibleComparisonRows = computed(() => comparisonRows.value.filter(row => 
 const confirmedHold = computed(() => isOperationsCaseOnHold(record.value?.status))
 const canOpenComparison = computed(() => ['EDITABLE', 'READ_ONLY'].includes(level('QUO')))
 const selectedContacts = computed(() => new Set(Array.isArray(openingData.value.contactIds) ? openingData.value.contactIds.map(String) : []))
+const canViewQuoteFinancialDetail = computed(() =>
+  auth.hasScope(OPERATIONS_SCOPES.cases.read) &&
+  (auth.hasScope(OPERATIONS_SCOPES.quote.viewFinancialDetail) ||
+    (auth.hasScope(OPERATIONS_SCOPES.granular.costsView) &&
+      auth.hasScope(OPERATIONS_SCOPES.costs.read) &&
+      auth.hasScope(OPERATIONS_SCOPES.finance.manage))))
 const financialQuote = computed(() => workspace.value?.quotes.find(quote =>
   quote.isPrimary && (quote.status === 'ACCEPTED' || quote.status === 'LINKED') &&
   quote.quoteId === record.value?.sourceQuoteId && quote.quoteOptionId === record.value?.sourceQuoteOptionId &&
@@ -6293,7 +6298,7 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
       .then(x => { if (current === sequence && (!retain || JSON.stringify(completeness.value) !== JSON.stringify(x))) completeness.value = x })
       .catch(() => { if (current === sequence) { completeness.value = null; completenessError.value = true } }))
     if (!retain || !auth.hasScope('operations.cost.read')) {
-      costs.value = []; snapshotCosts.value = []; costChecks.value = null; commercialConditions.value = null
+      costs.value = []; snapshotCosts.value = []; costChecks.value = null
     }
     costChecksError.value = false; costError.value = false
     optional.push(sameRevisionCommercialData(work).then(x => { if (current === sequence && (!retain || JSON.stringify(supplemental.value) !== JSON.stringify(x))) supplemental.value = x }).catch(() => { if (current === sequence) supplemental.value = {} }))
@@ -6337,7 +6342,7 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
       .then(x => { if (current === sequence) commercialReviews.value = x })
       .catch(() => { if (current === sequence) commercialReviews.value = null }))
     if (auth.hasScope('operations.cost.read')) optional.push(
-      operationsApi.caseCosts(caseId.value).then(x => { if (current === sequence) { costs.value = x.items; snapshotCosts.value = x.snapshotItems || []; commercialConditions.value = x.conditions || null } }).catch(() => { if (current === sequence) { costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costError.value = true } }))
+      operationsApi.caseCosts(caseId.value).then(x => { if (current === sequence) { costs.value = x.items; snapshotCosts.value = x.snapshotItems || [] } }).catch(() => { if (current === sequence) { costs.value = []; snapshotCosts.value = []; costError.value = true } }))
     if (auth.hasScope('operations.cost.read')) optional.push(
       operationsApi.caseCostChecks(detail.id).then(x => { if (current === sequence && x.caseId === detail.id) costChecks.value = x })
         .catch(() => { if (current === sequence) { costChecks.value = null; costChecksError.value = true } }))
@@ -6699,7 +6704,7 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
     } catch { /* storage unavailable */ }
     collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
     ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''; resetExtraDraft()
-    costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
+    costs.value = []; snapshotCosts.value = []; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
@@ -7732,8 +7737,7 @@ watch(() => route.query.commercialReview, value => {
           <DhCard title="Mercancía y servicios" padding="sm" class="col-span-full min-w-0 [&>header]:mb-3"><p v-if="readable(quoteData.cargoDescription)" class="text-sm font-semibold break-words">{{ readable(quoteData.cargoDescription) }}</p><p v-if="quoteEquipment.length" class="mt-1 text-sm">{{ quoteEquipment.join(' · ') }}</p><p v-if="Number(quoteData.weightValue) > 0" class="mt-1 text-sm">{{ readable(quoteData.weightValue) }} {{ readable(quoteData.weightUnit) || 'kg' }}</p><p v-if="Number(quoteData.packageCount) > 0" class="mt-1 text-sm">{{ readable(quoteData.packageCount) }} bultos</p><p v-if="Number(quoteData.volumeValue) > 0" class="mt-1 text-sm">{{ readable(quoteData.volumeValue) }} {{ readable(quoteData.volumeUnit) || 'CBM' }}</p><div v-if="quoteServices.length" class="mt-2 flex flex-wrap gap-1"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div></DhCard>
         </template>
         <OperationsQuoteFinancialDetail
-          v-if="quoSection === 'detail' && financialQuote?.quoteOptionId &&
-            auth.hasScope('dhole.operations.costs.view') && auth.hasScope('operations.cost.read') && auth.hasScope('operations.finance.manage')"
+          v-if="quoSection === 'detail' && financialQuote?.quoteOptionId && canViewQuoteFinancialDetail"
           :key="auth.sessionId ?? undefined" :case-id="record.id" :case-version="record.version"
           :quote-id="financialQuote.quoteId" :option-id="financialQuote.quoteOptionId" :revision="financialQuote.snapshotVersion"
           class="col-span-full min-w-0"
@@ -8011,13 +8015,6 @@ watch(() => route.query.commercialReview, value => {
               <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ currencyValue(row.currencyCode) }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
               <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost(row)" /></template>
             </DhDataTable>
-          </div>
-        </DhCard>
-        <DhCard v-if="auth.hasScope('operations.cost.read') && auth.hasScope('operations.finance.manage') && commercialConditions && quoSection === 'detail' && (commercialConditions.includes || commercialConditions.excludes || commercialConditions.subjectTo)" title="Condiciones de la QUO aceptada" padding="sm" class="col-span-full min-w-0">
-          <div class="grid gap-3 lg:grid-cols-3">
-            <DhCard v-for="term in [{ label: 'Incluye', value: commercialConditions.includes }, { label: 'No incluye', value: commercialConditions.excludes }, { label: 'Sujeto a', value: commercialConditions.subjectTo }].filter(term => term.value)" :key="term.label" :title="term.label" padding="compact" class="min-w-0">
-              <p class="whitespace-pre-wrap break-words text-sm">{{ term.value }}</p>
-            </DhCard>
           </div>
         </DhCard>
       </div>
