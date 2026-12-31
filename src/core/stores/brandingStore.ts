@@ -5,30 +5,20 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { resolveAppearancePrimaryColor } from '@/core/utils/localProfilePreferences'
 import { ClientBrandingService } from '@/core/services/clientBrandingService'
 import { ClientBackgroundStorage } from '@/core/utils/clientBackgroundStorage'
-import { currentProfileIdentity, deleteProfileImage, readProfileImage, readUserProfile, saveProfileSection, uploadProfileImage, type ProfilePatch } from '@/core/services/userProfileService'
+import { currentProfileIdentity, type ProfilePatch } from '@/core/services/userProfileService'
 import {
   DEFAULT_CLIENT_BRANDING,
   type ClientBrandingSettings,
-  type SaveClientBrandingResult,
-  type UpdateClientBrandingRequest,
 } from '@/core/interfaces/branding'
 
 const CACHE_PREFIX = 'dhole.client-branding.'
 const DEFAULT_CLIENT_KEY = 'default'
-const MAX_LOCAL_BACKGROUND_BYTES = 25 * 1024 * 1024
 
 const AUTH_STORAGE_KEYS = {
   clientId: 'auth.clientId',
   clientCode: 'auth.clientCode',
   clientName: 'auth.clientName',
 } as const
-
-export interface LocalBackgroundInfo {
-  fileName: string
-  mimeType: string
-  size: number
-  updatedAt: string
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -157,19 +147,15 @@ function applyBackgroundCss(imageUrl: string | null, overlayOpacity: number) {
 export const useBrandingStore = defineStore('branding', () => {
   const settings = ref<ClientBrandingSettings>(normalizeSettings(DEFAULT_CLIENT_BRANDING))
   const loading = ref(false)
-  const saving = ref(false)
   const lastLoadFailed = ref(false)
-  const lastSaveSynced = ref<boolean | null>(null)
 
   const localBackgroundUrl = ref<string | null>(null)
-  const localBackgroundInfo = ref<LocalBackgroundInfo | null>(null)
   const localBackgroundOverlayOpacity = ref(
     Number(DEFAULT_CLIENT_BRANDING.backgroundOverlayOpacity ?? 0.5),
   )
-  const localBackgroundLoading = ref(false)
   let activeObjectUrl: string | null = null
   let personalColor: string | null = null
-  let corporateSettings = normalizeSettings(DEFAULT_CLIENT_BRANDING)
+  const corporateSettings = ref(normalizeSettings(DEFAULT_CLIENT_BRANDING))
 
   const clientKey = computed(() => getCurrentClientKey())
   const clientLabel = computed(
@@ -188,11 +174,10 @@ export const useBrandingStore = defineStore('branding', () => {
     }
   }
 
-  function setBackgroundFromBlob(blob: Blob, info: LocalBackgroundInfo, overlayOpacity: number) {
+  function setBackgroundFromBlob(blob: Blob, overlayOpacity: number) {
     revokeActiveObjectUrl()
     activeObjectUrl = URL.createObjectURL(blob)
     localBackgroundUrl.value = activeObjectUrl
-    localBackgroundInfo.value = info
     localBackgroundOverlayOpacity.value = clamp(overlayOpacity, 0, 0.95)
     applyBackgroundCss(activeObjectUrl, localBackgroundOverlayOpacity.value)
   }
@@ -200,7 +185,6 @@ export const useBrandingStore = defineStore('branding', () => {
   function clearBackgroundState() {
     revokeActiveObjectUrl()
     localBackgroundUrl.value = null
-    localBackgroundInfo.value = null
     localBackgroundOverlayOpacity.value = Number(
       DEFAULT_CLIENT_BRANDING.backgroundOverlayOpacity ?? 0.5,
     )
@@ -221,50 +205,30 @@ export const useBrandingStore = defineStore('branding', () => {
   function applyCachedOrDefault() {
     const currentKey = clientKey.value
     const cached = readCachedSettings(currentKey)
-    corporateSettings = cached ?? normalizeSettings(DEFAULT_CLIENT_BRANDING, currentKey)
-    apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
+    corporateSettings.value = cached ?? normalizeSettings(DEFAULT_CLIENT_BRANDING, currentKey)
+    apply({ ...corporateSettings.value, primaryColor: effectivePrimaryColor(corporateSettings.value) })
   }
 
   function applyProfileAppearance(theme: ProfilePatch = {}, background: ProfilePatch = {}, blob?: Blob | null) {
     personalColor = typeof theme.primaryColor === 'string' && isHexColor(theme.primaryColor) ? normalizeHexColor(theme.primaryColor) : null
-    apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
+    apply({ ...corporateSettings.value, primaryColor: effectivePrimaryColor(corporateSettings.value) })
     const opacity = typeof background.overlayOpacity === 'number' ? clamp(background.overlayOpacity, 0, 0.95) : Number(DEFAULT_CLIENT_BRANDING.backgroundOverlayOpacity ?? 0.5)
-    if (blob === null) clearBackgroundState()
-    else if (blob !== undefined) setBackgroundFromBlob(blob, {
-      fileName: typeof background.fileName === 'string' ? background.fileName : 'background',
-      mimeType: blob.type, size: blob.size, updatedAt: new Date().toISOString(),
-    }, opacity)
+    if (blob) setBackgroundFromBlob(blob, opacity)
     else {
-      if (localBackgroundInfo.value && typeof background.fileName === 'string')
-        localBackgroundInfo.value = { ...localBackgroundInfo.value, fileName: background.fileName }
-      previewLocalBackgroundOverlay(opacity)
+      if (blob === null) clearBackgroundState()
+      localBackgroundOverlayOpacity.value = opacity
+      applyBackgroundCss(localBackgroundUrl.value, opacity)
     }
   }
 
   function resetProfileAppearance() {
     personalColor = null
     clearBackgroundState()
-    apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
+    apply({ ...corporateSettings.value, primaryColor: effectivePrimaryColor(corporateSettings.value) })
   }
 
-  async function loadLocalBackground() {
-    const identity = currentProfileIdentity()
-    if (!identity) { resetProfileAppearance(); return }
-    localBackgroundLoading.value = true
-    try {
-      const profile = await readUserProfile()
-      const blob = profile.hasBackground ? await readProfileImage('background') : null
-      if (currentProfileIdentity() === identity) applyProfileAppearance(profile.preferences.theme, profile.preferences.background, blob)
-    } finally { localBackgroundLoading.value = false }
-  }
-
-  async function importLegacyBackground() {
-    const identity = currentProfileIdentity()
-    if (!identity) return
-    const record = await ClientBackgroundStorage.get(clientKey.value)
-    if (record && currentProfileIdentity() === identity) {
-      await setLocalBackground(new File([record.blob], record.fileName, { type: record.mimeType }), record.overlayOpacity)
-    }
+  async function readLegacyBackground() {
+    return currentProfileIdentity() ? ClientBackgroundStorage.get(clientKey.value) : null
   }
 
   async function initialize() {
@@ -277,7 +241,7 @@ export const useBrandingStore = defineStore('branding', () => {
     const cached = readCachedSettings(currentKey)
 
     if (cached) {
-      corporateSettings = cached
+      corporateSettings.value = cached
       apply({ ...cached, primaryColor: effectivePrimaryColor(cached) })
     }
 
@@ -289,13 +253,13 @@ export const useBrandingStore = defineStore('branding', () => {
       const normalized = normalizeSettings(remote ?? cached ?? DEFAULT_CLIENT_BRANDING, currentKey)
 
       writeCachedSettings(currentKey, normalized)
-      corporateSettings = normalized
+      corporateSettings.value = normalized
       apply({ ...normalized, primaryColor: effectivePrimaryColor(normalized) })
       return settings.value
     } catch {
       lastLoadFailed.value = true
       const fallback = cached ?? normalizeSettings(DEFAULT_CLIENT_BRANDING, currentKey)
-      corporateSettings = fallback
+      corporateSettings.value = fallback
       apply({ ...fallback, primaryColor: effectivePrimaryColor(fallback) })
       return settings.value
     } finally {
@@ -303,103 +267,21 @@ export const useBrandingStore = defineStore('branding', () => {
     }
   }
 
-  function preview(input: Partial<ClientBrandingSettings>) {
-    apply(normalizeSettings({ ...settings.value, ...input }, clientKey.value))
-  }
-
-  function resetPreview() {
-    const currentKey = clientKey.value
-    apply(normalizeSettings(DEFAULT_CLIENT_BRANDING, currentKey))
-  }
-
-  function previewLocalBackgroundOverlay(value: number) {
-    localBackgroundOverlayOpacity.value = clamp(Number(value), 0, 0.95)
-    applyBackgroundCss(localBackgroundUrl.value, localBackgroundOverlayOpacity.value)
-  }
-
-  async function persistLocalBackgroundOverlay(value: number) {
-    const opacity = clamp(Number(value), 0, 0.95)
-    const identity = currentProfileIdentity()
-    await saveProfileSection('background', { overlayOpacity: opacity })
-    if (currentProfileIdentity() === identity) previewLocalBackgroundOverlay(opacity)
-  }
-
-  async function setLocalBackground(file: File, overlayOpacity = localBackgroundOverlayOpacity.value) {
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
-      throw new Error('Seleccione una imagen JPG, PNG o WEBP.')
-    if (file.size > MAX_LOCAL_BACKGROUND_BYTES) throw new Error('La imagen supera el límite de 25 MB.')
-    const identity = currentProfileIdentity()
-    const opacity = clamp(Number(overlayOpacity), 0, 0.95)
-    localBackgroundLoading.value = true
-    try {
-      await uploadProfileImage('background', file)
-      if (currentProfileIdentity() !== identity) return
-      await saveProfileSection('background', { overlayOpacity: opacity, fileName: file.name.slice(0, 250) })
-      if (currentProfileIdentity() !== identity) return
-      setBackgroundFromBlob(file, { fileName: file.name, mimeType: file.type,
-        size: file.size, updatedAt: new Date().toISOString() }, opacity)
-    } finally { localBackgroundLoading.value = false }
-  }
-
-  async function removeLocalBackground() {
-    const identity = currentProfileIdentity()
-    await deleteProfileImage('background')
-    if (currentProfileIdentity() === identity) clearBackgroundState()
-  }
-
-  async function saveForCurrentClient(input: UpdateClientBrandingRequest): Promise<SaveClientBrandingResult> {
-    const identity = currentProfileIdentity()
-    const color = normalizeHexColor(input.primaryColor)
-    saving.value = true
-    lastSaveSynced.value = null
-    if (!identity) {
-      saving.value = false
-      lastSaveSynced.value = false
-      return { synced: false, settings: settings.value, error: new Error('No active profile session') }
-    }
-    personalColor = color
-    apply({ ...corporateSettings, primaryColor: color })
-    try {
-      await saveProfileSection('theme', { primaryColor: color })
-      if (currentProfileIdentity() !== identity) throw new Error('Profile session changed')
-      personalColor = color
-      apply({ ...corporateSettings, primaryColor: color })
-      lastSaveSynced.value = true
-      return { synced: true, settings: settings.value }
-    } catch (error) {
-      if (currentProfileIdentity() === identity) apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
-      lastSaveSynced.value = false
-      return { synced: false, settings: settings.value, error }
-    } finally { saving.value = false }
-  }
-
   return {
     settings,
     loading,
-    saving,
     lastLoadFailed,
-    lastSaveSynced,
     clientKey,
     clientLabel,
     localBackgroundUrl,
-    localBackgroundInfo,
-    localBackgroundOverlayOpacity,
-    localBackgroundLoading,
     hasLocalBackground,
     apply,
     applyCachedOrDefault,
     initialize,
     loadCurrentClientBranding,
-    loadLocalBackground,
     applyProfileAppearance,
     resetProfileAppearance,
-    importLegacyBackground,
-    preview,
-    resetPreview,
-    previewLocalBackgroundOverlay,
-    persistLocalBackgroundOverlay,
-    setLocalBackground,
-    removeLocalBackground,
-    saveForCurrentClient,
+    readLegacyBackground,
+    defaultPrimaryColor: computed(() => corporateSettings.value.primaryColor),
   }
 })
