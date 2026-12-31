@@ -122,7 +122,7 @@ function patchWizard(source: string) {
   let section = code.slice(begin, end)
   section = section.replace(
     /<h2 class="crystal-title">[\s\S]*?<\/h2>/,
-    '<h2 class="crystal-title">{{ shipmentModeForApi === \'Lcl\' ? \'Agentes LCL\' : form.modality === \'Land\' ? \'Flete terrestre\' : \'Agente y naviera\' }}</h2>',
+    '<h2 class="crystal-title">{{ shipmentModeForApi === \'Lcl\' ? \'Agentes LCL\' : form.modality === \'Land\' ? \'Flete terrestre\' : form.modality === \'Air\' ? \'Agente\' : \'Agente y naviera\' }}</h2>',
   )
   // Earlier Vite transforms can add Land restrictions to the historical LCL
   // controls. Match by their purpose instead of exact template attributes.
@@ -156,7 +156,7 @@ function patchWizard(source: string) {
   )
   section = section.replace(
     /<p class="crystal-description">[\s\S]*?<\/p>/,
-    "<p class=\"crystal-description\">{{ shipmentModeForApi === 'Lcl' ? 'Seleccione un agente o coloader según el país de origen. Para LCL no se utiliza naviera.' : form.modality === 'Land' ? 'Seleccione un agente del país de origen. No se requiere naviera para transporte terrestre.' : form.modality === 'Air' ? 'Seleccione un agente del país de origen. No se requiere naviera para transporte aéreo.' : 'Seleccione el agente del país de origen y la naviera aplicable según el Incoterm.' }}</p>",
+    "<p class=\"crystal-description\">{{ shipmentModeForApi === 'Lcl' ? 'Seleccione un agente o coloader según el país de origen. Para LCL no se utiliza naviera.' : form.modality === 'Land' ? 'Seleccione un agente del país de origen. No se requiere naviera para transporte terrestre.' : form.modality === 'Air' ? 'Seleccione un agente del país de origen. Complete la moneda y el flete aéreo contratado.' : 'Seleccione el agente del país de origen y la naviera aplicable según el Incoterm.' }}</p>",
   )
   code = code.slice(0, begin) + section + code.slice(end)
 

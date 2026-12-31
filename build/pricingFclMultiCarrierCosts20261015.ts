@@ -414,7 +414,7 @@ export function patchFclMultiCarrierCosts(source: string): string {
   provider = provider.replace('v-if="form.originId && !agentOptions.length"', 'v-if="!(' + mixed + ') && form.originId && !agentOptions.length"')
   provider = provider.replace(/<div class="crystal-route-summary grid gap-3 md:grid-cols-4">/,
     '<div v-if="!(' + mixed + ')" class="crystal-route-summary grid gap-3 md:grid-cols-4">')
-  const general = provider.indexOf('<DhInput v-if="form.modality !== \'Land\' && shipmentModeForApi !== \'Lcl\'" v-model.number="form.freeDays"')
+  const general = provider.search(/<DhInput\b[^>]*v-model\.number="form\.freeDays"/)
   if (general < 0) throw new Error('[multiCarrierCosts] Missing schedule fields')
   provider = provider.slice(0, general) + `<DhInput v-if="${mixed}" v-model="form.loadDate" type="date" label="Fecha de carga o embarque" />
             <DhInput v-if="${mixed}" v-model="form.validTo" type="date" :min="form.loadDate || undefined" label="Vencimiento de la cotización" />

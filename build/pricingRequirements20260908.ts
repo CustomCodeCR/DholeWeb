@@ -172,7 +172,7 @@ function patchWizard(source: string) {
   code = replaceAllRequired(
     code,
     `consolidatedCargoMode.value ? 0 : shipmentModeForApi.value === 'Fcl' ? Math.max(1, fclContainerTotal.value) : form.equipmentQuantity`,
-    `consolidatedCargoMode.value ? 0 : shipmentModeForApi.value === 'Fcl' ? Math.max(1, fclContainerTotal.value) : form.modality === 'Land' ? Math.max(1, landEquipmentTotal.value) : form.equipmentQuantity`,
+    `form.modality === 'Air' ? (equipment ? Math.max(1, Math.trunc(number(form.equipmentQuantity))) : 0) : consolidatedCargoMode.value ? 0 : shipmentModeForApi.value === 'Fcl' ? Math.max(1, fclContainerTotal.value) : form.modality === 'Land' ? Math.max(1, landEquipmentTotal.value) : form.equipmentQuantity`,
     'land total equipment quantity',
   )
   code = replaceRequired(
@@ -184,7 +184,7 @@ function patchWizard(source: string) {
   code = replaceRequired(
     code,
     `form: JSON.parse(JSON.stringify({ ...form, fclContainers: fclContainerAllocations.value }))`,
-    `form: JSON.parse(JSON.stringify({ ...form, fclContainers: fclContainerAllocations.value, landContainers: landEquipmentAllocations.value }))`,
+    `form: JSON.parse(JSON.stringify({ ...form, ...(form.modality === 'Air' ? { freeDays: 0, carrierId: '', portHandlingMode: '', emptyReturn: false, electronicSeal: false, equipmentId: selectedEquipment.value?.id ?? '', equipmentQuantity: selectedEquipment.value ? Math.max(1, Math.trunc(number(form.equipmentQuantity))) : 0 } : {}), fclContainers: fclContainerAllocations.value, landContainers: landEquipmentAllocations.value }))`,
     'seller land distribution persistence',
   )
   code = replaceRequired(

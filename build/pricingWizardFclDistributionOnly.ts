@@ -20,7 +20,7 @@ function patchWizard(source: string) {
   const standaloneEquipmentGuard =
     standaloneEquipmentGuards.find((guard) => code.includes(guard)) ?? null
   const fclOnlyEquipmentGuard =
-    `v-if="shipmentModeForApi !== 'Fcl' && !['Lcl', 'Ltl'].includes(shipmentModeForApi)" class="grid gap-4 md:grid-cols-3"`
+    `v-if="shipmentModeForApi !== 'Fcl' && !['Lcl', 'Ltl'].includes(shipmentModeForApi) && (form.modality !== 'Air' || equipmentTypeOptions.length)" class="grid gap-4 md:grid-cols-3"`
 
   if (standaloneEquipmentGuard) {
     code = code.replace(standaloneEquipmentGuard, fclOnlyEquipmentGuard)

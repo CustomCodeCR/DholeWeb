@@ -1,3 +1,7 @@
+## [7.47.48] - 2026-12-31
+
+- Separa el cotizador aéreo de las opciones, validaciones y recargos marítimos.
+
 ## [7.47.47] - 2026-12-31
 
 - Separa familias y versiones documentales, recupera registros pendientes y actualiza el expediente sin bloquear la navegación.
