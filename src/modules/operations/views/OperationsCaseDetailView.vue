@@ -9360,7 +9360,7 @@ watch(() => route.query.commercialReview, value => {
             <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
                 <div v-if="!documentUploadPending" class="grid gap-3 sm:grid-cols-2">
-                  <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadTarget" />
+                  <DhSelect v-model="documentUploadOwner" label="Área" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadTarget" />
                   <DhSelect v-model="documentUploadType" label="Tipo documental" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadTarget" />
                 </div>
                 <p v-if="!documentUploadPending && documentNextVersion !== null" class="text-sm text-[var(--dh-text-muted)]" role="status">
