@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NOTIFICATIONS_SCOPES } from '@/core/auth/scopes'
-import { Bell, CheckCheck, Languages, LoaderCircle, LogOut, Menu, Moon, Search, Settings, Sun, UserRoundX } from 'lucide-vue-next'
+import { Bell, CheckCheck, Languages, LoaderCircle, LogOut, Menu, Search, Settings, UserRoundX } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { APP_VERSION, APP_CHANNEL, APP_VERSION_DETAIL } from '@/core/version'
+import DhThemePicker from '@/shared/components/molecules/DhThemePicker.vue'
 import DhIconButton from '@/shared/components/atoms/DhIconButton.vue'
 import DhAvatar from '@/shared/components/atoms/DhAvatar.vue'
 import DhCard from '@/shared/components/molecules/DhCard.vue'
@@ -297,7 +298,7 @@ onBeforeUnmount(() => {
       </div>
 
       <DhIconButton :icon="Languages" :label="t('topbar.language')" variant="secondary" @click="localeStore.toggleLocale()" />
-      <DhIconButton :icon="themeStore.resolvedTheme === 'dark' ? Sun : Moon" :label="t('topbar.theme')" variant="secondary" class="dh-topbar-optional-mobile" @click="themeStore.toggleTheme()" />
+      <DhThemePicker />
       <DhIconButton :icon="Settings" :label="t('topbar.settings')" :title="`${t('topbar.settings')} · ${APP_VERSION_DETAIL}`" variant="secondary" class="dh-topbar-settings-mobile" @click="openSettings" />
 
       <div v-if="canViewInbox || canViewUnreadCount" ref="inboxRoot" class="relative">

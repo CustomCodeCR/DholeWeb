@@ -42,6 +42,7 @@ function update(value: string) {
       <input
         :value="nativeValue"
         type="color"
+        :aria-label="label"
         class="h-8 w-10 shrink-0 cursor-pointer rounded-xl border-0 bg-transparent p-0 disabled:cursor-not-allowed"
         @input="update(($event.target as HTMLInputElement).value)"
       />
@@ -49,6 +50,7 @@ function update(value: string) {
         v-if="showValue"
         :value="modelValue"
         type="text"
+        :aria-label="label ? label + ' (HEX)' : 'HEX'"
         class="h-8 min-w-0 flex-1 bg-transparent px-1 text-sm font-semibold text-[var(--dh-text)] outline-none disabled:cursor-not-allowed"
         @input="update(($event.target as HTMLInputElement).value)"
       />

@@ -35,7 +35,7 @@ jobs:
       - name: Destination timeline runtime and planned checklist
         run: node --experimental-strip-types --test tests/operationsDestinationTimeline7212.test.mjs
       - name: Profile device appearance and logout persistence regression
-        run: node --experimental-strip-types --test tests/local-profile-preferences.test.mjs
+        run: node --experimental-strip-types --test tests/local-profile-preferences.test.mjs tests/personal-appearance.test.ts
       - name: Auth durable session and refresh regression
         run: node --experimental-strip-types --test tests/sessionRefreshCoordinator.test.ts
       - name: Avatar integration and SSR tests

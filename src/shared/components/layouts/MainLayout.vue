@@ -54,7 +54,7 @@ import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, SRM_CONFIG_SCOP
 import { useAuthStore } from '@/core/stores/authStore'
 import { currentProfileIdentity, profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { useShortcutStore, eventToShortcut } from '@/core/stores/shortcutStore'
-import { useThemeStore } from '@/core/stores/themeStore'
+import { usePersonalAppearanceActions } from '@/core/stores/personalAppearanceStore'
 import { useLocale } from '@/core/stores/locale'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { translateUiText } from '@/core/i18n/uiTextBridge'
@@ -69,7 +69,7 @@ const router = useRouter()
 const { t } = useI18n()
 const authStore = useAuthStore()
 const shortcutStore = useShortcutStore()
-const themeStore = useThemeStore()
+const { toggleMode } = usePersonalAppearanceActions()
 const localeStore = useLocale()
 const tabsStore = useWorkspaceTabsStore()
 
@@ -792,7 +792,7 @@ function handleShortcut(event: KeyboardEvent) {
   }
 
   if (shortcut.action === 'theme.toggle') {
-    themeStore.toggleTheme()
+    void toggleMode()
     return
   }
 
