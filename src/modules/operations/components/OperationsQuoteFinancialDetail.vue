@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { ChevronRight } from 'lucide-vue-next'
 import { DhButton, DhSkeleton } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
@@ -13,6 +14,8 @@ const toast = useToastStore()
 const detail = ref<QuoteFinancialDetail>()
 const loading = ref(true)
 const retry = ref(0)
+const error = ref('')
+const commercialConditions = computed(() => detail.value?.conditions)
 
 watch(() => [props.caseId, props.caseVersion, props.quoteId, props.optionId, props.revision, retry.value] as const,
   async ([caseId, caseVersion, quoteId, optionId, revision], _, onCleanup) => {
@@ -20,14 +23,35 @@ watch(() => [props.caseId, props.caseVersion, props.quoteId, props.optionId, pro
     onCleanup(() => request.abort())
     detail.value = undefined
     loading.value = true
+    error.value = ''
     try {
       const result = await getQuoteFinancialDetail(caseId, caseVersion, request.signal)
       if (request.signal.aborted) return
       if (result.caseId !== caseId || result.caseVersion !== caseVersion || result.quoteId !== quoteId || result.optionId !== optionId || result.revision !== revision)
         throw new Error('La vinculación comercial cambió.')
       detail.value = result
-    } catch {
-      if (!request.signal.aborted) toast.error('No se pudo consultar el detalle financiero de la QUO.')
+    } catch (cause) {
+      if (request.signal.aborted) return
+      const status = cause instanceof ApiError ? cause.status : undefined
+      switch (status) {
+        case 401:
+          error.value = 'La sesión no es válida. Vuelva a iniciar sesión.'
+          break
+        case 403:
+          error.value = 'No tiene autorización para consultar el detalle financiero de esta QUO.'
+          break
+        case 404:
+          error.value = 'No se encontró la revisión vinculada de la QUO.'
+          break
+        case 409:
+          error.value = 'La vinculación comercial cambió. Vuelva a abrir el trámite.'
+          break
+        default:
+          error.value = status && status >= 500
+            ? 'El servicio de detalle financiero no está disponible.'
+            : 'No se pudo consultar el detalle financiero de la QUO.'
+      }
+      toast.error(error.value)
     } finally {
       if (!request.signal.aborted) loading.value = false
     }
@@ -62,7 +86,7 @@ function categoryLabel(category: string) {
     <DhCard v-if="loading || !detail" title="Detalle financiero" padding="sm">
       <DhSkeleton v-if="loading" class="h-10 w-full" />
       <div v-else class="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la revisión vinculada.</p>
+        <p role="status" class="text-sm text-[var(--dh-text-muted)]">{{ error }}</p>
         <DhButton size="sm" variant="secondary" label="Reintentar" @click="retry++" />
       </div>
     </DhCard>
@@ -147,6 +171,13 @@ function categoryLabel(category: string) {
             <template #cell-notes="{ row }"><span class="whitespace-pre-line">{{ row.notes || '—' }}</span></template>
           </DhDataTable>
         </details>
+      </DhCard>
+      <DhCard v-if="commercialConditions && (commercialConditions.includes || commercialConditions.excludes || commercialConditions.subjectTo)" title="Condiciones de la QUO aceptada" padding="sm" class="min-w-0">
+        <div class="grid gap-3 lg:grid-cols-3">
+          <DhCard v-for="term in [{ label: 'Incluye', value: commercialConditions.includes }, { label: 'No incluye', value: commercialConditions.excludes }, { label: 'Sujeto a', value: commercialConditions.subjectTo }].filter(term => term.value)" :key="term.label" :title="term.label" padding="compact" class="min-w-0">
+            <p class="whitespace-pre-wrap break-words text-sm">{{ term.value }}</p>
+          </DhCard>
+        </div>
       </DhCard>
     </template>
   </section>
