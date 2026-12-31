@@ -9,7 +9,23 @@ import { readPendingProfile, rememberPendingProfile, acknowledgePendingProfile }
 export type ProfileSection = 'theme' | 'avatar' | 'mascot' | 'background' | 'locale' | 'shortcuts' | 'workspace'
 export type ProfileImageKind = 'avatar' | 'mascot' | 'background'
 export type ProfilePatch = Record<string, unknown>
+export interface AppearanceSettings {
+  theme: ProfilePatch
+  background: ProfilePatch
+  backgroundId: string | null
+}
+export interface PersonalTheme extends AppearanceSettings {
+  id: string
+  name: string
+  version: number
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
 export interface UserProfileSnapshot {
+  themes?: PersonalTheme[]
+  activeThemeId?: string | null
+  backgroundId?: string | null
   preferences: Partial<Record<ProfileSection, ProfilePatch>>
   revision: number
   hasAvatar: boolean
@@ -27,11 +43,9 @@ export function canUseProfile(scope: string) {
   return !!currentProfileIdentity() && auth.hasScope(scope)
 }
 class ProfilePermissionError extends Error {}
-function requireProfileScope(scope: string) {
-  if (!canUseProfile(scope)) throw new ProfilePermissionError('Profile permission denied')
-}
 function requestScope(path: string, method: string): string {
   if (path === '' && method === 'GET') return PROFILE_SCOPES.view
+  if (path.startsWith('/themes')) return method === 'GET' ? PROFILE_SCOPES.view : PROFILE_SCOPES.preferencesEdit
   if (path.startsWith('/preferences/') && method === 'PUT') return PROFILE_SCOPES.preferencesEdit
   if (path.startsWith('/images/')) {
     if (method === 'GET') return PROFILE_SCOPES.imagesView
@@ -41,27 +55,32 @@ function requestScope(path: string, method: string): string {
   throw new ProfilePermissionError('Unknown profile operation')
 }
 export const profileWorkspace = shallowRef<ProfilePatch>({})
-export function currentProfileIdentity(): string | null {
+export function effectiveProfileIdentity(): string | null {
   const auth = useAuthStore()
-  return auth.isAuthenticated && !auth.isImpersonating && auth.userId && auth.sessionId
-    ? auth.userId + ':' + auth.sessionId : null
+  return auth.isAuthenticated && auth.userId && auth.sessionId ? auth.userId + ':' + auth.sessionId : null
+}
+export function currentProfileIdentity(): string | null {
+  return useAuthStore().isImpersonating ? null : effectiveProfileIdentity()
+}
+export function canReadProfile(scope: string) {
+  return !!effectiveProfileIdentity() && useAuthStore().hasScope(scope)
 }
 async function request(path: string, method: string, body?: BodyInit, contentType?: string) {
-  const identity = currentProfileIdentity()
+  const getIdentity = method === 'GET' ? effectiveProfileIdentity : currentProfileIdentity
+  const identity = getIdentity()
   if (!identity) throw new Error('No active profile session')
   const auth = useAuthStore()
   const scope = requestScope(path, method)
-  requireProfileScope(scope)
+  if (!auth.hasScope(scope)) throw new ProfilePermissionError('Profile permission denied')
   const token = await auth.ensureValidAccessToken()
-  if (!token || currentProfileIdentity() !== identity) throw new Error('Profile session changed')
-  requireProfileScope(scope)
+  if (!token || getIdentity() !== identity) throw new Error('Profile session changed')
+  if (!auth.hasScope(scope)) throw new ProfilePermissionError('Profile permission denied')
   const response = await fetch(BASE + PROFILE + path, {
     method, body, cache: 'no-store',
     headers: { Authorization: 'Bearer ' + token, ...(contentType ? { 'Content-Type': contentType } : {}) },
   })
-  if (currentProfileIdentity() !== identity) throw new Error('Profile session changed')
-  requireProfileScope(scope)
-  if (response.status === 403) throw new ProfilePermissionError('Profile permission denied')
+  if (getIdentity() !== identity) throw new Error('Profile session changed')
+  if (!auth.hasScope(scope) || response.status === 403) throw new ProfilePermissionError('Profile permission denied')
   if (!response.ok) throw new Error('Profile HTTP ' + response.status)
   return response
 }
@@ -85,7 +104,7 @@ export function resetProfileQueue(identity: string | null) {
   if (timer !== undefined) clearTimeout(timer)
   timer = undefined
   owner = identity
-  pending = new Map(identity ? Object.entries(readPendingProfile(identity)) as [ProfileSection, ProfilePatch][] : [])
+  pending = new Map(identity ? Object.entries(readPendingProfile(identity)).filter(([section]) => section !== 'theme' && section !== 'background') as [ProfileSection, ProfilePatch][] : [])
   draining = null
   activeFlush = null
   directWrites = 0
@@ -165,14 +184,6 @@ async function mutate(action: () => Promise<unknown>) {
     }
   }
 }
-export async function saveProfileSection(section: ProfileSection, patch: ProfilePatch) {
-  const identity = currentProfileIdentity()
-  if (!identity) throw new Error('No active profile session')
-  requireProfileScope(PROFILE_SCOPES.preferencesEdit)
-  queueProfileSection(section, patch)
-  await flushProfileQueue()
-  if (currentProfileIdentity() !== identity || pending.has(section)) throw new Error('Profile saved locally; synchronization pending')
-}
 export const uploadProfileImage = (kind: ProfileImageKind, blob: Blob) =>
   mutate(async () => {
     const identity = currentProfileIdentity()!
@@ -198,3 +209,69 @@ export function blobDataUrl(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob)
   })
 }
+
+
+export async function migratePersonalAppearance(identity: string) {
+  if (identity !== currentProfileIdentity() || !canUseProfile(PROFILE_SCOPES.preferencesEdit)) return false
+  const { theme, background } = readPendingProfile(identity)
+  if (!theme && !background) return false
+  await request('/themes/migrate', 'POST', JSON.stringify({
+    theme: theme ?? {}, background: background ?? {},
+  }), 'application/json')
+  if (theme) acknowledgePendingProfile(identity, 'theme', theme)
+  if (background) acknowledgePendingProfile(identity, 'background', background)
+  invalidateCachedProfile(identity)
+  return true
+}
+
+export async function readAppearanceBackground(id: string, thumbnail = false): Promise<Blob> {
+  return (await request('/images/appearance/' + encodeURIComponent(id) + (thumbnail ? '?thumbnail=true' : ''), 'GET')).blob()
+}
+
+export interface SavePersonalTheme extends AppearanceSettings {
+  name: string
+  version?: number
+  activate?: boolean
+}
+
+async function createAppearanceThumbnail(image: Blob): Promise<Blob | null> {
+  if (image.size < 128 * 1024 || typeof createImageBitmap !== 'function') return null
+  try {
+    const bitmap = await createImageBitmap(image)
+    try {
+      const ratio = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
+      canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
+      const context = canvas.getContext('2d')
+      if (!context) return null
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      return new Promise(resolve => canvas.toBlob(blob =>
+        resolve(blob && blob.size < image.size && blob.size <= 256 * 1024 ? blob : null), 'image/webp', 0.8))
+    } finally { bitmap.close() }
+  } catch { return null }
+}
+
+export async function savePersonalTheme(input: SavePersonalTheme, id?: string, image?: Blob) {
+  const path = '/themes' + (id ? '/' + id : '')
+  const json = JSON.stringify(input)
+  const identity = currentProfileIdentity()
+  await mutate(async () => {
+    if (!image) {
+      await request(path, id ? 'PUT' : 'POST', json, 'application/json')
+      return
+    }
+    const form = new FormData()
+    form.set('theme', json)
+    form.set('image', image)
+    const thumbnail = await createAppearanceThumbnail(image)
+    if (currentProfileIdentity() !== identity) throw new Error('Profile session changed')
+    if (thumbnail) form.set('thumbnail', thumbnail)
+    await request(path, id ? 'PUT' : 'POST', form)
+  })
+}
+export const activatePersonalTheme = (id: string | null) => mutate(() => id
+  ? request('/themes/' + id + '/active', 'PUT') : request('/themes/active', 'DELETE'))
+export const duplicatePersonalTheme = (id: string) => mutate(() => request('/themes/' + id + '/duplicate', 'POST'))
+export const deletePersonalTheme = (id: string, version: number) =>
+  mutate(() => request('/themes/' + id + '?version=' + version, 'DELETE'))

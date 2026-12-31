@@ -1,3 +1,7 @@
+## [7.48.0] - 2026-12-31
+
+- Agrega la biblioteca Mis temas, el editor, el selector rápido y la aplicación del perfil visual en sesiones impersonadas.
+
 ## [7.47.51] - 2026-12-31
 
 - Habilita el detalle financiero de QUO con el nuevo permiso y distingue los errores de consulta.

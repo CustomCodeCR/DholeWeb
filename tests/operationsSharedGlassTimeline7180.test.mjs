@@ -29,16 +29,14 @@ test('shared DH cards use global glass and no longer render flat Origin panes', 
 test('Destination closure still uses persisted stage gates', () => {
   assert.match(view, /:disabled="!section.checks.every\(c=>c.complete\) \|\| !stageCanAdvance\(section.scope.stageId\)/)
 })
-test('appearance switches apply global variables immediately and enqueue existing preference patch', () => {
+test('appearance editor previews Glass and profile hydration applies the global variables', () => {
   const theme = read('src/core/stores/themeStore.ts')
-  assert.match(theme, /queueProfileSection\('theme', \{ glassEnabled: enabled \}\)/)
-  assert.match(theme, /queueProfileSection\('theme', \{ glassOpacity: this.glassOpacity \}\)/)
   assert.match(theme, /applyLiquidBlur\(enabled \? blur : 0\)/)
   assert.match(theme, /glassEnabled = data.glassEnabled !== false/)
   assert.match(theme, /glassOpacity = normalizeGlassOpacity\(data.glassOpacity\)/)
-  const appearance = read('src/modules/settings/views/AppearanceSettingsView.vue')
-  assert.match(appearance, /@update:model-value="themeStore.setGlassEnabled"/)
-  assert.match(appearance, /@update:model-value="themeStore.setGlassOpacity"/)
+  const appearance = read('src/modules/settings/components/PersonalThemesPanel.vue')
+  assert.match(appearance, /@update:model-value="draft.theme.glassEnabled = \$event"/)
+  assert.match(appearance, /@update:model-value="draft.theme.glassOpacity = \$event"/)
 })
 
 test('Destination retains ordered form cards', () => {

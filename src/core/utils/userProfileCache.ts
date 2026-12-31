@@ -30,7 +30,7 @@ export function cacheLocalProfilePatch(identity: string, section: ProfileSection
 }
 export function cachedProfileWithPending(identity: string) {
   const cached = readCachedProfile(identity)
-  const pending = readPendingProfile(identity)
+  const { theme: _theme, background: _background, ...pending } = readPendingProfile(identity)
   if (!cached && !Object.keys(pending).length) return null
   const snapshot = cached?.snapshot ?? emptyLocalProfile()
   return { snapshot: { ...snapshot, preferences: mergeLocalPreferences(snapshot.preferences, pending) },
@@ -41,13 +41,13 @@ export function invalidateCachedProfile(identity: string) {
   if (cached) writeCachedProfile(identity, cached.snapshot, true)
 }
 const imageKey = (identity: string, kind: ProfileImageKind) => ownerKey(identity) + ':' + kind
-export async function readCachedProfileImage(identity: string, kind: ProfileImageKind, version: number): Promise<Blob | null> {
+export async function readCachedProfileImage(identity: string, kind: ProfileImageKind, version: number | string): Promise<Blob | null> {
   try {
     const record = await ClientBackgroundStorage.get(imageKey(identity, kind))
     return record?.fileName === String(version) && record.blob instanceof Blob ? record.blob : null
   } catch { return null }
 }
-export async function writeCachedProfileImage(identity: string, kind: ProfileImageKind, version: number, blob: Blob | null) {
+export async function writeCachedProfileImage(identity: string, kind: ProfileImageKind, version: number | string, blob: Blob | null) {
   try {
     const clientKey = imageKey(identity, kind)
     if (!blob) { await ClientBackgroundStorage.remove(clientKey); return }
