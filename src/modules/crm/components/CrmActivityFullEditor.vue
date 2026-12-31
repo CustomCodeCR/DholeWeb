@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToastStore } from '@/core/stores/toastStore'
 import { computed, reactive, ref, watch } from 'vue'
 import { DhButton } from '@/shared/components/atoms'
 import CrmVisitMapPicker from './CrmVisitMapPicker.vue'
@@ -11,6 +12,8 @@ interface AgreementDraft {
   id?: string; expectedVersion?: number; subject: string
   dueLocal: string; completed: boolean; remove: boolean
 }
+const toast = useToastStore()
+
 const props = defineProps<{
   activity: CrmRow
   notes: CrmRow[]
@@ -186,9 +189,11 @@ async function save() {
     )
     activityDraft.commit()
     editing.value = false
+    toast.success('Cambios guardados en la gestión')
     emit('saved')
   } catch (cause) {
     error.value = crmError(cause)
+    toast.backendError(cause, 'No se pudo guardar la gestión')
   } finally {
     saving.value = false
   }

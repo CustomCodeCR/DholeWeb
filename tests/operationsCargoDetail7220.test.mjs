@@ -239,6 +239,11 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
   const stubs = `
     import {h} from 'vue';
     const mock=globalThis.__cargoMock;
+    const toastText=(key)=>key;
+    const useToastStore=()=>({
+      success:(message)=>mock.feedback.push(['success', message]),
+      backendError:(_cause, message)=>mock.feedback.push(['error', message]),
+    });
     const operationsApi=mock.api, CatalogItemsService={select:async()=>[{id:'pkg',label:'Caja',code:'BOX',isActive:true}]};
     class ApiError extends Error {}
     const DhButton={inheritAttrs:false,props:['label','disabled','loading'],emits:['click'],setup(p,{attrs,emit,slots}){return()=>h('button',{...attrs,label:p.label,disabled:p.disabled||p.loading,onClick:e=>emit('click',e)},slots.default?.())}};
@@ -259,6 +264,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
       '',
     )
     .replace(/import\s*\{[^}]*\}\s*from\s*['"]@\/core\/services\/catalogItemsService['"]/g, '')
+    .replace(/import\s*\{[^}]*\}\s*from\s*['"]@\/core\/stores\/toastStore['"]/g, '')
     .replace(/import\s*\{[^}]*\}\s*from\s*['"]@\/core\/api\/apiErrorHandler['"]/g, '')
     .replace(/import\s*\{[^}]*\}\s*from\s*['"]\.\.\/services\/operationsApi['"]/g, '')
     .replace(
@@ -291,11 +297,18 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     confirmedAtUtc,
     teams: [],
   })
+  let rejectNextSave = false
+  const feedback = []
   globalThis.__cargoMock = {
+    feedback,
     api: {
       cargoDetail: async () => read(),
       saveCargoDetail: async (_id, body) => {
         assert.equal(body.expectedVersion, version)
+        if (rejectNextSave) {
+          rejectNextSave = false
+          throw new Error('Test save failure')
+        }
         lines = body.lines
         assert.equal(new Set(lines.map((l) => l.id)).size, lines.length)
         version++
@@ -328,6 +341,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await input(root, 'Volumen total', '2')
     assert.equal(get(root, 'input', 'Largo unitario (opcional)'), undefined)
     await submit(root)
+    assert.deepEqual(feedback, [['success', 'actions.cargoSaved']])
     assert.equal(lines[0].size, null)
     assert.equal(previewCargo(lines[0]).volumeCbm, 2)
     assert.equal(lines.length, 1)
@@ -345,6 +359,11 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(lines[1].id, id)
     await click(root, 'Editar o trasladar mercancía')
     await input(root, 'Equipo de transporte', 'two')
+    rejectNextSave = true
+    const beforeFailure = feedback.length
+    await submit(root)
+    assert.deepEqual(feedback.slice(beforeFailure), [['error', 'actions.cargoSaveFailed']])
+    assert.equal(lines.filter((l) => l.equipmentId === 'two').length, 0)
     await submit(root)
     assert.equal(lines.filter((l) => l.equipmentId === 'two').length, 1)
     await click(root, 'Confirmar datos de la carga')

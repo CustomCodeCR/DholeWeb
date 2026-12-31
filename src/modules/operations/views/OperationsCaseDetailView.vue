@@ -934,7 +934,7 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
         if (caseId.value === id && currentTasks?.caseId === id) collaboration.value = currentTasks
       }
       if (caseId.value === id) collaborationError.value = openingTask ? openingChecklistError(cause) : 'No se pudo guardar. Actualice el expediente y verifique los permisos.'
-      if (caseId.value === id) toast.error('No se pudieron guardar los cambios.', collaborationError.value)
+      if (caseId.value === id) toast.backendError(cause, collaborationError.value, 'No se pudieron guardar los cambios de colaboración')
     }
   }
   finally {
@@ -4032,7 +4032,7 @@ async function saveDestinationCommon(validate=false) {
       }
     }
   } catch (cause) {
-    if (current()) { commonSaveError.value = getApiErrorMessage(cause, 'No se pudo guardar el avance.'); toast.error(commonSaveError.value) }
+    if (current()) { commonSaveError.value = getApiErrorMessage(cause, 'No se pudo guardar el avance.'); toast.backendError(cause, 'No se pudo guardar el avance de Destino') }
   } finally { commonSaveBusy.value=false }
 }
 async function startDestinationCommon(section:DestinationCommonSection) {
@@ -4043,9 +4043,15 @@ async function startDestinationCommon(section:DestinationCommonSection) {
     await operationsApi.startDestinationCommon(snapshot.caseId,section.scope.stageId,section.scope.key,{expectedCaseVersion:snapshot.caseVersion,expectedStageVersion:section.stageVersion})
     if(caseId.value!==snapshot.caseId || auth.userId!==actor) return
     await load(true)
-    if(caseId.value===snapshot.caseId && auth.userId===actor) message.value='Gestión de Destino iniciada y auditada.'
-  } catch(e) {
-    if(caseId.value===snapshot.caseId && auth.userId===actor) commonSaveError.value=e instanceof Error?e.message:'No se pudo iniciar Destino.'
+    if (caseId.value === snapshot.caseId && auth.userId === actor) {
+      message.value = 'Gestión de Destino iniciada y auditada.'
+      toast.success(message.value)
+    }
+  } catch (cause) {
+    if (caseId.value === snapshot.caseId && auth.userId === actor) {
+      commonSaveError.value = normalizeToastError(cause, 'No se pudo iniciar la gestión de Destino').message
+      toast.backendError(cause, 'No se pudo iniciar la gestión de Destino')
+    }
   } finally { commonSaveBusy.value=false }
 }
 async function validateDestinationCommon(section:DestinationCommonSection) {
@@ -4253,8 +4259,16 @@ async function prepareWorkflow() {
     await operationsApi.prepareWorkflow(id, { expectedCaseVersion: current.caseVersion, transfers: [] })
     if (caseId.value !== id || auth.userId !== actor) return
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Etapas de documentación y destino final preparadas.'
-  } catch (cause) { if (caseId.value === id && auth.userId === actor) workflowError.value = workflowFailure(cause) }
+    if (caseId.value === id && auth.userId === actor) {
+      message.value = 'Etapas de documentación y destino final preparadas.'
+      toast.success(message.value)
+    }
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) {
+      workflowError.value = workflowFailure(cause)
+      toast.backendError(cause, 'No se pudieron preparar las etapas de Documentación y Destino')
+    }
+  }
   finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
 const directItineraryInput = computed(() => {
@@ -5230,8 +5244,12 @@ async function captureCargoDocument() {
   cargoDocumentError.value = ''
   try {
     await operationsApi.captureCargoDocument(id, { kind, expectedFingerprint: data.fingerprint, expectedVersion: data.latestVersion, requestId: cargoDocumentRequest.id })
-  } catch {
-    if (id === caseId.value && actor === auth.userId) cargoDocumentError.value = 'No se pudo guardar; consulte los datos actuales antes de reintentar.'
+    if (id === caseId.value && actor === auth.userId) toast.success('Versión del documento de carga guardada')
+  } catch (cause) {
+    if (id === caseId.value && actor === auth.userId) {
+      cargoDocumentError.value = 'No se pudo guardar; consulte los datos actuales antes de reintentar.'
+      toast.backendError(cause, 'No se pudo guardar la versión del documento de carga')
+    }
   } finally {
     cargoDocumentSaving.value = false
     if (id === caseId.value && actor === auth.userId && cargoDocumentOpen.value) {

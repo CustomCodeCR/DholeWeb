@@ -376,10 +376,17 @@ async function recoverAcceptedAir() {
   if (!id || !canEdit.value || !editReady.value || existingEditDirty.value || saving.value || cargoBusy.value) return
   saving.value = true; error.value = ''
   try {
-    await operationsApi.recoverAcceptedAir(id, existingVersion.value)
+    const result = await operationsApi.recoverAcceptedAir(id, existingVersion.value)
+    if (editingId.value === id) {
+      if (result.recovered) toast.success('QUO aérea recuperada en la apertura')
+      else toast.info('La apertura ya estaba vinculada con la QUO aérea')
+    }
     editReady.value = false
     await router.push({ name: 'operations-case-detail', params: { id } })
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'No fue posible recuperar la QUO aérea.' }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : 'No fue posible recuperar la QUO aérea.'
+    if (editingId.value === id) toast.backendError(cause, 'No fue posible recuperar la QUO aérea')
+  }
   finally { saving.value = false }
 }
 const autosaveState = ref<'pending' | 'saved' | 'error'>('saved')
@@ -1650,8 +1657,12 @@ async function toggleOpeningTask(task: CollaborationTask) {
   let failure = ''
   try {
     await operationsApi.completeCollaborationTask(id, task.id, { expectedVersion: task.version, completed: task.status !== 'COMPLETED' })
+    if (editingId.value === id && auth.userId === actor) {
+      toast.success(task.status === 'COMPLETED' ? 'Actividad de Apertura reabierta' : 'Actividad de Apertura completada')
+    }
   } catch (cause) {
     failure = openingChecklistError(cause)
+    if (editingId.value === id && auth.userId === actor) toast.backendError(cause, 'No se pudo actualizar la actividad de Apertura')
   } finally {
     manualChecklistBusy.value = false
     if (editingId.value === id && auth.userId === actor && canEdit.value) {
@@ -1896,9 +1907,11 @@ async function addOpeningService() {
     openingServiceRequestKey = ''
     openingServiceRequestFingerprint = ''
     openingServiceMessage.value = 'Servicio agregado. La revisión comercial quedó registrada en Pricing.'
+    toast.success(openingServiceMessage.value)
     await loadRegisteredOpeningServices()
   } catch (cause) {
     registeredServicesError.value = cause instanceof Error ? cause.message : 'No fue posible agregar el servicio.'
+    if (editingId.value === id) toast.backendError(cause, 'No fue posible confirmar el servicio en la apertura')
   } finally { addingOpeningService.value = false }
 }
 watch(existingEditFingerprint, () => {

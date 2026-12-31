@@ -86,6 +86,7 @@ async function handleProfilePhotoChange(event: Event, kind: 'avatar' | 'mascot' 
     return
   }
   profileUploadBusy.value = true
+  const userId = authStore.userId
   const objectUrl = URL.createObjectURL(file)
   try {
     const image = new window.Image()
@@ -104,8 +105,10 @@ async function handleProfilePhotoChange(event: Event, kind: 'avatar' | 'mascot' 
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     await avatarMascot.setPhoto(canvas.toDataURL('image/jpeg', 0.8), kind)
-  } catch {
+    if (authStore.userId === userId) toastStore.success(kind === 'avatar' ? 'Foto de perfil actualizada' : 'Imagen de mascota actualizada')
+  } catch (cause) {
     profileUploadError.value = t('appearance.mascotSaveError')
+    if (authStore.userId === userId) toastStore.backendError(cause, profileUploadError.value)
   } finally {
     URL.revokeObjectURL(objectUrl)
     profileUploadBusy.value = false
@@ -113,8 +116,14 @@ async function handleProfilePhotoChange(event: Event, kind: 'avatar' | 'mascot' 
 }
 
 async function removeProfilePhoto(kind: 'avatar' | 'mascot') {
-  try { await avatarMascot.setPhoto(null, kind) }
-  catch { profileUploadError.value = t('appearance.mascotSaveError') }
+  const userId = authStore.userId
+  try {
+    await avatarMascot.setPhoto(null, kind)
+    if (authStore.userId === userId) toastStore.success(kind === 'avatar' ? 'Foto de perfil retirada' : 'Imagen de mascota retirada')
+  } catch (cause) {
+    profileUploadError.value = t('appearance.mascotSaveError')
+    if (authStore.userId === userId) toastStore.backendError(cause, profileUploadError.value)
+  }
 }
 const localeStore = useLocale()
 const shortcutStore = useShortcutStore()
@@ -235,9 +244,10 @@ async function handleBackgroundSelected(event: Event) {
       t('appearance.toasts.backgroundSavedMessage'),
     )
   } catch (error) {
-    toastStore.error(
+    toastStore.backendError(
+      error,
+      t('appearance.toasts.backgroundErrorMessage'),
       t('appearance.toasts.backgroundErrorTitle'),
-      error instanceof Error ? error.message : t('appearance.toasts.backgroundErrorMessage'),
     )
   } finally {
     input.value = ''
