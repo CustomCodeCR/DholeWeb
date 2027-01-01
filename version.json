@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.48.2",
-  "ecosystemVersion": "7.48.2",
-  "releaseId": "DH-20261231-PRICING-EMAIL-STORAGE-7482",
+  "version": "7.48.3",
+  "ecosystemVersion": "7.48.3",
+  "releaseId": "DH-20261231-OPERATIONAL-ROUTING-7483",
   "releaseStatus": "candidate-ci-production-pending",
-  "businessReleaseId": "DH-20261231-PRICING-EMAIL-STORAGE-7482"
+  "businessReleaseId": "DH-20261231-OPERATIONAL-ROUTING-7483"
 }
