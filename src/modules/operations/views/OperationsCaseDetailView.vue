@@ -3385,6 +3385,7 @@ const summaryStageRows = computed(() => {
   const route = workspace.value?.summaryStages
   if (route?.length) {
     const legs = summaryItinerary.value
+    const persistedDirectMode = ['FTL', 'LTL', 'AIR', 'AIRCONSOL'].includes(record.value?.modalityCode?.toUpperCase() ?? '')
     const transversal = route.find(stage => stage.kind === 'TRANSVERSAL')
     const transit = route.filter(stage => stage.kind === 'TRANSIT')
     const active = (state: string) => ['READY', 'IN_PROGRESS'].includes(state)
@@ -3397,6 +3398,7 @@ const summaryStageRows = computed(() => {
         stage.kind === 'ORIGIN' ? 'Origen' : summaryDepartmentLabel(stage.department)
       return { ...stage, label }
     })
+    if (persistedDirectMode) return [...new Map(rows.map(row => [row.id, row])).values()]
     if (transversal) {
       const index = rows.findIndex(row => row.id === transversal.id)
       rows.splice(index, 1)

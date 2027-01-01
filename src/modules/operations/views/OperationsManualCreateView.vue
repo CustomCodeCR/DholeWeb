@@ -737,7 +737,8 @@ function selectTransport(value: string) {
   }
   if (value !== 'ROAD') form.value.roadCarrierReference = ''
   form.value.operationOverride = ''
-  if (!['MARITIME','MULTIMODAL'].includes(value) && !(editingId.value && value === 'ROAD')) { selectedPod.value = ''; form.value.pod = '' }
+  if (!editingId.value && !['MARITIME','MULTIMODAL'].includes(value)) { selectedPod.value = ''; form.value.pod = '' }
+  showOptionalPod.value = false
   if (!editingId.value || oldTerminal !== routeTerminal.value) {
     selectedPol.value = ''; selectedPoe.value = ''
     form.value.pol = ''; form.value.poe = ''
@@ -819,7 +820,10 @@ const selectedIncoterm = computed(() => form.value.incoterm
 const requiresWarehouse = computed(() => ['LCL', 'LTL'].includes(effectiveShipment.value) ||
   selectedIncoterm.value === 'FCA')
 const showCarrier = computed(() => editingId.value ? isMaritime.value : effectiveShipment.value === 'FCL')
-const showPod = computed(() => isMaritime.value || (!!editingId.value && form.value.transportType === 'ROAD'))
+const showOptionalPod = ref(false)
+const canInheritPod = computed(() => ['ROAD', 'AIR'].includes(form.value.transportType))
+const showPod = computed(() => isMaritime.value || (canInheritPod.value &&
+  (showOptionalPod.value || !!(selectedPod.value || form.value.pod))))
 const clientCountry = computed(() => resolveCrmCountryCode(form.value.clientCountryId, currentCatalog('countries')) ||
   resolveCrmCountryCode(form.value.clientCountryOverrideId, currentCatalog('countries')))
 const automaticOperation = computed(() => operationForClientCountry(clientCountry.value,
@@ -1453,7 +1457,7 @@ function restoreLocalDraft(serverDraft?: Record<string, unknown>) {
       if (!Array.isArray(form.value.equipment)) form.value.equipment = []
       if (!Array.isArray(form.value.supportDocuments)) form.value.supportDocuments = []
       if (!needsEquipment.value && form.value.shipmentType) form.value.equipment = []
-      if (!isMaritime.value) { form.value.portHandlingMode = ''; form.value.pod = '' }
+      if (!isMaritime.value) form.value.portHandlingMode = ''
       if (!Array.isArray(form.value.pickupLocations)) form.value.pickupLocations = []
       if (!Array.isArray(form.value.deliveryLocations)) form.value.deliveryLocations = []
     }
@@ -1603,7 +1607,7 @@ function buildOpeningData() {
 const completeness = ref<OpeningCompleteness | null>(null)
 const openingRouting = computed(() => completeness.value?.routing)
 const expectedTeam = computed(() => openingRouting.value?.teamName || 'Pendiente de definición')
-const routingStageLabel: Record<string, string> = { ORIGIN: 'Origen', TRANSIT: 'Tránsito', HUB: 'HUB', REGIONAL: 'Regional', DESTINATION: 'Destino' }
+const routingStageLabel: Record<string, string> = { ORIGIN: 'Origen', TRANSIT: 'Tránsito', HUB: 'HUB', REGIONAL: 'Regional', DESTINATION: 'Destino', TRANSVERSAL: 'Tránsito' }
 
 
 const lastApertureChecklist = ref<ApertureChecklistItem[]>([])
@@ -2407,7 +2411,7 @@ onMounted(async () => {
           </div>
           <div class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4 sm:p-5">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div><h4 class="text-base font-black">Ruta de transporte</h4><p class="mt-1 text-xs font-medium text-[var(--dh-text-muted)]">Buscadores de POL, POE y POD compartidos con el wizard de Pricing.</p></div>
+              <div><h4 class="text-base font-black">Ruta de transporte</h4><p class="mt-1 text-xs font-medium text-[var(--dh-text-muted)]">{{ canInheritPod ? 'Si no eliges un destino final, se usa la ubicación de entrada.' : 'Buscadores de POL, POE y POD compartidos con el wizard de Pricing.' }}</p></div>
               <DhBadge variant="neutral">{{ catalogLoading ? 'Cargando catálogos' : 'Catálogos de Config' }}</DhBadge>
             </div>
             <div class="grid gap-4" :class="showPod ? 'md:grid-cols-3' : 'md:grid-cols-2'">
@@ -2416,14 +2420,16 @@ onMounted(async () => {
                                 <DhInput v-if="form.pol && !selectedPol" v-model="form.pol" label="Origen registrado / texto libre" />
               </div>
               <div @keydown.enter="searchGlobalLocation($event, 'poe')">
-                <PricingLocationSearchSelect v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" :options="poeOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
+                <PricingLocationSearchSelect v-model="selectedPoe" :label="canInheritPod ? 'Entrada / POE' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" :options="poeOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
                                 <DhInput v-if="form.poe && !selectedPoe" v-model="form.poe" label="POE registrado / texto libre"  />
               </div>
               <div v-if="showPod" @keydown.enter="searchGlobalLocation($event, 'pod')">
-                <PricingLocationSearchSelect v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" :options="podOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
+                <PricingLocationSearchSelect v-model="selectedPod" :label="canInheritPod ? 'Destino final / POD (opcional)' : 'Destino final / POD'" placeholder="Buscar destino…" :options="podOptions" @open="reloadRouteCatalogs" search-placeholder="Nombre o código, país · Enter para buscar" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
                                 <DhInput v-if="form.pod && !selectedPod" v-model="form.pod" label="POD registrado / texto libre" />
               </div>
             </div>
+            <DhButton v-if="canInheritPod && !showPod" class="mt-3" size="sm" variant="secondary"
+              label="Agregar destino final" @click="showOptionalPod = true" />
           </div>
           <DhCard v-if="requiresWarehouse" title="WHS · Almacén de origen" :icon="Package" padding="sm" class="space-y-3">
             <p class="text-xs text-[var(--dh-text-muted)]">Selecciona primero el agente de origen y luego el WHS. Los almacenes sin propietario registrado se identifican por separado.</p>
