@@ -1,3 +1,7 @@
+## [7.48.5] - 2026-12-31
+
+- Permite un POD opcional en aperturas terrestres y aéreas y muestra las etapas persistidas en el expediente.
+
 ## [7.48.4] - 2026-12-31
 
 - Alinea DholeWeb con la versión coordinada del control productivo de rutas.
