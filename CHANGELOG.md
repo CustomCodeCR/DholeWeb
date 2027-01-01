@@ -1,3 +1,7 @@
+## [7.48.10] - 2027-01-01
+
+- Sincroniza la versión con la recuperación de etapas legacy en Operations.
+
 ## [7.48.9] - 2027-01-01
 
 - Sincroniza la versión con la corrección del control productivo de reconciliación.
