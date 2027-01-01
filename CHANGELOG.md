@@ -1,3 +1,7 @@
+## [7.48.8] - 2027-01-01
+
+- Muestra el POD explícito de los expedientes aéreos cuando difiere del POE.
+
 ## [7.48.7] - 2027-01-01
 
 - Alinea la versión de DholeWeb con la reconciliación de checklist en rutas directas.
