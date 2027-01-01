@@ -1,3 +1,7 @@
+## [7.48.6] - 2027-01-01
+
+- Alinea la versión de DholeWeb con la reconciliación de checklist en rutas directas.
+
 ## [7.48.5] - 2026-12-31
 
 - Permite un POD opcional en aperturas terrestres y aéreas y muestra las etapas persistidas en el expediente.
