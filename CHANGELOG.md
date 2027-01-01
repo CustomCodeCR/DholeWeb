@@ -1,3 +1,7 @@
+## [7.48.4] - 2026-12-31
+
+- Alinea DholeWeb con la versión coordinada del control productivo de rutas.
+
 ## [7.48.3] - 2026-12-31
 
 - Muestra en Tránsito los tramos previstos del plan persistido y conserva las acciones de los tramos registrados.
