@@ -1,3 +1,7 @@
+## [7.48.9] - 2027-01-01
+
+- Sincroniza la versión con la corrección del control productivo de reconciliación.
+
 ## [7.48.8] - 2027-01-01
 
 - Muestra el POD explícito de los expedientes aéreos cuando difiere del POE.
