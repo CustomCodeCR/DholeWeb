@@ -1,3 +1,7 @@
+## [7.48.11] - 2027-01-01
+
+- Ordena las pestañas operativas según la secuencia persistida, incluidos HUBs y Tránsito transversal.
+
 ## [7.48.10] - 2027-01-01
 
 - Sincroniza la versión con la recuperación de etapas legacy en Operations.
