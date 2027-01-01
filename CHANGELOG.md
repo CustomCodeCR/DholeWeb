@@ -1,4 +1,4 @@
-## [7.48.6] - 2027-01-01
+## [7.48.7] - 2027-01-01
 
 - Alinea la versión de DholeWeb con la reconciliación de checklist en rutas directas.
 
