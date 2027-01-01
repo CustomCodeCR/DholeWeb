@@ -1,3 +1,7 @@
+## [7.48.3] - 2026-12-31
+
+- Muestra en Tránsito los tramos previstos del plan persistido y conserva las acciones de los tramos registrados.
+
 ## [7.48.2] - 2026-12-31
 
 - Alinea la versión de DholeWeb con la corrección de sincronización de correos de tarifas.
