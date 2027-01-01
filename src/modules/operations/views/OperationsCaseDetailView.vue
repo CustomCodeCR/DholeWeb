@@ -3759,7 +3759,15 @@ function stageItineraryLeg(leg: { id: string; sequence: number }) {
   if (selectedTab.value === 'DESTINO') return destinationItineraryLegIds.value.has(leg.id)
   return true
 }
-const transitRouteOverview = computed(() => (itineraryCurrent.value?.routeOverview ?? []).filter(stageItineraryLeg))
+const transitRouteOverview = computed(() => {
+  const overview = (itineraryCurrent.value?.routeOverview ?? []).filter(stageItineraryLeg)
+  if (selectedTab.value !== 'TRANSITO' || selectedRoutingStage.value?.kind !== 'TRANSVERSAL') return overview
+  const visibleIds = new Set([...overview, ...transitOwnedLegs.value].map(leg => leg.id))
+  const planned = (workspace.value?.summaryLegs ?? []).filter(leg => !visibleIds.has(leg.id)).map(leg => ({
+    ...leg, fromCountryCode: "", mblReference: null, flight: null, airConnectionAirportName: null, sharedTransport: null,
+  }))
+  return [...overview, ...planned].sort((a, b) => a.sequence - b.sequence)
+})
 const sharedItineraryLegs = computed(() => {
   const current = itineraryCurrent.value
   if (!current) return []
