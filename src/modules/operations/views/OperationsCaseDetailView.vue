@@ -6649,13 +6649,9 @@ function routingStageTabLabel(stage: RoutingStage) {
   return [stageType,
     [role === stageType ? '' : role, stage.plan.locationLabel].filter(Boolean).join(' ') + (stage.plan.country ? ' (' + stage.plan.country + ')' : '')].join(' · ')
 }
-const routingTabStages = computed(() => {
-  const visible = routing.stages.value.filter(stage => !['SKIPPED', 'SUPERSEDED'].includes(stage.state))
-  const stages = visible.filter(stage => stage.kind !== 'TRANSVERSAL')
-  stages.splice(stages.findIndex(stage => stage.kind === 'ORIGIN') + 1, 0,
-    ...visible.filter(stage => stage.kind === 'TRANSVERSAL'))
-  return stages
-})
+const routingTabStages = computed(() => orderedRoutingStages(
+  routing.stages.value.filter(stage => !['SKIPPED', 'SUPERSEDED'].includes(stage.state)),
+))
 const routingTabDetails = computed(() => new Map(routingTabStages.value.map(stage =>
   [stage.id, [stage.plan.teamName, operationsStageState(stage.state).label].filter(Boolean).join(' · ')])))
 const routingTabItems = computed(() => routingTabStages.value.map(stage => ({

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.48.10",
-  "ecosystemVersion": "7.48.10",
-  "releaseId": "DH-20270101-OPERATIONAL-ROUTING-74810",
+  "version": "7.48.11",
+  "ecosystemVersion": "7.48.11",
+  "releaseId": "DH-20270101-OPERATIONAL-ROUTING-74811",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20270101-OPERATIONAL-ROUTING-74810"
+  "businessReleaseId": "DH-20270101-OPERATIONAL-ROUTING-74811"
 }

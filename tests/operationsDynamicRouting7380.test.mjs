@@ -10,6 +10,22 @@ test('repeated HUB instances remain ordered and distinct, regardless of same own
   assert.deepEqual(orderedRoutingStages(rows).map(x=>x.id),['origin','hub-1','hub-2'])
   assert.equal(rows[0].id,'hub-2')
 })
+test('navigation preserves the persisted order of HUBs, destination and transversal transit', () => {
+  const rows = [
+    { id: 'transit', sequence: 5, state: 'PENDING', kind: 'TRANSVERSAL' },
+    { id: 'origin', sequence: 1, state: 'READY', kind: 'ORIGIN' },
+    { id: 'old-hub', sequence: 2, state: 'SUPERSEDED', kind: 'HUB' },
+    { id: 'hub-1', sequence: 2, state: 'PENDING', kind: 'HUB' },
+    { id: 'hub-2', sequence: 3, state: 'PENDING', kind: 'HUB' },
+    { id: 'destination', sequence: 4, state: 'PENDING', kind: 'DESTINATION' },
+  ]
+  const source = view.slice(view.indexOf('const routingTabStages ='), view.indexOf('const routingTabDetails ='))
+  const tabs = Function('computed', 'orderedRoutingStages', 'routing', source + '; return routingTabStages')(
+    calculate => calculate(), orderedRoutingStages, { stages: { value: rows } },
+  )
+  assert.deepEqual(tabs.map(stage => stage.id), ['origin', 'hub-1', 'hub-2', 'destination', 'transit'])
+})
+
 test('preview binds exact legs and case version; any edit invalidates confirmation',()=>{
   const proposal={expectedCaseVersion:15,legs:[{id:'leg-a',fromLocationId:'POL',toLocationId:'HUB',transport:'MARITIME',destinationKind:'ENTRY_TRANSFER',serviceLineId:'service',shipment:'LCL'}],entryHubServiceLineId:null}
   const plan={caseVersion:15,requiresReview:false}
